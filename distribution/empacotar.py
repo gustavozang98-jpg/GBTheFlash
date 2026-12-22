@@ -1,0 +1,89 @@
+"""Monta a distribuição local do GBTheFlash a partir de builds e dependências licenciadas."""
+import argparse
+import hashlib
+import os
+from pathlib import Path
+import shutil
+import struct
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[1]
+MAGIC = b"GBTFSETUP0000001"
+
+def digest(path):
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+def copy_file(src, dst):
+    if not src.is_file() or src.is_symlink():
+        raise ValueError(f"Arquivo ausente ou link recusado: {src}")
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(src, dst)
+
+def copy_tree(src, dst):
+    if not src.is_dir() or src.is_symlink():
+        raise ValueError(f"Pasta ausente ou link recusado: {src}")
+    for p in src.rglob("*"):
+        if p.is_symlink() or getattr(p.lstat(), "st_file_attributes", 0) & 0x400:
+            raise ValueError(f"Link recusado: {p}")
+        if p.is_file():
+            copy_file(p, dst / p.relative_to(src))
+
+def zip_tree(src, target, prefix=""):
+    with zipfile.ZipFile(target, "x", zipfile.ZIP_DEFLATED, compresslevel=6, allowZip64=True) as z:
+        for p in sorted(src.rglob("*")):
+            if p.is_file():
+                z.write(p, (Path(prefix) / p.relative_to(src)).as_posix())
+
+def main():
+    a = argparse.ArgumentParser()
+    for k in ("runtime-build", "launcher-build", "vendor-runtime", "python", "stub", "output"):
+        a.add_argument("--" + k, required=True, type=Path)
+    args = a.parse_args()
+    output = args.output.resolve()
+    if output.exists():
+        raise SystemExit("A pasta de saída já existe. Use uma pasta nova.")
+    runtime, launcher, vendor, python, stub = (p.resolve() for p in
+        (args.runtime_build, args.launcher_build, args.vendor_runtime, args.python, args.stub))
+    for p in (runtime / "gbtheflash.exe", launcher / "gbtheflash-launcher.exe", stub, python / "python.exe"):
+        if not p.is_file(): raise SystemExit(f"Entrada ausente: {p}")
+    if not (runtime / "shader-replace").is_dir():
+        raise SystemExit("Shaders integrados ausentes no build.")
+    output.mkdir(parents=True)
+    stage = output / "GBTheFlash"
+    bin = stage / "bin"
+    bin.mkdir(parents=True)
+    copy_file(launcher / "gbtheflash-launcher.exe", stage / "GBTheFlash.exe")
+    copy_file(runtime / "gbtheflash.exe", bin / "gbtheflash-runtime.exe")
+    (bin / "runtime.sha256").write_text(digest(bin / "gbtheflash-runtime.exe") + "\n", encoding="ascii")
+    copy_tree(runtime / "shader-replace", bin / "shader-replace")
+    for name in ("D3D12", "dlss", "fsr", "streamline", "xess"):
+        copy_tree(vendor / name, bin / name)
+    for name in ("SDL3.dll", "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"):
+        copy_file(vendor / name, bin / name)
+    copy_tree(python, bin / "python")
+    for p in (ROOT / "runtime-scripts").glob("*.py"):
+        copy_file(p, bin / p.name)
+    settings = stage / "data/7952987A/settings.ini"
+    settings.parent.mkdir(parents=True)
+    settings.write_text("[picture]\nresolution = default\nupscaler = off\nupscaler_mode = native\nframe_generation = off\nray_reconstruction = off\nneural_rendering = off\nps5_pro_profile = off\nhdr = off\n\n[untested]\n", encoding="utf-8")
+    (stage / "gbtheflash.ini").write_text("[inicializacao]\nultrawide_auto = true\ncoleta_automatica = false\n", encoding="utf-8")
+    (stage / "options.ini").write_text("frame_rate = 60\nstream_budget = default\n", encoding="utf-8")
+    copy_file(ROOT / "distribution/bindings.ini", stage / "bindings.ini")
+    copy_file(ROOT / "engine/LICENSE", stage / "licenses/GBTheFlash-GPL.txt")
+    copy_file(ROOT / "distribution/THIRD_PARTY.md", stage / "licenses/THIRD_PARTY.md")
+    full = output / "GBTheFlash-Completo.zip"
+    zip_tree(stage, full, "GBTheFlash")
+    payload = output / "payload.tmp.zip"
+    zip_tree(stage, payload)
+    setup = output / "GBTheFlash-Instalador.exe"
+    shutil.copy2(stub, setup)
+    size = payload.stat().st_size
+    with setup.open("ab") as out, payload.open("rb") as src:
+        shutil.copyfileobj(src, out)
+        out.write(MAGIC + struct.pack("<q", size) + bytes.fromhex(digest(payload)))
+    payload.unlink()
+    for p in (full, setup):
+        print(p.name, p.stat().st_size, digest(p))
+if __name__ == "__main__":
+    main()

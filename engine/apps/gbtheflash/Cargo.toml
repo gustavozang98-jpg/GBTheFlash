@@ -1,0 +1,53 @@
+[package]
+name = "gbtheflash"
+description = "Command-line front end: inspect, census, convert, run."
+version = "0.7.5"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "gbtheflash"
+path = "src/main.rs"
+
+[dependencies]
+gbtheflash-core.workspace = true
+gbtheflash-pe.workspace = true
+gbtheflash-loader.workspace = true
+gbtheflash-hle.workspace = true
+gbtheflash-shader = { workspace = true, features = ["host"] }
+gbtheflash-game.workspace = true
+# Only for the diagnostics build's counting allocator (`main.rs` `HEAP`).
+gbtheflash-gpu.workspace = true
+mimalloc.workspace = true
+anyhow.workspace = true
+blake3.workspace = true
+memchr.workspace = true
+clap.workspace = true
+walkdir.workspace = true
+gbtheflash-tracy.workspace = true
+gbtheflash-ultrawide.workspace = true
+tracing.workspace = true
+
+[features]
+replay = ["gbtheflash-gpu/replay"]
+# Debug-level logs and the debugging switches (frame capture, stack dumps,
+# the host debug layer, scripted keys). Off in a plain release build.
+diagnostics = [
+    "gbtheflash-core/diagnostics",
+    "gbtheflash-gpu/diagnostics",
+    "gbtheflash-hle/diagnostics",
+    "gbtheflash-loader/diagnostics",
+    "gbtheflash-shader/diagnostics",
+]
+# A Tracy profiler client (`gbtheflash-tracy`): zones, frame marks, plots and
+# thread names for `tracy-profiler` or `tracy-capture` to read. Off in the
+# release and diag builds.
+tracy = ["gbtheflash-tracy/tracy"]
+# NVIDIA's Aftermath on Windows (`gbtheflash-gpu` `aftermath.rs`, `GBTHEFLASH_AFTERMATH`): built only
+# when asked for (`--features aftermath`).
+aftermath = ["gbtheflash-hle/aftermath"]
+
+[lints]
+workspace = true

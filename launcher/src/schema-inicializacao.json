@@ -1,0 +1,280 @@
+[
+  {
+    "key": "empacotar_alias_melhor",
+    "label": "Empacotar aliases",
+    "about": "Compara arranjos do AliasPool durante a criação. Requer nova sessão.",
+    "choices": [
+      "false",
+      "true"
+    ],
+    "file": "gbtheflash",
+    "defaultValue": "true"
+  },
+  {
+    "key": "heap_compacto",
+    "label": "Heap compacto",
+    "about": "Solicita a política de compactação do alocador. Requer nova sessão.",
+    "choices": [
+      "false",
+      "true"
+    ],
+    "file": "gbtheflash",
+    "defaultValue": "true"
+  },
+  {
+    "key": "blocos_textura_16mb",
+    "label": "Blocos de textura de 16 MiB",
+    "about": "Seleciona blocos de textura maiores na inicialização. Requer nova sessão.",
+    "choices": [
+      "false",
+      "true"
+    ],
+    "file": "gbtheflash",
+    "defaultValue": "true"
+  },
+  {
+    "key": "cache_mip_64mb",
+    "label": "Cache de mip de 64 MiB",
+    "about": "Habilita o cache de cópias de mip previsto no gbtheflash. Requer nova sessão.",
+    "choices": [
+      "false",
+      "true"
+    ],
+    "file": "gbtheflash",
+    "defaultValue": "true"
+  },
+  {
+    "key": "reutilizar_slots_copia",
+    "label": "Reutilizar slots de cópia",
+    "about": "Permite a reutilização de slots conforme o runtime. Requer nova sessão.",
+    "choices": [
+      "false",
+      "true"
+    ],
+    "file": "gbtheflash",
+    "defaultValue": "true"
+  },
+  {
+    "key": "iluminacao_estavel",
+    "label": "Iluminação estável",
+    "about": "Ativa a política de estabilidade da iluminação. Requer nova sessão.",
+    "choices": [
+      "false",
+      "true"
+    ],
+    "file": "gbtheflash",
+    "defaultValue": "true"
+  },
+  {
+    "key": "liberar_sr_apos_rr",
+    "label": "Liberar SR após RR",
+    "about": "Permite liberar recursos de super-resolução após RR. Requer nova sessão.",
+    "choices": [
+      "false",
+      "true"
+    ],
+    "file": "gbtheflash",
+    "defaultValue": "true"
+  },
+  {
+    "key": "barreiras_experimentais",
+    "label": "Barreiras experimentais",
+    "about": "Ativa a política experimental de barreiras. Requer nova sessão.",
+    "choices": [
+      "false",
+      "true"
+    ],
+    "file": "gbtheflash",
+    "defaultValue": "false"
+  },
+  {
+    "key": "menor_consumo",
+    "label": "Menor consumo",
+    "about": "Solicita a política de menor consumo de memória. Requer nova sessão.",
+    "choices": [
+      "false",
+      "true"
+    ],
+    "file": "gbtheflash",
+    "defaultValue": "true"
+  },
+  {
+    "key": "ultrawide_auto",
+    "label": "Ultrawide automático",
+    "about": "Permite resolução ultrawide automática quando o F10 usa o padrão. Requer nova sessão.",
+    "choices": [
+      "false",
+      "true"
+    ],
+    "file": "gbtheflash",
+    "defaultValue": "false"
+  },
+  {
+    "key": "coleta_automatica",
+    "label": "Coleta automática",
+    "about": "Inicia o coletor local de métricas junto da sessão. Requer nova sessão.",
+    "choices": [
+      "false",
+      "true"
+    ],
+    "file": "gbtheflash",
+    "defaultValue": "true"
+  },
+  {
+    "key": "medir_tempos_gpu",
+    "label": "Tempos da GPU",
+    "about": "Solicita medição de tempos de GPU. Requer nova sessão.",
+    "choices": [
+      "false",
+      "true"
+    ],
+    "file": "gbtheflash",
+    "defaultValue": "true"
+  },
+  {
+    "key": "medir_memoria_recursos",
+    "label": "Medição de recursos",
+    "about": "Solicita amostras de memória dos recursos. Requer nova sessão.",
+    "choices": [
+      "false",
+      "true"
+    ],
+    "file": "gbtheflash",
+    "defaultValue": "false"
+  },
+  {
+    "key": "medir_copias_realocacao",
+    "label": "Medição de cópias",
+    "about": "Solicita amostras de cópias e realocações. Requer nova sessão.",
+    "choices": [
+      "false",
+      "true"
+    ],
+    "file": "gbtheflash",
+    "defaultValue": "false"
+  },
+  {
+    "key": "medir_neural_gpu",
+    "label": "Medição neural",
+    "about": "Solicita amostragem do passe neural. Requer nova sessão.",
+    "choices": [
+      "false",
+      "true"
+    ],
+    "file": "gbtheflash",
+    "defaultValue": "false"
+  },
+  {
+    "key": "rcas_hdr_em_blocos",
+    "label": "RCAS HDR em blocos",
+    "about": "Solicita o filtro HDR em blocos. Requer nova sessão.",
+    "choices": [
+      "false",
+      "true"
+    ],
+    "file": "gbtheflash",
+    "defaultValue": "true"
+  },
+  {
+    "key": "teste_sem_leitores",
+    "label": "Teste sem leitores",
+    "about": "Desativa a coleta automática durante a sessão. Requer nova sessão.",
+    "choices": [
+      "false",
+      "true"
+    ],
+    "file": "gbtheflash",
+    "defaultValue": "false"
+  },
+  {
+    "key": "paginas_grandes",
+    "label": "Páginas grandes",
+    "about": "Solicita páginas grandes quando o Windows permitir.",
+    "choices": [
+      "auto",
+      "on",
+      "off"
+    ],
+    "file": "gbtheflash",
+    "defaultValue": "auto"
+  },
+  {
+    "key": "geometria_bloco_mb",
+    "label": "Bloco de geometria",
+    "about": "Tamanho dos blocos de geometria em MiB.",
+    "choices": [
+      "1",
+      "2",
+      "4"
+    ],
+    "file": "gbtheflash",
+    "defaultValue": "4"
+  },
+  {
+    "key": "compartilhar_alias",
+    "label": "Compartilhar aliases",
+    "about": "Política de compartilhamento das cópias de alias.",
+    "choices": [
+      "auto",
+      "on",
+      "off"
+    ],
+    "file": "gbtheflash",
+    "defaultValue": "auto"
+  },
+  {
+    "key": "paginas_grandes_mb",
+    "label": "Limite de páginas grandes",
+    "about": "Limite de memória física em MiB.",
+    "choices": [
+      "0",
+      "64",
+      "128",
+      "256",
+      "512",
+      "1024",
+      "2048",
+      "4096"
+    ],
+    "file": "gbtheflash",
+    "defaultValue": "256"
+  },
+  {
+    "key": "orcamento_vram_mb",
+    "label": "Orçamento de VRAM",
+    "about": "Zero usa o orçamento do sistema. O limite se aplica à política do gbtheflash.",
+    "choices": [
+      "0",
+      "2048",
+      "3072",
+      "4096",
+      "6144",
+      "8192",
+      "10240",
+      "12288",
+      "16384",
+      "24576"
+    ],
+    "file": "gbtheflash",
+    "defaultValue": "0"
+  },
+  {
+    "key": "stream_budget",
+    "label": "Orçamento de streaming",
+    "about": "Limite em MiB. Padrão usa a política do runtime.",
+    "choices": [
+      "default",
+      "1024",
+      "2048",
+      "2560",
+      "3072",
+      "4096",
+      "6144",
+      "8192",
+      "12288",
+      "16384"
+    ],
+    "file": "options",
+    "defaultValue": "default"
+  }
+]

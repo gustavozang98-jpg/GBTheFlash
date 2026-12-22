@@ -1,0 +1,42 @@
+"""Compila o código e prepara os pacotes para Windows."""
+import argparse
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+
+def main():
+    p = argparse.ArgumentParser()
+    for key in ("vendor-runtime", "python", "output"):
+        p.add_argument("--" + key, required=True, type=Path)
+    a = p.parse_args()
+    build = ROOT / ".build"
+    build.mkdir(exist_ok=True)
+    def run(args, cwd, env=None):
+        subprocess.run([str(x) for x in args], cwd=cwd, env=env, check=True)
+    def cargo_env(target):
+        return dict(os.environ, CARGO_TARGET_DIR=str(target))
+    run(["cargo", "+1.98.1", "build", "--locked", "--release", "-p", "gbtheflash", "--bin", "gbtheflash"],
+        ROOT / "engine", cargo_env(build / "runtime"))
+    pnpm = shutil.which("pnpm")
+    if not pnpm: raise SystemExit("pnpm ausente.")
+    for action in (["install", "--frozen-lockfile"], ["build"]):
+        run(["cmd.exe", "/d", "/c", pnpm, *action], ROOT / "launcher")
+    run(["cargo", "+1.98.1", "build", "--locked", "--release", "--features", "tauri/custom-protocol"],
+        ROOT / "launcher/src-tauri", cargo_env(build / "launcher"))
+    csc = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+    stub = build / "Installer.exe"
+    run([csc, "/nologo", "/target:winexe", "/platform:x64", "/codepage:65001",
+         "/reference:System.Windows.Forms.dll", "/reference:System.Drawing.dll",
+         "/reference:System.IO.Compression.dll", "/out:" + str(stub),
+         ROOT / "distribution/Installer.cs"], ROOT)
+    run([sys.executable, ROOT / "distribution/empacotar.py",
+         "--runtime-build", build / "runtime/release", "--launcher-build", build / "launcher/release",
+         "--vendor-runtime", a.vendor_runtime.resolve(), "--python", a.python.resolve(),
+         "--stub", stub, "--output", a.output.resolve()], ROOT)
+
+if __name__ == "__main__":
+    main()

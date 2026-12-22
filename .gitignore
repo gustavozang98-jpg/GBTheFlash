@@ -1,0 +1,11 @@
+.build/
+**/target/
+**/node_modules/
+launcher/dist/
+launcher/src-tauri/gen/
+**/__pycache__/
+*.pyc
+*.log
+*.zip
+*.exe
+*.dll

@@ -1,0 +1,411 @@
+//! Asynchronous paging for committed, read-only textures.
+//! Adapted from iPixzl/larp, a0267cf.
+
+use std::cell::RefCell;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Mutex, OnceLock};
+
+use windows::Win32::Graphics::Direct3D12::*;
+use windows::core::Interface;
+
+// Committed read-only textures can be created before paging completes.
+// Submitted lists wait on the GPU. A descriptor rewritten in place may
+// already be visible to an earlier list, so its writer waits on the CPU.
+// Placed resources stay under their heap's existing residency policy.
+
+struct PagingFence {
+    fence: ID3D12Fence,
+    value: u64,
+}
+
+/// Keep the resource alive until its fence signals. Record a wait only
+/// once per queue, even across concurrent command list submissions.
+struct Pending {
+    resource: ID3D12Resource,
+    fence: ID3D12Fence,
+    value: u64,
+    waited: Vec<usize>,
+}
+
+#[derive(Default)]
+struct Paging {
+    /// Fences whose last signal came, for the next enqueue (one fence per
+    /// enqueue in flight: the paging queue need not signal them in order).
+    free: Vec<PagingFence>,
+    pending: Vec<Pending>,
+    /// Built for large batches. The pending entry keeps the COM object alive,
+    /// so its address cannot be recycled while indexed.
+    by_resource: Option<crate::host::FastMap<usize, usize>>,
+}
+
+const INDEX_PENDING_AT: usize = 32;
+
+impl Paging {
+    fn push(&mut self, entry: Pending) {
+        let key = entry.resource.as_raw() as usize;
+        if self.by_resource.is_none() && self.pending.len() + 1 >= INDEX_PENDING_AT {
+            self.by_resource = Some(self.pending.iter().enumerate()
+                .map(|(i, p)| (p.resource.as_raw() as usize, i)).collect());
+        }
+        if let Some(index) = &mut self.by_resource {
+            let old = index.insert(key, self.pending.len());
+            debug_assert!(old.is_none(), "a texture may only be enqueued once");
+        }
+        self.pending.push(entry);
+    }
+
+    fn find(&self, key: usize) -> Option<usize> {
+        match &self.by_resource {
+            Some(index) => index.get(&key).copied(),
+            None => self.pending.iter().position(|p| p.resource.as_raw() as usize == key),
+        }
+    }
+
+    fn remove(&mut self, index: usize) -> Pending {
+        let entry = self.pending.swap_remove(index);
+        if let Some(by_resource) = &mut self.by_resource {
+            by_resource.remove(&(entry.resource.as_raw() as usize));
+            if let Some(moved) = self.pending.get(index) {
+                by_resource.insert(moved.resource.as_raw() as usize, index);
+            }
+        }
+        if self.pending.is_empty() {
+            self.by_resource = None;
+        }
+        entry
+    }
+}
+
+// VODKA owns one device for the lifetime of the process.
+static DEVICE: OnceLock<Option<ID3D12Device3>> = OnceLock::new();
+static PAGING: std::sync::LazyLock<Mutex<Paging>> = std::sync::LazyLock::new(|| Mutex::new(Paging::default()));
+
+/// Entries in [`Paging::pending`]: 0 lets [`gate`] and [`settle`] go by
+/// without the lock.
+static PENDING: AtomicU64 = AtomicU64::new(0);
+
+/// Changes whenever a new paging request is published. A queue that already
+/// waited on this generation need not scan every pending fence on each submit.
+static GENERATION: AtomicU64 = AtomicU64::new(0);
+
+// Periodically revisit completed fences even when no new textures arrive.
+// Keep the queue alive while its address is cached so a reused COM address
+// cannot inherit a wait recorded for a different queue.
+const POLL_INTERVAL: u8 = 64;
+const QUEUES_PER_THREAD: usize = 4;
+
+struct GateStamp {
+    queue: ID3D12CommandQueue,
+    generation: u64,
+    submissions: u8,
+}
+
+struct GateCache {
+    entries: Vec<GateStamp>,
+    next: usize,
+}
+
+thread_local! {
+    static GATE_CACHE: RefCell<GateCache> = const { RefCell::new(GateCache {
+        entries: Vec::new(),
+        next: 0,
+    }) };
+}
+
+fn skip_until_poll(stamp_generation: u64, submissions: &mut u8, generation: u64) -> bool {
+    if stamp_generation != generation || *submissions >= POLL_INTERVAL - 1 {
+        return false;
+    }
+    *submissions += 1;
+    true
+}
+
+fn skip_gate(queue: &ID3D12CommandQueue, generation: u64) -> bool {
+    GATE_CACHE.try_with(|cache| {
+        let mut cache = cache.borrow_mut();
+        let Some(stamp) = cache.entries.iter_mut().find(|s| s.queue.as_raw() == queue.as_raw()) else {
+            return false;
+        };
+        skip_until_poll(stamp.generation, &mut stamp.submissions, generation)
+    }).unwrap_or(false)
+}
+
+fn remember_gate(queue: &ID3D12CommandQueue, generation: u64) {
+    let _ = GATE_CACHE.try_with(|cache| {
+        let mut cache = cache.borrow_mut();
+        if let Some(stamp) = cache.entries.iter_mut().find(|s| s.queue.as_raw() == queue.as_raw()) {
+            stamp.generation = generation;
+            stamp.submissions = 0;
+            return;
+        }
+        let stamp = GateStamp { queue: queue.clone(), generation, submissions: 0 };
+        if cache.entries.len() < QUEUES_PER_THREAD {
+            cache.entries.push(stamp);
+        } else {
+            let next = cache.next;
+            cache.entries[next] = stamp;
+            cache.next = (next + 1) % QUEUES_PER_THREAD;
+        }
+    });
+}
+
+/// Textures made resident asynchronously, enqueues refused, CPU waits in
+/// [`settle`], queue waits put by [`gate`].
+static ASYNC_COUNTS: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
+
+fn paging() -> std::sync::MutexGuard<'static, Paging> {
+    PAGING.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// A resource created with CREATE_NOT_RESIDENT must be enqueued before
+/// publication. Older drivers keep the resident creation path.
+pub(crate) fn texture_heap_flag(device: &ID3D12Device) -> D3D12_HEAP_FLAGS {
+    let paging = DEVICE.get_or_init(|| {
+        if !crate::perf_flags::async_resident() {
+            return None;
+        }
+        device
+            .cast::<ID3D12Device3>()
+            .map_err(|err| {
+                tracing::info!(%err, "ID3D12Device3 unavailable, using synchronous texture residency");
+            })
+            .ok()
+    });
+    if paging.is_some() {
+        D3D12_HEAP_FLAG_CREATE_NOT_RESIDENT
+    } else {
+        D3D12_HEAP_FLAG_NONE
+    }
+}
+
+/// Hands `resource`, created not resident ([`texture_heap_flag`]), to the
+/// paging queue. `false` where that was refused: the caller lets it go and
+/// creates it resident, as before.
+pub(crate) fn enqueue(device: &ID3D12Device, resource: &ID3D12Resource) -> bool {
+    let Ok(pageable) = resource.cast::<ID3D12Pageable>() else {
+        return false;
+    };
+    let Some(Some(paging_device)) = DEVICE.get() else {
+        return false;
+    };
+    // Creation and enqueue can enter the driver. Keep them out of the lock
+    // used by queue submission. The caller has yet to publish the texture.
+    let free = paging().free.pop();
+    let mut f = match free {
+        Some(f) => f,
+        // SAFETY: a plain creation.
+        None => match unsafe { device.CreateFence::<ID3D12Fence>(0, D3D12_FENCE_FLAG_NONE) } {
+            Ok(fence) => PagingFence { fence, value: 0 },
+            Err(_) => {
+                ASYNC_COUNTS[1].fetch_add(1, Ordering::Relaxed);
+                return false;
+            }
+        },
+    };
+    let value = f.value + 1;
+    // SAFETY: a live pageable of the device and a fence of ours, used by
+    // this enqueue alone; the paging queue signals `value` once it is resident.
+    let asked = unsafe { paging_device.EnqueueMakeResident(D3D12_RESIDENCY_FLAG_NONE, &[Some(pageable)], &f.fence, value) };
+    let mut p = paging();
+    if let Err(e) = asked {
+        p.free.push(f);
+        ASYNC_COUNTS[1].fetch_add(1, Ordering::Relaxed);
+        static SAID: AtomicBool = AtomicBool::new(false);
+        if !SAID.swap(true, Ordering::Relaxed) {
+            tracing::info!(error = %e, "residency: EnqueueMakeResident refused; that texture made resident at its creation (said once)");
+        }
+        return false;
+    }
+    f.value = value;
+    p.push(Pending {
+        resource: resource.clone(),
+        fence: f.fence,
+        value,
+        waited: Vec::new(),
+    });
+    PENDING.store(p.pending.len() as u64, Ordering::Release);
+    GENERATION.fetch_add(1, Ordering::Release);
+    ASYNC_COUNTS[0].fetch_add(1, Ordering::Relaxed);
+    true
+}
+
+/// Takes the entries whose fence came out of the table, their fences back
+/// for the next enqueues.
+fn prune(p: &mut Paging, retired: &mut Vec<ID3D12Resource>) {
+    let mut i = 0;
+    while i < p.pending.len() {
+        // SAFETY: a plain query (`u64::MAX` once the device is removed).
+        if unsafe { p.pending[i].fence.GetCompletedValue() } >= p.pending[i].value {
+            let done = p.remove(i);
+            retired.push(done.resource);
+            p.free.push(PagingFence {
+                fence: done.fence,
+                value: done.value,
+            });
+        } else {
+            i += 1;
+        }
+    }
+    PENDING.store(p.pending.len() as u64, Ordering::Release);
+}
+
+/// Submit a host command list batch behind pending texture paging work.
+///
+/// # Safety
+/// The lists must be closed, valid for this queue, and their resources
+/// kept alive until the GPU completes the batch.
+pub(crate) unsafe fn execute(queue: &ID3D12CommandQueue, lists: &[Option<ID3D12CommandList>]) {
+    gate(queue);
+    // SAFETY: the caller meets ExecuteCommandLists' requirements.
+    unsafe { queue.ExecuteCommandLists(lists) };
+}
+
+fn gate(queue: &ID3D12CommandQueue) {
+    if PENDING.load(Ordering::Acquire) == 0 {
+        return;
+    }
+    // Load before taking the lock. If an enqueue races this scan, the next
+    // submit observes its newer generation and checks the new request.
+    let generation = GENERATION.load(Ordering::Acquire);
+    if skip_gate(queue, generation) {
+        return;
+    }
+    let mut retired = Vec::new(); // Release COM references outside the paging lock.
+    let key = queue.as_raw() as usize;
+    let mut p = paging();
+    prune(&mut p, &mut retired);
+    let mut fallback = Vec::new();
+    for e in &mut p.pending {
+        if e.waited.contains(&key) {
+            continue;
+        }
+        // SAFETY: our queue and a fence of ours.
+        match unsafe { queue.Wait(&e.fence, e.value) } {
+            Ok(()) => {
+                e.waited.push(key);
+                ASYNC_COUNTS[3].fetch_add(1, Ordering::Relaxed);
+            }
+            Err(err) => {
+                // Never submit a reference to memory that is still being paged in.
+                fallback.push((e.fence.clone(), e.value));
+                static SAID: AtomicBool = AtomicBool::new(false);
+                if !SAID.swap(true, Ordering::Relaxed) {
+                    tracing::warn!(error = %err, "residency: a queue could not be told to wait for a texture's residency (said once)");
+                }
+            }
+        }
+    }
+    drop(p);
+    let all_waits_recorded = fallback.is_empty();
+    for (fence, value) in fallback {
+        wait_for(&fence, value);
+    }
+    if all_waits_recorded {
+        remember_gate(queue, generation);
+    }
+}
+
+/// Before a view of `resource` is written where a list already sent may
+/// read it: waits (on this thread) until the resource is resident, if its
+/// residency is still pending.
+pub(crate) fn settle(resource: &ID3D12Resource) {
+    if PENDING.load(Ordering::Acquire) == 0 {
+        return;
+    }
+    let key = resource.as_raw() as usize;
+    let (wait, retired) = {
+        let mut p = paging();
+        // A descriptor write only needs the fence for this resource. Polling
+        // every pending texture here repeats driver calls for unrelated views.
+        let Some(i) = p.find(key) else {
+            return;
+        };
+        // SAFETY: the pending entry owns a live fence. Device removal returns
+        // u64::MAX, as in prune().
+        if unsafe { p.pending[i].fence.GetCompletedValue() } >= p.pending[i].value {
+            let done = p.remove(i);
+            p.free.push(PagingFence { fence: done.fence, value: done.value });
+            PENDING.store(p.pending.len() as u64, Ordering::Release);
+            (None, Some(done.resource))
+        } else {
+            let e = &p.pending[i];
+            (Some((e.fence.clone(), e.value)), None)
+        }
+    };
+    // Release the resource outside the paging lock.
+    drop(retired);
+    if let Some((fence, value)) = wait {
+        ASYNC_COUNTS[2].fetch_add(1, Ordering::Relaxed);
+        let _zone = gbtheflash_tracy::zone!("residency: a view waits for its texture");
+        wait_for(&fence, value);
+    }
+}
+
+fn wait_for(fence: &ID3D12Fence, value: u64) {
+    // SAFETY: a null event waits synchronously. On failure, poll until
+    // completion or device removal (GetCompletedValue returns u64::MAX).
+    unsafe {
+        if fence
+            .SetEventOnCompletion(value, windows::Win32::Foundation::HANDLE::default())
+            .is_err()
+        {
+            while fence.GetCompletedValue() < value {
+                std::thread::yield_now();
+            }
+        }
+    }
+}
+
+/// For the line of `crate::made`: textures made resident asynchronously,
+/// enqueues refused, views that waited, queue waits.
+pub(crate) fn async_counts() -> [u64; 4] {
+    ASYNC_COUNTS.each_ref().map(|c| c.load(Ordering::Relaxed))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{skip_until_poll, POLL_INTERVAL};
+
+    #[test]
+    fn gate_checks_new_generations_and_periodically_polls_completed_fences() {
+        let mut submissions = 0;
+        assert!(!skip_until_poll(7, &mut submissions, 8));
+        assert_eq!(submissions, 0);
+        for _ in 0..POLL_INTERVAL - 1 {
+            assert!(skip_until_poll(7, &mut submissions, 7));
+        }
+        assert!(!skip_until_poll(7, &mut submissions, 7));
+        assert!(!skip_until_poll(7, &mut submissions, 8));
+    }
+}
+
+/// Priority for a committed resource. Placed resources use their heap's policy.
+#[derive(Clone, Copy)]
+pub(crate) enum Priority { Critical, Elevated, Low }
+
+pub(crate) fn set_resource(device: &ID3D12Device, resource: &ID3D12Resource, priority: Priority) {
+    use windows::core::Interface;
+    static SUPPORTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let enabled = *ENABLED.get_or_init(|| {
+        match std::env::var("GBTHEFLASH_RESIDENCY_PRIORITY").ok().as_deref() {
+            Some("0" | "off" | "false" | "no") => false,
+            Some("1" | "on" | "true" | "yes") => true,
+            _ => crate::host::host().is_some_and(|h| h.adapter_memory() >= 10 * 1024 * 1024 * 1024),
+        }
+    });
+    if !enabled || !SUPPORTED.load(std::sync::atomic::Ordering::Relaxed) { return; }
+    let (Ok(device), Ok(pageable)) = (device.cast::<ID3D12Device1>(), resource.cast::<ID3D12Pageable>()) else {
+        SUPPORTED.store(false, std::sync::atomic::Ordering::Relaxed);
+        return;
+    };
+    let raw = match priority {
+        Priority::Critical => D3D12_RESIDENCY_PRIORITY_HIGH,
+        Priority::Elevated => D3D12_RESIDENCY_PRIORITY(0x9000_0000_u32 as i32),
+        Priority::Low => D3D12_RESIDENCY_PRIORITY_LOW,
+    };
+    // SAFETY: Both one-element arrays and the committed pageable live for the call.
+    if let Err(error) = unsafe { device.SetResidencyPriority(1, [Some(pageable)].as_ptr(), [raw].as_ptr()) } {
+        tracing::debug!(%error, "Committed resource residency priority was not applied");
+    }
+}

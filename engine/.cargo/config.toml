@@ -1,0 +1,7 @@
+[env]
+GBTHEFLASH_OPUS_SRC = { value = "third-party/opus-1.5.2", relative = true }
+GBTHEFLASH_DEFLATE_SRC = { value = "third-party/libdeflate-1.27", relative = true }
+# Tracy's client (`gbtheflash-tracy`, feature `tracy`) without call stacks: the
+# layer asks for none, and on Windows their set-up loads every module's
+# symbols through DbgHelp and changes `_NT_SYMBOL_PATH`.
+TRACY_CLIENT_SYS_CXXFLAGS = "-DTRACY_NO_CALLSTACK"

@@ -207,18 +207,28 @@ fn stats() -> &'static Mutex<Stats> {
 }
 
 pub(crate) fn adjust_console(words: &[u32; 27]) -> D3D12_SAMPLER_DESC {
-    adjust(crate::sampler::console(words))
+    adjust_beside(crate::sampler::console(words), || crate::sampler::takes_upscaler_bias(words))
 }
 
 /// The sampler the title made, with the switch's offset on its bias. Off (the
 /// default): `desc` as it came, at the cost of one `OnceLock` read.
 pub(crate) fn adjust(desc: D3D12_SAMPLER_DESC) -> D3D12_SAMPLER_DESC {
+    adjust_beside(desc, || false)
+}
+
+fn adjust_beside(desc: D3D12_SAMPLER_DESC, biased: impl FnOnce() -> bool) -> D3D12_SAMPLER_DESC {
+    let desc = crate::sampler::filtered(desc);
     let mode = mode();
     if mode == Mode::Off {
         return desc;
     }
     let ratio = render_ratio();
-    let (out, verdict) = apply(desc, offset(mode, ratio));
+    let adjustment = if matches!(mode, Mode::Auto | Mode::AutoSoft) && biased() {
+        0.0
+    } else {
+        offset(mode, ratio)
+    };
+    let (out, verdict) = apply(desc, adjustment);
     if SUMMARISED.load(Relaxed) {
         return out;
     }

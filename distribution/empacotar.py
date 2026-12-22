@@ -9,6 +9,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 MAGIC = b"GBTFSETUP0000001"
+OPENNR_SHA256 = "cdfa6c1ec784867182164c7836f324f087b5c9f374d0c9fe46f54999feabf3ed"
 
 def digest(path):
     with path.open("rb") as f:
@@ -52,6 +53,17 @@ def main():
         raise SystemExit("Informe o instalador offline oficial do WebView2 x64.")
     if not (runtime / "shader-replace").is_dir():
         raise SystemExit("Shaders integrados ausentes no build.")
+    # O runtime só aceita esta versão de openNR. Falhar antes de criar a saída
+    # evita publicar um instalador que mostra RR solicitado, porém inativo.
+    nr = vendor / "dlss-nr-compat" / "nvngx_dlssnr.dll"
+    if not nr.is_file() or digest(nr) != OPENNR_SHA256:
+        raise SystemExit(f"openNR ausente ou com SHA-256 incompatível: {nr}")
+    for name in ("D3D12", "dlss", "fsr", "streamline", "xess"):
+        if not (vendor / name).is_dir():
+            raise SystemExit(f"Pasta de runtime ausente: {vendor / name}")
+    for name in ("SDL3.dll", "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"):
+        if not (vendor / name).is_file():
+            raise SystemExit(f"Arquivo de runtime ausente: {vendor / name}")
     output.mkdir(parents=True)
     stage = output / "GBTheFlash"
     bin = stage / "bin"
@@ -62,6 +74,8 @@ def main():
     copy_tree(runtime / "shader-replace", bin / "shader-replace")
     for name in ("D3D12", "dlss", "fsr", "streamline", "xess"):
         copy_tree(vendor / name, bin / name)
+    copy_file(nr, bin / "dlss-nr-compat/nvngx_dlssnr.dll")
+    copy_file(ROOT / "distribution/uw-options.ini", bin / "ultrawide/uw-options.ini")
     for name in ("SDL3.dll", "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"):
         copy_file(vendor / name, bin / name)
     copy_tree(python, bin / "python")

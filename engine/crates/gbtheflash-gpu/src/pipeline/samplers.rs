@@ -68,6 +68,34 @@ const TITLE: [Words; 27] = [
 /// own shader cache.
 const GENERATION: u32 = 1;
 
+/// Append 16x versions after the original places, preserving their numbering.
+fn listed() -> &'static [Words] {
+    static LIST: OnceLock<Vec<Words>> = OnceLock::new();
+    LIST.get_or_init(|| {
+        let mut list = TITLE.to_vec();
+        if crate::sampler::aniso16() {
+            for mut w in TITLE {
+                let raised = crate::sampler::anisotropy(w[0], w[5], true);
+                if raised != w[5] {
+                    w[5] = raised;
+                    if !list.contains(&w) {
+                        list.push(w);
+                    }
+                }
+            }
+        }
+        list
+    })
+}
+
+pub(crate) fn asked(samplers: &[StaticSampler]) -> Vec<StaticSampler> {
+    let enabled = crate::sampler::aniso16();
+    samplers.iter().map(|s| StaticSampler {
+        max_anisotropy: crate::sampler::anisotropy(s.filter, s.max_anisotropy, enabled),
+        ..*s
+    }).collect()
+}
+
 /// The samplers made, by place, and their root signatures: kept, so that the
 /// driver keeps the places.
 struct Made {
@@ -87,8 +115,9 @@ pub(crate) fn prime(device: &ID3D12Device) {
     if crate::host::on_wine() || !nvidia(device) {
         return;
     }
-    let mut roots = Vec::with_capacity(TITLE.len());
-    for w in &TITLE {
+    let samplers = listed().to_vec();
+    let mut roots = Vec::with_capacity(samplers.len());
+    for w in &samplers {
         match root_with(device, w) {
             Ok(root) => roots.push(root),
             Err(e) => {
@@ -99,7 +128,7 @@ pub(crate) fn prime(device: &ID3D12Device) {
         }
     }
     tracing::info!(samplers = roots.len(), "static samplers: made first, in a fixed order (NVIDIA)");
-    let _ = MADE.set(Mutex::new(Made { samplers: TITLE.to_vec(), _roots: roots }));
+    let _ = MADE.set(Mutex::new(Made { samplers, _roots: roots }));
 }
 
 /// What the name of a blob takes besides its root signature: the places of
@@ -149,8 +178,8 @@ pub(crate) fn identity() -> &'static [u8] {
         return b"unordered";
     };
     let made = made.lock().unwrap_or_else(|e| e.into_inner());
-    if made.samplers.starts_with(&TITLE) {
-        b"title places"
+    if made.samplers.starts_with(listed()) {
+        if crate::sampler::aniso16() { b"title places aniso16" } else { b"title places" }
     } else {
         b"this run's places"
     }
@@ -171,7 +200,8 @@ fn places_in(
             made.push(w);
             made.len() - 1
         });
-        places.push((place as u32, (TITLE.get(place) != Some(&w)).then(&run)));
+        let listed_word = if place < TITLE.len() { TITLE.get(place).copied() } else { listed().get(place).copied() };
+        places.push((place as u32, (listed_word != Some(w)).then(&run)));
     }
     encode(&places)
 }

@@ -29,7 +29,9 @@ struct Fields {
 impl Fields {
     fn host(&self) -> D3D12_SAMPLER_DESC {
         let linear = |f: u32| u32::from(f == 1 || f == 3);
-        let aniso = self.mag >= 2 || self.min >= 2;
+        // Anisotropic point with a single tap is a point sample.
+        let one_tap = self.mag == 2 && self.min == 2 && self.anisotropy <= 1;
+        let aniso = !one_tap && (self.mag >= 2 || self.min >= 2);
         // The console compares when the instruction says so, with the
         // sampler's function; the host needs a comparison sampler for that.
         // A sampler given a real test (less ... greater-or-equal) is one;
@@ -52,7 +54,6 @@ impl Fields {
             AddressU: D3D12_TEXTURE_ADDRESS_MODE(self.address[0] as i32),
             AddressV: D3D12_TEXTURE_ADDRESS_MODE(self.address[1] as i32),
             AddressW: D3D12_TEXTURE_ADDRESS_MODE(self.address[2] as i32),
-            // Tequila 94e3ef8: leave LARP_MIP_BIAS to the shared host policy.
             MipLODBias: self.bias,
             MaxAnisotropy: if aniso {
                 self.anisotropy.clamp(1, 16)
@@ -72,6 +73,82 @@ impl Fields {
     }
 }
 
+/// How much of the title's secondary (upscaler) LOD bias to retain.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum UpscalerBias {
+    Sharp,
+    Soft,
+    Off,
+}
+
+impl UpscalerBias {
+    fn parse(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "sharp" | "1" | "on" | "true" => Some(Self::Sharp),
+            "soft" => Some(Self::Soft),
+            "off" | "0" | "false" => Some(Self::Off),
+            _ => None,
+        }
+    }
+
+    fn combine(self, primary: f32, secondary: f32) -> f32 {
+        let primary = if primary.is_finite() { primary } else { 0.0 };
+        let secondary = if secondary.is_finite() { secondary } else { 0.0 };
+        let secondary = match self {
+            Self::Off => 0.0,
+            Self::Soft if secondary < 0.0 => (secondary + 1.0).min(0.0),
+            _ => secondary,
+        };
+        let secondary = secondary.clamp(-2.0, 31.0 / 16.0);
+        let bias = if secondary == 0.0 { primary } else { primary + secondary };
+        bias.clamp(D3D12_MIP_LOD_BIAS_MIN, D3D12_MIP_LOD_BIAS_MAX)
+    }
+}
+
+fn upscaler_bias() -> UpscalerBias {
+    static MODE: std::sync::OnceLock<UpscalerBias> = std::sync::OnceLock::new();
+    *MODE.get_or_init(|| {
+        let mode = std::env::var("GBTHEFLASH_SECONDARY_MIP_BIAS")
+            .ok()
+            .and_then(|s| UpscalerBias::parse(&s))
+            .unwrap_or(UpscalerBias::Sharp);
+        tracing::info!(?mode, "sampler: secondary upscaler LOD bias");
+        mode
+    })
+}
+
+/// Raise ordinary anisotropic samplers to 16x, as in VODKA v0.9.0.
+pub(crate) fn aniso16() -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| {
+        let enabled = !std::env::var("GBTHEFLASH_ANISO_16").ok().is_some_and(|v| {
+            let v = v.trim();
+            v == "0" || v.eq_ignore_ascii_case("off") || v.eq_ignore_ascii_case("false") || v.eq_ignore_ascii_case("no")
+        });
+        tracing::info!(enabled, "sampler: 16x anisotropic filtering");
+        enabled
+    })
+}
+
+pub(crate) fn anisotropy(filter: u32, original: u32, enabled: bool) -> u32 {
+    if enabled && filter == D3D12_FILTER_ANISOTROPIC.0 as u32 && original > 1 {
+        16
+    } else {
+        original
+    }
+}
+
+pub(crate) fn filtered(mut desc: D3D12_SAMPLER_DESC) -> D3D12_SAMPLER_DESC {
+    desc.MaxAnisotropy = anisotropy(desc.Filter.0 as u32, desc.MaxAnisotropy, aniso16());
+    desc
+}
+
+/// Whether the title already supplied a negative upscaler bias for this sampler.
+pub(crate) fn takes_upscaler_bias(words: &[u32; 27]) -> bool {
+    let secondary = f32::from_bits(words[12]);
+    upscaler_bias() != UpscalerBias::Off && secondary.is_finite() && secondary < 0.0
+}
+
 /// The console's sampler description (27 words): flags, magnification,
 /// minification, mip and depth filters, filter mode, three address modes,
 /// minimum and maximum LOD, LOD bias, secondary bias, anisotropy, its bias
@@ -86,7 +163,7 @@ pub(crate) fn console(words: &[u32; 27]) -> D3D12_SAMPLER_DESC {
         address: [words[6], words[7], words[8]],
         min_lod: f(9),
         max_lod: f(10),
-        bias: f(11),
+        bias: upscaler_bias().combine(f(11), f(12)),
         anisotropy: words[13],
         compare: words[16],
         border: [f(17), f(18), f(19), f(20)],
@@ -96,7 +173,39 @@ pub(crate) fn console(words: &[u32; 27]) -> D3D12_SAMPLER_DESC {
 
 #[cfg(test)]
 mod tests {
-    use super::console;
+    use super::{anisotropy, console, Fields, UpscalerBias};
+    use windows::Win32::Graphics::Direct3D12::D3D12_FILTER_ANISOTROPIC;
+
+    #[test]
+    fn secondary_bias_modes_handle_invalid_values_and_clamp() {
+        assert_eq!(UpscalerBias::Sharp.combine(0.0, -1.5), -1.5);
+        assert_eq!(UpscalerBias::Soft.combine(0.0, -1.5), -0.5);
+        assert_eq!(UpscalerBias::Soft.combine(0.0, -0.5), 0.0);
+        assert_eq!(UpscalerBias::Off.combine(0.25, -1.5), 0.25);
+        assert_eq!(UpscalerBias::Sharp.combine(f32::NAN, f32::INFINITY), 0.0);
+        assert_eq!(UpscalerBias::Sharp.combine(0.0, -100.0), -2.0);
+    }
+
+    #[test]
+    fn single_tap_anisotropic_point_is_a_point_filter() {
+        let fields = Fields {
+            mag: 2, min: 2, mip: 1, mode: 0, address: [1; 3],
+            anisotropy: 1, compare: 1, min_lod: 0.0, max_lod: 8.0,
+            bias: 0.0, border: [0.0; 4],
+        };
+        assert_ne!(fields.host().Filter, D3D12_FILTER_ANISOTROPIC);
+        let multi = Fields { anisotropy: 4, ..fields };
+        assert_eq!(multi.host().Filter, D3D12_FILTER_ANISOTROPIC);
+    }
+
+    #[test]
+    fn anisotropy_only_changes_ordinary_multitap_filters() {
+        assert_eq!(anisotropy(D3D12_FILTER_ANISOTROPIC.0 as u32, 4, true), 16);
+        assert_eq!(anisotropy(D3D12_FILTER_ANISOTROPIC.0 as u32, 4, false), 4);
+        assert_eq!(anisotropy(D3D12_FILTER_ANISOTROPIC.0 as u32, 1, true), 1);
+        assert_eq!(anisotropy(0, 4, true), 4);
+        assert_eq!(anisotropy(0xd5, 4, true), 4);
+    }
 
     #[test]
     fn console_passes_title_bias_to_the_shared_policy_unchanged() {

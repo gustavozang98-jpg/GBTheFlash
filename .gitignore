@@ -1,6 +1,7 @@
 .build/
 **/target/
 **/node_modules/
+**/.pnpm-store/
 launcher/dist/
 launcher/src-tauri/gen/
 **/__pycache__/

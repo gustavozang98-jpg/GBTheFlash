@@ -179,8 +179,13 @@ internal sealed partial class Installer : Form {
         report.AppendLine("Jogo: "+parent);
         report.AppendLine("Verifica arquivos e preparação dos perfis sem iniciar o jogo.");
         try {
-            foreach (string name in new[] {"GBTheFlash.exe", "bindings.ini", @"bin\gbtheflash-runtime.exe", @"bin\runtime.sha256", @"bin\python\python.exe", @"bin\iniciar.py", @"bin\perfil_f10.py", @"bin\sessao_job.py"}) {
+            foreach (string name in new[] {"GBTheFlash.exe", "bindings.ini", @"bin\gbtheflash-runtime.exe", @"bin\runtime.sha256", @"bin\python\python.exe", @"bin\iniciar.py", @"bin\perfil_f10.py", @"bin\sessao_job.py", @"bin\ultrawide\uw-options.ini", @"bin\dlss-nr-compat\nvngx_dlssnr.dll"}) {
                 if (!File.Exists(Path.Combine(directory,name))) throw new FileNotFoundException("Arquivo obrigatório ausente: "+name);
+            }
+            using (var sha=SHA256.Create()) using (var nr=File.OpenRead(Path.Combine(directory,@"bin\dlss-nr-compat\nvngx_dlssnr.dll"))) {
+                string hash=BitConverter.ToString(sha.ComputeHash(nr)).Replace("-", "").ToLowerInvariant();
+                if (hash!="cdfa6c1ec784867182164c7836f324f087b5c9f374d0c9fe46f54999feabf3ed")
+                    throw new IOException("A biblioteca openNR não corresponde à versão aceita pelo runtime.");
             }
             VerifyProfile(directory,"series-x",report);
             VerifyProfile(directory,"series-s",report);

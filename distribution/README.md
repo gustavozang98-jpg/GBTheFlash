@@ -8,12 +8,12 @@ O launcher exige Windows x64 e o Microsoft Edge WebView2 Runtime. O jogo e os dr
 
 Instale Rust 1.98.1 com o alvo MSVC, Visual Studio Build Tools com C++ e Windows SDK, Node.js, pnpm e Python 3.11 ou posterior. O compilador DXC deve estar no Windows SDK ou ser indicado por DXC. O compilador C# do .NET Framework 4.x é usado para o instalador.
 
-Prepare as bibliotecas de execução autorizadas em uma pasta com a estrutura bin/D3D12, bin/dlss, bin/fsr, bin/streamline, bin/xess e os arquivos SDL3.dll, msvcp140.dll, vcruntime140.dll e vcruntime140_1.dll. Informe a pasta bin ao comando. Informe também uma pasta Python embutida com python.exe e sua biblioteca padrão.
+Prepare as bibliotecas de execução autorizadas em uma pasta com a estrutura bin/D3D12, bin/dlss, bin/fsr, bin/streamline, bin/xess e bin/dlss-nr-compat/nvngx_dlssnr.dll. A biblioteca openNR deve ter o SHA-256 aceito por `engine/crates/gbtheflash-gpu/src/dlss/nr/runtime/digest.rs`. Inclua SDL3.dll, msvcp140.dll, vcruntime140.dll e vcruntime140_1.dll na pasta bin. Informe também uma pasta Python embutida com python.exe e sua biblioteca padrão e o instalador offline oficial do WebView2 x64.
 
 Na raiz do código fonte execute
 
 ```powershell
-python distribution/compilar.py --vendor-runtime "C:\\caminho\\bin" --python "C:\\caminho\\python" --output "C:\\caminho\\GBTheFlash-Dist"
+python distribution/compilar.py --vendor-runtime "C:\\caminho\\bin" --python "C:\\caminho\\python" --webview2-offline "C:\\caminho\\MicrosoftEdgeWebView2RuntimeInstallerX64.exe" --output "C:\\caminho\\GBTheFlash-Dist"
 ```
 
 A pasta de saída deve ser nova. O processo compila o runtime e a interface, gera o instalador e cria o ZIP completo. A primeira compilação baixa dependências Rust e JavaScript. Consulte THIRD_PARTY.md antes de compartilhar os binários.
@@ -21,7 +21,7 @@ A pasta de saída deve ser nova. O processo compila o runtime e a interface, ger
 ## Empacotar builds existentes
 
 ```powershell
-python distribution/empacotar.py --runtime-build "C:\\build\\runtime\\release" --launcher-build "C:\\build\\launcher\\release" --vendor-runtime "C:\\runtime\\bin" --python "C:\\runtime\\python" --stub "C:\\build\\Installer.exe" --output "C:\\nova-pasta"
+python distribution/empacotar.py --runtime-build "C:\\build\\runtime\\release" --launcher-build "C:\\build\\launcher\\release" --vendor-runtime "C:\\runtime\\bin" --python "C:\\runtime\\python" --stub "C:\\build\\Installer.exe" --webview2-offline "C:\\caminho\\MicrosoftEdgeWebView2RuntimeInstallerX64.exe" --output "C:\\nova-pasta"
 ```
 
-O pacote contém configurações iniciais e os shaders integrados compilados pelo build. Caches, registros, arquivos pessoais, executáveis do jogo e extensões opcionais ficam de fora.
+O pacote contém configurações iniciais, `bin/ultrawide/uw-options.ini` e os shaders integrados compilados pelo build. O ultrawide é integrado ao runtime. A aplicação de patches depende da versão do jogo e da resolução selecionada. Caches, registros, arquivos pessoais, executáveis do jogo e extensões opcionais ficam de fora.

@@ -211,13 +211,13 @@ internal sealed class SpeedTrack : Control {
         }
         var saved=g.Save(); g.SetClip(new RectangleF(8,4,Width-16,Height-8));
         if (Racing || value>0) {
-            float flicker=(float)Math.Sin(phase)*3;
-            var bolt=new PointF[] {P(marker-98-flicker,y-29),P(marker-68,y-29),P(marker-76,y-41),
-                P(marker-49,y-41),P(marker-57,y-53),P(marker-24,y-53)};
-            using (var glow=new Pen(Color.FromArgb(75,255,20,48),7))
-            using (var pen=new Pen(Color.FromArgb(255,61,75),2.7f)) {
-                g.DrawLines(glow,bolt); g.DrawLines(pen,bolt);
-                g.DrawLine(pen,marker-76,y-15,marker-43,y-15);
+            float wave=(float)Math.Sin(phase)*3;
+            using (var glow=new Pen(Color.FromArgb(60,255,20,48),7))
+            using (var red=new Pen(Color.FromArgb(245,42,61),2.2f))
+            using (var gold=new Pen(Color.FromArgb(255,193,95),1.1f)) {
+                g.DrawBezier(glow,P(marker-118,y-32),P(marker-83,y-32+wave),P(marker-74,y-59),P(marker-22,y-53));
+                g.DrawBezier(red,P(marker-118,y-32),P(marker-83,y-32+wave),P(marker-74,y-59),P(marker-22,y-53));
+                g.DrawBezier(gold,P(marker-96,y-18),P(marker-70,y-19),P(marker-53,y-36-wave),P(marker-27,y-31));
             }
         }
         FlashSkin.DrawRunnerPortrait(g,new RectangleF(marker-32,y-78,66,66));

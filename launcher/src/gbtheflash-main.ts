@@ -55,7 +55,7 @@ function header() {
     <button class="win-btn close" data-window="close" title="Fechar" aria-label="Fechar">×</button>
   </div></div>
   <header class="top" data-tauri-drag-region>
-    <div class="brand" data-tauri-drag-region><img class="brand-mark" src="/brand/wordmark.png" alt="GBTheFlash" /></div>
+    <div class="brand" data-tauri-drag-region><span class="brand-mark flash-mark"><img src="/brand/flash-original.png" alt="GBTheFlash" /></span></div>
     <nav class="nav" aria-label="Navegação"><span class="slab"></span>
       ${pages.map(p => `<button class="nv" data-page="${p}" aria-current="${page === p ? 'page' : 'false'}" aria-selected="${page === p}">${p}</button>`).join('')}
     </nav><div class="grow" data-tauri-drag-region></div>
@@ -72,7 +72,7 @@ function head(title: string, subtitle: string) {
 }
 function home() {
   return head('Jogar', 'Escolha o perfil e inicie o GBTheFlash.') +
-  `<section class="flash-hero"><div class="hero-art"><img src="/brand/wordmark.png" alt="GBTheFlash"></div>
+  `<section class="flash-hero"><div class="hero-art"><span class="flash-mark hero-mark"><img src="/brand/flash-original.png" alt="GBTheFlash"></span></div>
     <div class="hero-caption"><span class="hero-kicker">GBTheFlash</span><span>Launcher para Windows</span></div></section>
   <div class="section-title">Perfil do console</div>
   <div class="profile-grid">${[['series-x','Series X','Perfil Series X'],['series-s','Series S','Perfil Series S']].map(([id,name,desc]) =>

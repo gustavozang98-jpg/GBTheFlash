@@ -37,7 +37,7 @@ def zip_tree(src, target, prefix=""):
 
 def main():
     a = argparse.ArgumentParser()
-    for k in ("runtime-build", "launcher-build", "vendor-runtime", "python", "stub", "output"):
+    for k in ("runtime-build", "launcher-build", "vendor-runtime", "python", "stub", "webview2-offline", "output"):
         a.add_argument("--" + k, required=True, type=Path)
     args = a.parse_args()
     output = args.output.resolve()
@@ -47,6 +47,9 @@ def main():
         (args.runtime_build, args.launcher_build, args.vendor_runtime, args.python, args.stub))
     for p in (runtime / "gbtheflash.exe", launcher / "gbtheflash-launcher.exe", stub, python / "python.exe"):
         if not p.is_file(): raise SystemExit(f"Entrada ausente: {p}")
+    webview = args.webview2_offline.resolve()
+    if not webview.is_file() or webview.name != "MicrosoftEdgeWebView2RuntimeInstallerX64.exe":
+        raise SystemExit("Informe o instalador offline oficial do WebView2 x64.")
     if not (runtime / "shader-replace").is_dir():
         raise SystemExit("Shaders integrados ausentes no build.")
     output.mkdir(parents=True)
@@ -72,6 +75,7 @@ def main():
     copy_file(ROOT / "distribution/bindings.ini", stage / "bindings.ini")
     copy_file(ROOT / "engine/LICENSE", stage / "licenses/GBTheFlash-GPL.txt")
     copy_file(ROOT / "distribution/THIRD_PARTY.md", stage / "licenses/THIRD_PARTY.md")
+    copy_file(webview, stage / "prerequisitos" / webview.name)
     full = output / "GBTheFlash-Completo.zip"
     zip_tree(stage, full, "GBTheFlash")
     payload = output / "payload.tmp.zip"

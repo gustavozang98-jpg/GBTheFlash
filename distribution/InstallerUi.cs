@@ -15,22 +15,23 @@ internal sealed partial class Installer : Form {
     }
     void BuildUi() {
         Text="GBTheFlash — Instalação";
+        try { Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch (ArgumentException) {}
         AutoScaleDimensions=new SizeF(96,96); AutoScaleMode=AutoScaleMode.Dpi;
-        ClientSize=new Size(740, 510);
+        ClientSize=new Size(740, 558);
         FormBorderStyle=FormBorderStyle.FixedSingle; MaximizeBox=false; StartPosition=FormStartPosition.CenterScreen;
         BackColor=FlashSkin.Background; ForeColor=Color.White;
         Font=new Font("Segoe UI",10);
-        var banner=new FlashBanner { Location=new Point(24,20), Size=new Size(692,102) };
-        var step=Caption("01   LOCAL DO JOGO",26,136,680,24,10,FlashSkin.Gold,FontStyle.Bold);
-        var hint=Caption("Selecione a pasta que contém game_scarlett_master.exe.",26,161,680,25,10,FlashSkin.Muted,FontStyle.Regular);
-        folder.Location=new Point(27,194); folder.Size=new Size(554,29);
+        var banner=new FlashBanner { Location=new Point(24,20), Size=new Size(692,150) };
+        var step=Caption("01   LOCAL DO JOGO",26,184,680,24,10,FlashSkin.Gold,FontStyle.Bold);
+        var hint=Caption("Selecione a pasta que contém game_scarlett_master.exe.",26,209,680,25,10,FlashSkin.Muted,FontStyle.Regular);
+        folder.Location=new Point(27,242); folder.Size=new Size(554,29);
         folder.BackColor=FlashSkin.Panel; folder.ForeColor=Color.White; folder.BorderStyle=BorderStyle.FixedSingle;
-        browse.Text="Procurar"; browse.Location=new Point(594,190); browse.Size=new Size(121,37);
-        var second=Caption("02   INSTALAÇÃO",26,242,680,24,10,FlashSkin.Gold,FontStyle.Bold);
-        progress.Location=new Point(24,272); progress.Size=new Size(692,120);
-        status.Location=new Point(26,398); status.Size=new Size(690,43);
+        browse.Text="Procurar"; browse.Location=new Point(594,238); browse.Size=new Size(121,37);
+        var second=Caption("02   INSTALAÇÃO",26,290,680,24,10,FlashSkin.Gold,FontStyle.Bold);
+        progress.Location=new Point(24,320); progress.Size=new Size(692,120);
+        status.Location=new Point(26,446); status.Size=new Size(690,43);
         status.ForeColor=FlashSkin.Muted; status.Text="O GBTheFlash será instalado em uma subpasta própria.";
-        install.Text="Instalar"; install.Primary=true; install.Location=new Point(556,458); install.Size=new Size(160,38);
+        install.Text="Instalar"; install.Primary=true; install.Location=new Point(556,506); install.Size=new Size(160,38);
         Controls.AddRange(new Control[] {banner,step,hint,folder,browse,second,progress,status,install});
         Shown += delegate {
             try { int dark=1; DwmSetWindowAttribute(Handle,20,ref dark,sizeof(int)); } catch (DllNotFoundException) {} catch (EntryPointNotFoundException) {}

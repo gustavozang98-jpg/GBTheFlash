@@ -94,14 +94,14 @@ internal sealed class FlashBanner : Control {
         using (var pen=new Pen(FlashSkin.Border,1)) {
             g.FillPath(b,p); g.DrawPath(pen,p);
             var saved=g.Save(); g.SetClip(p);
-            using (var line=new Pen(Color.FromArgb(80,210,17,48),2)) {
-                for (int x=Width-230;x<Width+80;x+=25) g.DrawLine(line,x,Height,x+85,0);
-            }
+            g.ScaleTransform(Width/692f,Height/150f);
+            FlashHero.Draw(g,new RectangleF(410,3,274,144));
+            FlashSkin.DrawMark(g,new RectangleF(22,20,377,76));
+            using (var f=new Font("Segoe UI",9,FontStyle.Bold))
+            using (var textBrush=new SolidBrush(FlashSkin.Muted))
+                g.DrawString("INSTALAÇÃO  /  WINDOWS",f,textBrush,new PointF(27,106));
             g.Restore(saved);
         }
-        FlashSkin.DrawMark(g,new RectangleF(23,5,390,72));
-        using (var f=new Font("Segoe UI",9,FontStyle.Bold))
-            TextRenderer.DrawText(g,"INSTALAÇÃO  /  WINDOWS",f,new Point(27,75),FlashSkin.Muted,TextFormatFlags.NoPadding);
     }
 }
 
@@ -110,7 +110,7 @@ internal sealed class SpeedTrack : Control {
     float phase;
     int value;
     public int Value { get { return value; } set { this.value=Math.Max(0,Math.Min(100,value)); Invalidate(); } }
-    public bool Racing;
+    public bool Racing = true;
     public SpeedTrack() {
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
         timer.Interval=32;
@@ -172,7 +172,7 @@ internal sealed class SpeedTrack : Control {
         using (var b=new SolidBrush(FlashSkin.Panel))
         using (var pen=new Pen(FlashSkin.Border)) { g.FillPath(b,p); g.DrawPath(pen,p); }
         float left=20, right=Width-22, y=Height-18;
-        float marker=left+34+(right-left-99)*value/100f;
+        float marker=left+90+(right-left-155)*value/100f;
         using (var pen=new Pen(Color.FromArgb(84,40,52),4)) {
             pen.StartCap=pen.EndCap=LineCap.Round; g.DrawLine(pen,left,y,right,y);
         }

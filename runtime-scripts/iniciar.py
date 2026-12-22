@@ -38,32 +38,8 @@ def startup_options():
 
 
 def runtime_running():
-    from ctypes import wintypes
-    class ProcessEntry(ctypes.Structure):
-        _fields_ = [('size', wintypes.DWORD), ('usage', wintypes.DWORD),
-                    ('pid', wintypes.DWORD), ('heap', ctypes.c_size_t),
-                    ('module', wintypes.DWORD), ('threads', wintypes.DWORD),
-                    ('parent', wintypes.DWORD), ('priority', wintypes.LONG),
-                    ('flags', wintypes.DWORD), ('name', wintypes.WCHAR * 260)]
-    kernel = ctypes.WinDLL('kernel32', use_last_error=True, winmode=0x800)
-    kernel.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
-    kernel.Process32FirstW.argtypes = [wintypes.HANDLE, ctypes.POINTER(ProcessEntry)]
-    kernel.Process32NextW.argtypes = kernel.Process32FirstW.argtypes
-    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
-    handle = kernel.CreateToolhelp32Snapshot(2, 0)
-    if handle == ctypes.c_void_p(-1).value:
-        raise ctypes.WinError(ctypes.get_last_error())
-    try:
-        entry = ProcessEntry()
-        entry.size = ctypes.sizeof(entry)
-        valid = kernel.Process32FirstW(handle, ctypes.byref(entry))
-        while valid:
-            if entry.name.lower() in ('gbtheflash-runtime.exe', 'gbtheflash-runtime-admin.exe'):
-                return True
-            valid = kernel.Process32NextW(handle, ctypes.byref(entry))
-        return False
-    finally:
-        kernel.CloseHandle(handle)
+    sessions = runpy.run_path(str(BIN / 'sessao_processos.py'))['sessions']
+    return bool(sessions(BASE, TITLE))
 
 
 def read_saved_title(base):
@@ -330,7 +306,7 @@ def prepare(console, safe=False, direct_queue=False):
     env = {
         k: v
         for k, v in os.environ.items()
-        if not k.upper().startswith(('GBTHEFLASH_', 'GBTHEFLASH_'))
+        if not k.upper().startswith(('GBTHEFLASH_',))
     }
     env.update({'GBTHEFLASH_' + k: str(v) for k, v in params.items()})
     idle_trim = settings.get('picture', 'idle_heap_trim', fallback='off').strip().lower()
@@ -408,7 +384,7 @@ def main():
         raise ValueError('Opcao invalida (permitido: --verificar, --seguro, --fila-direta).')
     safe = '--seguro' in flags
     if '--verificar' not in flags and runtime_running():
-        raise ValueError('Ja existe uma sessao do GBTheFlash/GBTheFlash aberta. Feche-a antes de iniciar outra.')
+        raise ValueError('Já existe uma sessão desta instalação. Feche-a antes de iniciar outra.')
     if '--verificar' not in flags:
         # Uma revisão preparada só pode substituir o runtime depois que a
         # sessão anterior terminar. --verificar não aplica atualizações.
@@ -426,7 +402,7 @@ def main():
         print('Caminhos, bindings.ini e SHA-256 conferidos. Nenhum programa iniciado.')
         return 0
     if runtime_running():
-        raise ValueError('Ja existe uma sessao do GBTheFlash/GBTheFlash aberta. Feche-a antes de iniciar outra.')
+        raise ValueError('Já existe uma sessão desta instalação. Feche-a antes de iniciar outra.')
     logs = BASE / 'logs'
     logs.mkdir(exist_ok=True)
     folder = logs / datetime.now().strftime('%Y%m%d-%H%M%S-%f')
@@ -439,7 +415,7 @@ def main():
             p.rename(folder / name)
     manifest = {'startedUtc': datetime.now(timezone.utc).isoformat(), 'runtime': EXE.name,
                 'sha256': HASH, 'console': console, 'safe': safe, 'command': args[1:],
-                'environment': {k: v for k, v in env.items() if k.startswith(('GBTHEFLASH_', 'GBTHEFLASH_'))},
+                'environment': {k: v for k, v in env.items() if k.startswith(('GBTHEFLASH_',))},
                 'configs': {p: (BASE / p).read_text(encoding='utf-8-sig') for p in
                             ('options.ini', 'gbtheflash.ini', 'bindings.ini', 'data/7952987A/settings.ini')
                             if (BASE / p).is_file()}}

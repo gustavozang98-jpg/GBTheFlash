@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
-import { open } from '@tauri-apps/plugin-dialog'
+import { open, ask } from '@tauri-apps/plugin-dialog'
 import schema from './schema-f10.json'
 import startupSchema from './schema-inicializacao.json'
 import './theme.css'
@@ -126,6 +126,7 @@ function render() {
     <footer class="actionbar"><div class="foot-status"><span class="dot ${ready() ? 'ok' : 'warn'}"></span>
       <strong>${current?.running ? 'Sessão em execução' : ready() ? 'Pronto para jogar' : 'Configure a instalação'}</strong>
       <span class="footer-detail">· ${profile === 'series-x' ? 'Series X' : 'Series S'}</span></div>
+      ${current?.running ? '<button class="btn" id="inspect-session">Ver sessão</button>' : ''}
       <button class="btn primary btn-launch" id="launch" ${!ready() || current?.running || busy ? 'disabled' : ''}>${playIcon}<span>Jogar</span></button>
     </footer></div>`
   positionMarks()
@@ -164,6 +165,20 @@ app.addEventListener('click', event => {
   })
   if (target.id === 'launch') void run(async () => { show(''); await invoke('launch', { profile }); await refresh() })
   if (target.id === 'refresh-log') void readLog()
+  if (target.id === 'inspect-session') void run(async () => {
+    const sessions = await invoke<{pid:number; path:string; visible:boolean|null}[]>('residual_sessions')
+    const residual = sessions.filter(s => s.visible === false)
+    if (residual.length !== 1) {
+      show(residual.length > 1 ? 'Há vários processos sem janela. Use Encerrar-Sessao-Residual.cmd com o PID desejado.' :
+        sessions.length ? 'A sessão tem janela visível ou a área de trabalho não pôde ser consultada. Feche-a normalmente.' : 'Nenhuma sessão encontrada.')
+      await refresh(); return
+    }
+    const s = residual[0]
+    const confirmed = await ask(`O processo ${s.pid} está sem janela visível. Se você já fechou o jogo, pode encerrá-lo à força. Isso descarta dados ainda em memória.\n${s.path}`, {
+      title:'Encerrar sessão residual', kind:'warning', okLabel:'Encerrar processo', cancelLabel:'Cancelar'
+    })
+    if (confirmed) { await invoke('close_residual_session', { pid:s.pid }); show('Processo residual encerrado.'); await refresh() }
+  })
 })
 app.addEventListener('change', event => {
   const el = event.target as HTMLSelectElement

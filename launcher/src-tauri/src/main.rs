@@ -99,11 +99,17 @@ fn write_atomic(path: &Path, contents: &str) -> Result<(),String> {
     if let Err(e) = fs::rename(&tmp, path) { let _ = fs::remove_file(&tmp); return Err(format!("Falha ao salvar: {e}")); }
     Ok(())
 }
-fn game_running() -> Result<bool,String> {
+fn comparable_path(p: &Path) -> String {
+    fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf()).to_string_lossy().to_lowercase()
+}
+fn game_running(root: &Path, game: &str) -> Result<bool,String> {
     use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
     use windows_sys::Win32::System::Diagnostics::ToolHelp::{
         CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS
     };
+    use windows_sys::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION};
+    let bin = comparable_path(&root.join("bin"));
+    let game = if game.is_empty() { None } else { Some(comparable_path(Path::new(game))) };
     unsafe {
         let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
         if snapshot == INVALID_HANDLE_VALUE { return Err(format!("Falha ao consultar processos: {}", std::io::Error::last_os_error())); }
@@ -119,8 +125,19 @@ fn game_running() -> Result<bool,String> {
             let len = entry.szExeFile.iter().position(|c| *c == 0).unwrap_or(entry.szExeFile.len());
             let name = String::from_utf16_lossy(&entry.szExeFile[..len]).to_ascii_lowercase();
             if ["gbtheflash-runtime.exe","gbtheflash-runtime-admin.exe","game_scarlett_master.exe"].contains(&name.as_str()) {
-                CloseHandle(snapshot);
-                return Ok(true);
+                let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, entry.th32ProcessID);
+                if !process.is_null() {
+                    let mut buffer = vec![0u16; 32768];
+                    let mut size = buffer.len() as u32;
+                    let queried = QueryFullProcessImageNameW(process, 0, buffer.as_mut_ptr(), &mut size);
+                    CloseHandle(process);
+                    if queried != 0 {
+                        let path = PathBuf::from(String::from_utf16_lossy(&buffer[..size as usize]));
+                        let same_bin = name != "game_scarlett_master.exe" && path.parent().map(comparable_path).as_deref() == Some(bin.as_str());
+                        let same_game = game.as_deref() == Some(comparable_path(&path).as_str());
+                        if same_bin || same_game { CloseHandle(snapshot); return Ok(true); }
+                    }
+                }
             }
             ok = Process32NextW(snapshot, &mut entry);
             if ok == 0 {
@@ -136,7 +153,7 @@ fn idle(s: &Session) -> Result<(),String> {
     if let Some(p) = c.as_mut() {
         match p.try_wait() { Ok(Some(_)) => *c = None, Ok(None) => return Err("Feche o jogo antes de gravar pelo launcher. Durante a partida, use F10.".into()), Err(e) => return Err(e.to_string()) }
     }
-    if game_running()? { return Err("O jogo está aberto. Use F10 durante a partida.".into()); }
+    if game_running(&root()?, read_text(&root()?.join("caminho-gta.txt")).trim())? { return Err("O jogo está aberto. Use F10 durante a partida.".into()); }
     Ok(())
 }
 fn python(r: &Path) -> Option<PathBuf> {
@@ -147,7 +164,7 @@ fn python(r: &Path) -> Option<PathBuf> {
 }
 fn settings_path(r: &Path) -> PathBuf { r.join("data/7952987A/settings.ini") }
 fn missing_runtime(r: &Path) -> Vec<&'static str> {
-    ["bin/gbtheflash-runtime.exe", "bin/iniciar.py", "bin/perfil_f10.py", "bin/runtime.sha256"]
+    ["bin/gbtheflash-runtime.exe", "bin/iniciar.py", "bin/perfil_f10.py", "bin/sessao_processos.py", "bin/runtime.sha256"]
         .into_iter().filter(|p| !r.join(p).is_file()).collect()
 }
 fn startup_values(r: &Path) -> HashMap<String,String> {
@@ -181,9 +198,10 @@ fn status(s: tauri::State<Session>) -> Result<Status,String> {
     let game_valid = Path::new(&game).is_file() && Path::new(&game).file_name().map(|n| n.to_string_lossy().eq_ignore_ascii_case("game_scarlett_master.exe")).unwrap_or(false);
     let missing = missing_runtime(&r);
     if !missing.is_empty() && message.is_empty() { message = format!("Arquivos do runtime ausentes: {}", missing.join(", ")); }
+    let running = child.is_some() || game_running(&r, &game).unwrap_or(true);
     Ok(Status { root: r.display().to_string(), game, game_valid,
         python: python(&r).is_some(), runtime: missing.is_empty(), collector: r.join("Auditoria/coletar.py").is_file(),
-        running: child.is_some() || game_running().unwrap_or(true), settings: ini_values(&read_text(&settings_path(&r))), startup: startup_values(&r), message })
+        running, settings: ini_values(&read_text(&settings_path(&r))), startup: startup_values(&r), message })
 }
 #[tauri::command]
 fn select_game(path: String, s: tauri::State<Session>) -> Result<(),String> {
@@ -222,6 +240,28 @@ fn save_startup(key: String, value: String, s: tauri::State<Session>) -> Result<
 fn read_log() -> Result<String,String> {
     log_tail(&root()?, 64 * 1024)
 }
+#[derive(Deserialize, Serialize)]
+struct SessionInfo { pid: u32, path: String, visible: Option<bool> }
+fn session_command(args: &[String]) -> Result<String,String> {
+    let r = root()?;
+    let py = python(&r).ok_or("Python do GBTheFlash ausente.")?;
+    let output = Command::new(py).args(["-I", "-S", "-B", "-X", "utf8"])
+        .arg(r.join("bin/sessao_processos.py")).args(args).current_dir(&r)
+        .creation_flags(NO_WINDOW).output().map_err(|e| e.to_string())?;
+    if !output.status.success() {
+        let text = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+        return Err(if text.is_empty() { "Não foi possível consultar a sessão.".into() } else { text });
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+#[tauri::command]
+fn residual_sessions() -> Result<Vec<SessionInfo>,String> {
+    serde_json::from_str(&session_command(&["--listar-json".into()])?).map_err(|e| e.to_string())
+}
+#[tauri::command]
+fn close_residual_session(pid: u32) -> Result<(),String> {
+    session_command(&["--encerrar-confirmado".into(), pid.to_string()]).map(|_| ())
+}
 #[tauri::command]
 fn launch(profile: String, s: tauri::State<Session>) -> Result<(),String> {
     if profile != "series-x" && profile != "series-s" { return Err("Perfil inválido".into()); }
@@ -251,7 +291,7 @@ fn window_action(action: String, window: tauri::WebviewWindow) -> Result<(),Stri
 }
 fn main() {
     tauri::Builder::default().manage(Session::default()).plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![status,select_game,save_settings,save_startup,read_log,launch,window_action])
+        .invoke_handler(tauri::generate_handler![status,select_game,save_settings,save_startup,read_log,launch,window_action,residual_sessions,close_residual_session])
         .run(tauri::generate_context!()).expect("GBTheFlash");
 }
 #[cfg(test)]

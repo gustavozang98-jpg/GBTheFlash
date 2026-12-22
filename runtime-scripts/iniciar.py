@@ -212,6 +212,8 @@ def resolution_params(settings, ultrawide_auto):
 
 
 def prepare(console, safe=False, direct_queue=False):
+    if not (BIN / 'sessao_job.py').is_file():
+        raise ValueError('O controle de encerramento da sessão está ausente. Reinstale o GBTheFlash.')
     if console not in ('series-s', 'series-x'):
         raise ValueError('Modelo invalido (use series-s ou series-x).')
     if not EXE.is_file():
@@ -222,7 +224,7 @@ def prepare(console, safe=False, direct_queue=False):
             'Abra GBTheFlash.exe e selecione a pasta do GTA.'
         )
     if file_digest(EXE) != HASH:
-        raise ValueError('O executavel gbtheflash-Final mudou. Confira o SHA-256 antes de iniciar.')
+        raise ValueError('O runtime gbtheflash-runtime.exe não corresponde ao SHA-256 do pacote. Reinstale a versão correspondente do GBTheFlash.')
 
     stream_budget = read_stream_budget(BASE)
     cache_dir = (BASE / 'cache-safe') if safe else (BASE / 'cache')
@@ -421,20 +423,39 @@ def main():
                             if (BASE / p).is_file()}}
     (logs / 'session.json').write_text(json.dumps(manifest, indent=2), encoding='utf-8')
     started_ns = time.time_ns()
-    with (logs / 'play.log').open('xb') as out, (logs / 'play.log.err').open('xb') as err:
-        with subprocess.Popen(args, env=env, cwd=BASE, stdout=out, stderr=err) as game:
-            collector = BASE / 'Auditoria/coletar.py'
-            options = startup_options()
-            if options['coleta_automatica'] and not options['teste_sem_leitores'] and collector.is_file():
-                pythonw = Path(sys.executable).with_name('pythonw.exe')
+    SessionJob = runpy.run_path(str(BIN / 'sessao_job.py'))['SessionJob']
+    with SessionJob(BASE) as job:
+        with (logs / 'play.log').open('xb') as out, (logs / 'play.log.err').open('xb') as err:
+            with subprocess.Popen(args, env=env, cwd=BASE, stdout=out, stderr=err) as game:
+                collector_process = None
                 try:
-                    subprocess.Popen([str(pythonw if pythonw.is_file() else Path(sys.executable)),
-                                      '-I', '-B', '-X', 'utf8', str(collector), '--pid', str(game.pid)],
-                                     cwd=BASE, creationflags=subprocess.CREATE_NO_WINDOW,
-                                     stdout=subprocess.DEVNULL, stderr=err)
-                except OSError as error:
-                    print(f'Falha ao iniciar coleta: {error}', file=sys.stderr)
-            exit_code = game.wait()
+                    try:
+                        job.attach(game)
+                    except OSError:
+                        game.kill()
+                        game.wait()
+                        raise
+                    collector = BASE / 'Auditoria/coletar.py'
+                    options = startup_options()
+                    if options['coleta_automatica'] and not options['teste_sem_leitores'] and collector.is_file():
+                        pythonw = Path(sys.executable).with_name('pythonw.exe')
+                        try:
+                            collector_process = subprocess.Popen([str(pythonw if pythonw.is_file() else Path(sys.executable)),
+                                              '-I', '-B', '-X', 'utf8', str(collector), '--pid', str(game.pid)],
+                                             cwd=BASE, creationflags=subprocess.CREATE_NO_WINDOW,
+                                             stdout=subprocess.DEVNULL, stderr=err)
+                        except OSError as error:
+                            print(f'Falha ao iniciar coleta: {error}', file=sys.stderr)
+                    exit_code = job.wait(game)
+                finally:
+                    job.stop()
+                    if collector_process is not None and collector_process.poll() is None:
+                        collector_process.terminate()
+                        try:
+                            collector_process.wait(timeout=5)
+                        except subprocess.TimeoutExpired:
+                            collector_process.kill()
+                            collector_process.wait()
     finalize_session(BASE, started_ns, exit_code)
     return exit_code
 

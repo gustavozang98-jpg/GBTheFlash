@@ -34,6 +34,7 @@ def main():
          "/reference:System.IO.Compression.dll", "/reference:System.IO.Compression.FileSystem.dll", "/out:" + str(stub),
          "/resource:" + str(ROOT / "launcher/public/brand/flash-original.png") + ",GBTheFlash.Mark.png",
          "/resource:" + str(ROOT / "launcher/public/brand/gbtheflash-speedster-v1.png") + ",GBTheFlash.Speedster.png",
+         "/resource:" + str(ROOT / "distribution/assets/velocista-corrida-v1.png") + ",GBTheFlash.RunCycle.png",
          "/win32icon:" + str(ROOT / "launcher/src-tauri/icons/icon.ico"),
          ROOT / "distribution/Installer.cs", ROOT / "distribution/InstallerVisual.cs",
          ROOT / "distribution/InstallerUi.cs"], ROOT)

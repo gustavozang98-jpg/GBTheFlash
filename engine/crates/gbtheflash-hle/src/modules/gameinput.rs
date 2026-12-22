@@ -1592,7 +1592,8 @@ fn kind(index: usize) -> u32 {
 impl Device {
     fn new(index: usize) -> Device {
         let mut id = [0; 32];
-        id[..4].copy_from_slice(b"gbtheflash");
+        let prefix = b"gbtheflash";
+        id[..prefix.len()].copy_from_slice(prefix);
         id[31] = index as u8 + 1;
         let info = DeviceInfo {
             size: size_of::<DeviceInfo>() as u32,
@@ -1621,6 +1622,17 @@ impl Device {
         // SAFETY: set by `Hub::new`; hubs are never freed.
         unsafe { &*self.hub }
     }
+}
+
+#[test]
+fn device_ids_keep_the_prefix_and_distinguish_devices() {
+    let pad = Device::new(PAD);
+    let keyboard = Device::new(KEYBOARD);
+    assert_eq!(&pad.info.id[..10], b"gbtheflash");
+    assert_eq!(&keyboard.info.id[..10], b"gbtheflash");
+    assert_ne!(pad.info.id, keyboard.info.id);
+    assert_eq!(pad.info.id, pad.info.root_id);
+    assert_eq!(keyboard.info.id, keyboard.info.root_id);
 }
 
 #[derive(PartialEq)]

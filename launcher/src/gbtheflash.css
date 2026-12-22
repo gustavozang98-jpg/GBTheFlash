@@ -1,4 +1,4 @@
-/* gbtheflash skin over the GBTHEFLASH shell, typography, controls and motion. */
+/* GBTheFlash — estilos do painel. */
 :root, :root[data-theme="ember"] {
   color-scheme: dark;
   --bg: #0e090b;
@@ -24,13 +24,6 @@ html, body, #app { width: 100%; height: 100%; margin: 0; overflow: hidden; }
 .top { padding-top: 24px; height: 82px; gap: 8px; border-bottom: 1px solid var(--border); }
 .brand { margin-inline-end: 12px; }
 .brand .brand-mark { width: 185px; height: auto; aspect-ratio: 1050 / 160; object-fit: contain; }
-.flash-mark { display: block; position: relative; overflow: hidden; aspect-ratio: 790 / 160;
-  clip-path: polygon(3.80% 0, 100% 0, 100% 100%, 1.01% 100%, 1.01% 84.375%,
-    .76% 75%, 1.14% 62.5%, 1.65% 50%, 2.15% 40.625%, 2.66% 31.25%, 3.16% 21.875%); }
-.brand .brand-mark { aspect-ratio: 790 / 160; }
-.flash-mark img, .hero-art .flash-mark img { position: absolute; top: 0; left: -32.91%;
-  width: 132.91%; height: 100%; max-width: none; display: block; }
-.hero-art .hero-mark { width: min(100%, 680px); }
 .port-badge { display: flex; align-items: center; gap: 7px; color: var(--fg-muted); font-size: 11px; font-weight: 800; letter-spacing: .13em; }
 .port-badge i, .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
 .dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); }
@@ -87,45 +80,14 @@ html, body, #app { width: 100%; height: 100%; margin: 0; overflow: hidden; }
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
 
-/* Shared red, gold, white and black visual language. */
-:root, :root[data-theme="ember"] {
-  --bg: #100d10; --bg-elevated: #191419; --surface: #21191d;
-  --surface-hover: #302026; --border: #39272e; --border-strong: #68414b;
-  --fg: #fff9f3; --fg-muted: #cbbbc0; --fg-subtle: #9a858d;
-  --accent: #e51b35; --accent-fg: #fff; --gold: #ffc76b;
-}
-.flash-hero { border-radius: 15px; border-color: #61313c; box-shadow: 0 12px 32px #0005; }
-.hero-art { position: relative; isolation: isolate; overflow: hidden; min-height: 205px;
-  padding: 24px; justify-content: flex-start; background: linear-gradient(110deg,#280e19,#110d13 70%); }
-.hero-art .hero-scene { position: absolute; z-index: -1; inset: 0 0 0 auto; width: 73%; height: 100%;
-  object-fit: contain; object-position: right center; mask-image: linear-gradient(90deg,transparent,#000 29%); }
-.hero-art .hero-mark { width: min(46%, 435px); position: relative; flex: 0 0 auto;
-  filter: drop-shadow(0 0 12px #ff9d3545); }
-.flash-mark::after { content: ""; pointer-events: none; position: absolute; inset: 0;
-  background: linear-gradient(110deg,transparent 36%,#ffbd5540 43%,#fff8ceeb 49%,#ffd16c80 53%,transparent 61%);
-  mask-image: url("/brand/flash-original.png"); mask-repeat: no-repeat; mask-size: 132.91% 100%;
-  mask-position: right center; background-size: 300% 100%; animation: gold-sweep 4.8s ease-in-out infinite; }
-@keyframes gold-sweep {
-  0%, 18% { background-position: 100% 0; }
-  64%, 100% { background-position: 0% 0; }
-}
-.hero-caption { background: #191116; padding: 11px 18px; }
-.top { background: linear-gradient(180deg,#1d1319,#140f13); }
-.nv { border-radius: 9px; transition: background .18s, color .18s, box-shadow .18s; }
-.nv:hover { color: #fff6e7; background: #352029; }
-.nv.active, .nv[aria-current="page"] { box-shadow: 0 0 18px #e51b3533; }
-.profile-card, .system-card { border-radius: 12px; background: linear-gradient(145deg,#271b22,#191419); }
-.profile-card.selected { border-color: #ed344a; background: linear-gradient(135deg,#481822,#26151b);
-  box-shadow: inset 3px 0 #ed344a, 0 0 16px #e51b351a; }
-.section-title, .hero-kicker { color: var(--gold); }
-.setting-row, .check-row { border-color: #39272e; }
-.setting-control-cell select { border-radius: 9px; background: #241a20; color: #fff9f3; }
-.actionbar { background: linear-gradient(180deg,#21151c,#150e13); border-color: #50313b; }
-.btn-launch { box-shadow: 0 3px 16px #e51b3540; border-radius: 10px; }
-@media (max-width: 700px) {
-  .hero-art { min-height: 150px; padding: 15px; }
-  .hero-art .hero-mark { width: 48%; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .flash-mark::after { animation: none; opacity: 0; }
-}
+/* Marca GBTheFlash, com a animação original centralizada. */
+.brand-home { display: inline-flex; align-items: center; padding: 0; border: 0; background: transparent; cursor: pointer; flex: none; }
+.flash-mark { display: block; position: relative; overflow: hidden; aspect-ratio: 790 / 160; flex: none; }
+.flash-mark img, .hero-art .flash-mark img { position: absolute; top: 0; left: -32.91%; width: 132.91%; height: 100%; max-width: none; display: block; }
+.brand .brand-mark { width: 185px; height: auto; aspect-ratio: 790 / 160; pointer-events: auto; }
+.hero-art .hero-mark { width: min(100%, 560px); }
+@media (max-width: 900px) { .brand .brand-mark { width: 145px; } }
+@media (prefers-reduced-motion: reduce) { .flash-mark { filter: none; } }
+
+/* Contorno do G na animação original, removendo o traço da letra anterior. */
+.flash-mark img, .hero-art .flash-mark img { clip-path: polygon(29.5238% 0.0000%, 100.0000% 0.0000%, 100.0000% 100.0000%, 27.2381% 100.0000%, 27.1429% 84.3750%, 26.4762% 82.5000%, 26.0000% 80.0000%, 25.6190% 76.8750%, 25.3333% 72.5000%, 25.3333% 68.7500%, 25.6190% 62.5000%, 25.9048% 56.2500%, 26.1905% 50.0000%, 26.4762% 43.7500%, 26.7619% 37.5000%, 27.0476% 30.6250%, 27.2381% 26.2500%, 27.9048% 21.8750%, 28.9524% 18.1250%); }

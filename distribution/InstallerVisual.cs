@@ -16,6 +16,13 @@ internal static class FlashSkin {
     static readonly Image Mark = LoadMark();
     static readonly Bitmap GoldHighlight = MakeGold();
     static readonly Image Speedster = LoadArtwork();
+    static readonly Image RunCycle = LoadRunCycle();
+    static Image LoadRunCycle() {
+        using (var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("GBTheFlash.RunCycle.png")) {
+            if (stream==null) throw new InvalidOperationException("Animação do velocista ausente.");
+            using (var image=Image.FromStream(stream)) return new Bitmap(image);
+        }
+    }
     static Image LoadArtwork() {
         using (var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("GBTheFlash.Speedster.png")) {
             if (stream==null) throw new InvalidOperationException("Arte do launcher ausente.");
@@ -54,15 +61,17 @@ internal static class FlashSkin {
         g.DrawImage(Speedster,new RectangleF(area.Right-w,area.Y+(area.Height-h)/2,w,h));
         g.Restore(saved);
     }
-    internal static void DrawRunnerPortrait(Graphics g, RectangleF area) {
-        var state=g.Save();
-        using (var clip=new GraphicsPath()) {
-            clip.AddEllipse(area); g.SetClip(clip,CombineMode.Intersect);
+    internal static void DrawRunner(Graphics g, RectangleF area, int frame, float brightness, float opacity) {
+        int w=RunCycle.Width/2, h=RunCycle.Height/2;
+        var source=new Rectangle((frame%2)*w,(frame/2)*h,w,h);
+        using (var attributes=new ImageAttributes()) {
+            var matrix=new ColorMatrix();
+            matrix.Matrix40=matrix.Matrix41=matrix.Matrix42=brightness;
+            matrix.Matrix33=Math.Max(0f,Math.Min(1f,opacity));
+            attributes.SetColorMatrix(matrix);
             g.InterpolationMode=InterpolationMode.HighQualityBicubic;
-            g.DrawImage(Speedster,area,new RectangleF(760,0,912,941),GraphicsUnit.Pixel);
+            g.DrawImage(RunCycle,Rectangle.Round(area),source.X,source.Y,source.Width,source.Height,GraphicsUnit.Pixel,attributes);
         }
-        g.Restore(state);
-        using (var edge=new Pen(Color.FromArgb(240,78,30),1.4f)) g.DrawEllipse(edge,area);
     }
     static Image LoadMark() {
         using (var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("GBTheFlash.Mark.png")) {
@@ -183,18 +192,98 @@ internal sealed class FlashBanner : Control {
 
 internal sealed class SpeedTrack : Control {
     readonly Timer timer = new Timer();
-    float phase;
+    readonly System.Diagnostics.Stopwatch clock=System.Diagnostics.Stopwatch.StartNew();
+    System.Diagnostics.Stopwatch ending;
+    Action completed;
+    float displayed;
     int value;
+    bool finished;
     public int Value { get { return value; } set { this.value=Math.Max(0,Math.Min(100,value)); Invalidate(); } }
-    public bool Racing = true;
+    public bool Racing;
     public SpeedTrack() {
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
-        timer.Interval=32;
-        timer.Tick += delegate { phase=(phase+0.24f)%(float)(Math.PI*2); if (Racing) Invalidate(); };
+        timer.Interval=30;
+        timer.Tick += delegate {
+            if (Racing) {
+                displayed += (value-displayed)*0.22f;
+                Invalidate();
+            }
+            if (ending!=null) {
+                Invalidate();
+                if (ending.ElapsedMilliseconds>=1050) {
+                    ending=null; finished=true;
+                    var callback=completed; completed=null;
+                    Invalidate(); if (callback!=null) callback();
+                }
+            }
+        };
         timer.Start();
+    }
+    internal void Complete(Action callback) {
+        Racing=false; value=100; displayed=100; finished=false;
+        completed=callback; ending=System.Diagnostics.Stopwatch.StartNew(); Invalidate();
+    }
+    internal void ResetTrack() {
+        Racing=false; value=0; displayed=0; finished=false; ending=null; completed=null; Invalidate();
     }
     protected override void Dispose(bool disposing) { if (disposing) timer.Dispose(); base.Dispose(disposing); }
     static PointF P(float x,float y) { return new PointF(x,y); }
+    static float Ease(float t) { t=Math.Max(0,Math.Min(1,t)); return t*t*(3-2*t); }
+    void Trail(Graphics g,float x,float y,float strength,float phase) {
+        if (strength<=0) return;
+        int alpha=(int)(255*Math.Min(1,strength));
+        float wave=(float)Math.Sin(phase*1.7f)*5;
+        var a=P(x-145,y-32+wave); var b=P(x-100,y-46);
+        var c=P(x-80,y-20-wave); var d=P(x-20,y-58);
+        using (var glow=new Pen(Color.FromArgb(alpha/4,255,27,48),10))
+        using (var red=new Pen(Color.FromArgb(alpha,255,49,65),2.7f))
+        using (var core=new Pen(Color.FromArgb(alpha,255,201,105),1.15f)) {
+            g.DrawBezier(glow,a,b,c,d); g.DrawBezier(red,a,b,c,d);
+            g.DrawBezier(core,P(x-115,y-16),P(x-85,y-27+wave),P(x-60,y-17),P(x-24,y-35));
+            var fork=new PointF[] {P(x-76,y-40),P(x-91,y-52-wave),P(x-104,y-51),P(x-120,y-65+wave)};
+            g.DrawLines(red,fork);
+        }
+        for (int i=0;i<9;i++) {
+            float t=(i*0.117f+phase*0.13f)%1;
+            float sx=x-26-t*110, sy=y-22-t*28+(float)Math.Sin(i*8.3+phase)*12;
+            float size=1+2*(1-t);
+            using (var bsh=new SolidBrush(Color.FromArgb((int)(alpha*(1-t)*0.9f),255,184,90)))
+                g.FillEllipse(bsh,sx,sy,size,size);
+        }
+    }
+    static void Flare(Graphics g,float x,float y,float amount) {
+        if (amount<=0.01f) return;
+        float radius=12+42*amount;
+        using (var path=new GraphicsPath()) {
+            path.AddEllipse(x-radius,y-radius,radius*2,radius*2);
+            using (var brush=new PathGradientBrush(path)) {
+                brush.CenterColor=Color.FromArgb((int)(235*amount),255,246,210);
+                brush.SurroundColors=new Color[] {Color.FromArgb(0,255,48,40)};
+                g.FillPath(brush,path);
+            }
+        }
+        using (var pen=new Pen(Color.FromArgb((int)(180*amount),255,214,145),1.4f)) {
+            g.DrawLine(pen,x-30*amount,y,x+30*amount,y);
+            g.DrawLine(pen,x,y-20*amount,x,y+20*amount);
+            var state=g.Save(); g.TranslateTransform(x,y); g.RotateTransform(-22);
+            g.DrawEllipse(pen,-14-18*amount,-5-13*amount,28+36*amount,10+26*amount);
+            using (var ring=new Pen(Color.FromArgb((int)(105*amount),255,65,52),2))
+                g.DrawEllipse(ring,-20-23*amount,-8-16*amount,40+46*amount,16+32*amount);
+            g.Restore(state);
+        }
+    }
+    void Success(Graphics g,float opacity) {
+        int a=(int)(255*Ease(opacity));
+        using (var pen=new Pen(Color.FromArgb(a,255,193,87),2.4f)) {
+            pen.StartCap=pen.EndCap=LineCap.Round;
+            float x=Width/2f-91, y=Height/2f;
+            g.DrawEllipse(pen,x-12,y-12,24,24);
+            g.DrawLines(pen,new PointF[] {P(x-6,y),P(x-1,y+5),P(x+7,y-5)});
+        }
+        using (var font=new Font("Segoe UI",13,FontStyle.Bold))
+        using (var brush=new SolidBrush(Color.FromArgb(a,255,244,225)))
+            g.DrawString("GBTheFlash instalado",font,brush,Width/2f-69,Height/2f-13);
+    }
     protected override void OnPaint(PaintEventArgs e) {
         var g=e.Graphics; g.SmoothingMode=SmoothingMode.AntiAlias; g.Clear(FlashSkin.Background);
         var r=new RectangleF(1,1,Width-3,Height-3);
@@ -202,25 +291,38 @@ internal sealed class SpeedTrack : Control {
         using (var b=new SolidBrush(FlashSkin.Panel))
         using (var pen=new Pen(FlashSkin.Border)) { g.FillPath(b,p); g.DrawPath(pen,p); }
         float left=20, right=Width-22, y=Height-18;
-        float marker=left+90+(right-left-155)*value/100f;
+        float marker=left+62+(right-left-124)*displayed/100f;
         using (var pen=new Pen(Color.FromArgb(84,40,52),4)) {
             pen.StartCap=pen.EndCap=LineCap.Round; g.DrawLine(pen,left,y,right,y);
         }
         if (value>0) using (var pen=new Pen(FlashSkin.Red,4)) {
-            pen.StartCap=pen.EndCap=LineCap.Round; g.DrawLine(pen,left,y,value==100 ? right : marker+12,y);
+            pen.StartCap=pen.EndCap=LineCap.Round; g.DrawLine(pen,left,y,value==100 ? right : marker,y);
         }
         var saved=g.Save(); g.SetClip(new RectangleF(8,4,Width-16,Height-8));
-        if (Racing || value>0) {
-            float wave=(float)Math.Sin(phase)*3;
-            using (var glow=new Pen(Color.FromArgb(60,255,20,48),7))
-            using (var red=new Pen(Color.FromArgb(245,42,61),2.2f))
-            using (var gold=new Pen(Color.FromArgb(255,193,95),1.1f)) {
-                g.DrawBezier(glow,P(marker-118,y-32),P(marker-83,y-32+wave),P(marker-74,y-59),P(marker-22,y-53));
-                g.DrawBezier(red,P(marker-118,y-32),P(marker-83,y-32+wave),P(marker-74,y-59),P(marker-22,y-53));
-                g.DrawBezier(gold,P(marker-96,y-18),P(marker-70,y-19),P(marker-53,y-36-wave),P(marker-27,y-31));
+        float phase=(float)(clock.ElapsedMilliseconds%100000)/1000f;
+        if (finished) Success(g,1);
+        else {
+            float t=ending==null ? 0 : Math.Min(1,ending.ElapsedMilliseconds/1050f);
+            float dash=Ease(t/0.38f), vanish=Ease((t-0.20f)/0.27f);
+            float scale=1-vanish;
+            float x=marker+(right-marker)*dash;
+            float flare=t==0 ? 0 : Math.Max(0,1-Math.Abs(t-0.37f)/0.18f);
+            float trail=(Racing || ending!=null) ? (1-Ease((t-0.38f)/0.25f)) : 0;
+            Trail(g,x,y,trail,phase*(1+dash*3));
+            if (scale>0.01f) {
+                float sw=132*scale, sh=99*scale;
+                int frame=(Racing || ending!=null) ? (int)(clock.ElapsedMilliseconds/85)%4 : 0;
+                float bob=Racing ? (float)Math.Sin(phase*32)*1.5f : 0;
+                if (Racing || ending!=null) {
+                    FlashSkin.DrawRunner(g,new RectangleF(x-sw*0.5f-32*scale,y-sh+4+bob,sw,sh),frame,0,0.06f*scale);
+                    FlashSkin.DrawRunner(g,new RectangleF(x-sw*0.5f-15*scale,y-sh+4+bob,sw,sh),frame,0,0.13f*scale);
+                }
+                FlashSkin.DrawRunner(g,new RectangleF(x-sw*0.5f,y-sh+4+bob,sw,sh),
+                    frame,flare*0.38f,1-vanish*0.35f);
             }
+            Flare(g,x,y-46,flare);
+            if (t>0.55f) Success(g,(t-0.55f)/0.30f);
         }
-        FlashSkin.DrawRunnerPortrait(g,new RectangleF(marker-32,y-78,66,66));
         g.Restore(saved);
     }
 }

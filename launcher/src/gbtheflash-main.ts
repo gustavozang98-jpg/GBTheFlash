@@ -55,7 +55,7 @@ function header() {
     <button class="win-btn close" data-window="close" title="Fechar" aria-label="Fechar">×</button>
   </div></div>
   <header class="top" data-tauri-drag-region>
-    <div class="brand" data-tauri-drag-region><span class="brand-mark flash-mark"><img src="/brand/flash-original.png" alt="GBTheFlash" /></span></div>
+    <button class="brand brand-home" data-home="true" aria-label="GBTheFlash — voltar para Jogar"><span class="brand-mark flash-mark"><img src="/brand/gbtheflash-animado.gif" alt="" /></span></button>
     <nav class="nav" aria-label="Navegação"><span class="slab"></span>
       ${pages.map(p => `<button class="nv" data-page="${p}" aria-current="${page === p ? 'page' : 'false'}" aria-selected="${page === p}">${p}</button>`).join('')}
     </nav><div class="grow" data-tauri-drag-region></div>
@@ -72,7 +72,7 @@ function head(title: string, subtitle: string) {
 }
 function home() {
   return head('Jogar', 'Escolha o perfil e inicie o GBTheFlash.') +
-  `<section class="flash-hero"><div class="hero-art"><img class="hero-scene" src="/brand/gbtheflash-speedster-v1.png" alt="" aria-hidden="true"><span class="flash-mark hero-mark"><img src="/brand/flash-original.png" alt="GBTheFlash"></span></div>
+  `<section class="flash-hero"><div class="hero-art"><span class="flash-mark hero-mark"><img src="/brand/gbtheflash-animado.gif" alt="GBTheFlash"></span></div>
     <div class="hero-caption"><span class="hero-kicker">GBTheFlash</span><span>Launcher para Windows</span></div></section>
   <div class="section-title">Perfil do console</div>
   <div class="profile-grid">${[['series-x','Series X','Perfil Series X'],['series-s','Series S','Perfil Series S']].map(([id,name,desc]) =>
@@ -119,6 +119,9 @@ function logs() {
     `<div class="system-card"><pre class="log-view" id="log-view">Carregando…</pre><button class="btn" id="refresh-log">Atualizar</button></div>`
 }
 function render() {
+  const oldMark = document.querySelector<HTMLElement>('.slab')
+  const oldNav = oldMark?.parentElement
+  const previous = oldMark && oldNav ? { x: oldMark.offsetLeft + (new DOMMatrixReadOnly(getComputedStyle(oldMark).transform).m41 || 0), width: oldMark.offsetWidth + 6 } : null
   app.innerHTML = `<div class="app-frame">${header()}${tabs()}
     <main class="canvas"><div class="canvas-inner"><div id="notice" class="notice ${error ? 'error' : ''}" ${notice ? '' : 'hidden'}>${escape(notice)}</div>
       <div id="pane">${page === 'Jogar' ? home() : page === 'Configurações' ? settings() : page === 'Sistema' ? system() : logs()}</div>
@@ -130,12 +133,27 @@ function render() {
       <button class="btn primary btn-launch" id="launch" ${!ready() || current?.running || busy ? 'disabled' : ''}>${playIcon}<span>Jogar</span></button>
     </footer></div>`
   positionMarks()
+  if (previous) {
+    const mark = document.querySelector<HTMLElement>('.slab')
+    const selected = document.querySelector<HTMLElement>('.nv[aria-selected="true"]')
+    if (mark && selected) {
+      mark.classList.remove('placed')
+      mark.style.setProperty('--x', (previous.x - 3) + 'px')
+      mark.style.setProperty('--w', previous.width + 'px')
+      void mark.offsetWidth
+      requestAnimationFrame(() => { mark.classList.add('placed'); placeMark(mark, selected) })
+    }
+  }
   if (page === 'Registros') void readLog()
+}
+function placeMark(mark: HTMLElement, selected: HTMLElement) {
+  mark.style.setProperty('--x', selected.offsetLeft + 'px')
+  mark.style.setProperty('--w', selected.offsetWidth + 'px')
 }
 function positionMarks() {
   for (const [mark, selector] of [['.slab','.nv[aria-selected="true"]'],['.ul','.tab[aria-selected="true"]']]) {
     const m = document.querySelector<HTMLElement>(mark), selected = document.querySelector<HTMLElement>(selector)
-    if (m && selected) { m.style.setProperty('--x', selected.offsetLeft + 'px'); m.style.setProperty('--w', selected.offsetWidth + 'px'); m.classList.add('placed') }
+    if (m && selected) { placeMark(m, selected); m.classList.add('placed') }
   }
 }
 async function refresh() {
@@ -155,6 +173,7 @@ async function run(action: () => Promise<void>) {
 app.addEventListener('click', event => {
   const target = (event.target as Element).closest<HTMLElement>('button')
   if (!target) return
+  if (target.dataset.home) { page = 'Jogar'; show(''); render(); return }
   if (target.dataset.window) { void invoke('window_action', { action: target.dataset.window }).catch(e => show(String(e), true)); return }
   if (target.dataset.page) { page = target.dataset.page; show(''); render(); return }
   if (target.dataset.category) { category = target.dataset.category; render(); return }
@@ -180,6 +199,20 @@ app.addEventListener('click', event => {
     if (confirmed) { await invoke('close_residual_session', { pid:s.pid }); show('Processo residual encerrado.'); await refresh() }
   })
 })
+function previewNavigation(target: EventTarget | null) {
+  const nav = document.querySelector<HTMLElement>('.nav')
+  const mark = nav?.querySelector<HTMLElement>('.slab')
+  if (!nav || !mark) return
+  const candidate = target instanceof Element ? target.closest<HTMLElement>('.nv') : null
+  const selected = nav.querySelector<HTMLElement>('.nv[aria-selected="true"]')
+  const active = candidate && nav.contains(candidate) ? candidate : selected
+  nav.querySelectorAll('.nv').forEach(button => button.classList.toggle('preview-active', button === active))
+  if (active) placeMark(mark, active)
+}
+app.addEventListener('pointerover', event => { if (event.pointerType !== 'touch') previewNavigation(event.target) })
+app.addEventListener('pointerout', event => { previewNavigation(event.relatedTarget) })
+app.addEventListener('focusin', event => { previewNavigation(event.target) })
+app.addEventListener('focusout', event => { previewNavigation(event.relatedTarget) })
 app.addEventListener('change', event => {
   const el = event.target as HTMLSelectElement
   if (!el.dataset.option) return

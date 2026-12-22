@@ -164,7 +164,7 @@ fn python(r: &Path) -> Option<PathBuf> {
 }
 fn settings_path(r: &Path) -> PathBuf { r.join("data/7952987A/settings.ini") }
 fn missing_runtime(r: &Path) -> Vec<&'static str> {
-    ["bin/gbtheflash-runtime.exe", "bin/iniciar.py", "bin/perfil_f10.py", "bin/sessao_processos.py", "bin/runtime.sha256"]
+    ["bin/gbtheflash-runtime.exe", "bin/iniciar.py", "bin/perfil_f10.py", "bin/sessao_processos.py", "bin/sessao_job.py", "bin/runtime.sha256"]
         .into_iter().filter(|p| !r.join(p).is_file()).collect()
 }
 fn startup_values(r: &Path) -> HashMap<String,String> {

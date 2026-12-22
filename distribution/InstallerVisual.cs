@@ -127,28 +127,42 @@ internal sealed class SpeedTrack : Control {
         Stroke(g,a,b,width+3,Color.FromArgb(79,5,21)); Stroke(g,a,b,width,color);
     }
     static PointF P(float x,float y) { return new PointF(x,y); }
+    static void Shape(Graphics g, Color fill, Color edge, params PointF[] points) {
+        using (var b=new SolidBrush(fill))
+        using (var p=new Pen(edge,1.5f)) {
+            p.LineJoin=LineJoin.Round; g.FillPolygon(b,points); g.DrawPolygon(p,points);
+        }
+    }
+    static void Boot(Graphics g, PointF ankle, Color red) {
+        Shape(g,red,Color.FromArgb(95,4,26),P(ankle.X-4,ankle.Y-5),P(ankle.X+4,ankle.Y-4),
+            P(ankle.X+12,ankle.Y+1),P(ankle.X+11,ankle.Y+4),P(ankle.X-5,ankle.Y+4));
+        Stroke(g,P(ankle.X-4,ankle.Y+4),P(ankle.X+10,ankle.Y+4),2,FlashSkin.Gold);
+    }
     void Runner(Graphics g,float x,float y) {
-        var saved=g.Save(); g.TranslateTransform(x,y);
+        var saved=g.Save(); g.TranslateTransform(x,y); g.ScaleTransform(1.15f,1.15f);
         float s=(float)Math.Sin(phase), c=(float)Math.Cos(phase);
         var dark=Color.FromArgb(157,9,35); var suit=Color.FromArgb(244,32,55);
-        // Paired arms and legs alternate around the shoulders and hips.
-        PointF hip=P(30,39), shoulder=P(39,20);
-        PointF knee1=P(30+13*s,52), foot1=P(26+18*s,64-5*c);
-        PointF knee2=P(30-13*s,52), foot2=P(26-18*s,64+5*c);
-        Limb(g,hip,knee2,8,dark); Limb(g,knee2,foot2,7,dark);
-        Limb(g,shoulder,P(27-9*s,30),6,dark);
-        Limb(g,P(27-9*s,30),P(34-12*s,23),5,dark);
-        Limb(g,hip,knee1,8,suit); Limb(g,knee1,foot1,7,suit);
-        Stroke(g,foot1,P(foot1.X+6,foot1.Y),5,FlashSkin.Gold);
-        Limb(g,hip,shoulder,16,suit);
-        Limb(g,shoulder,P(42+9*s,31),6,suit);
-        Limb(g,P(42+9*s,31),P(51+8*s,24),5,suit);
-        using (var b=new SolidBrush(suit)) g.FillEllipse(b,32,2,17,19);
-        using (var p=new Pen(Color.FromArgb(106,4,25),1.5f)) g.DrawEllipse(p,32,2,17,19);
-        using (var b=new SolidBrush(Color.FromArgb(255,192,132))) g.FillEllipse(b,42,12,7,8);
-        FlashSkin.Bolt(g,28,5,0.23f,FlashSkin.Gold);
-        using (var b=new SolidBrush(Color.White)) g.FillEllipse(b,30,23,8,8);
-        FlashSkin.Bolt(g,32,24,0.10f,FlashSkin.Red);
+        var edge=Color.FromArgb(91,4,25); var bright=Color.FromArgb(255,71,73);
+        PointF hip=P(34,44), shoulder=P(48,25);
+        PointF knee2=P(35-19*s,56+3*c), ankle2=P(27-25*s,72+5*c);
+        PointF elbow2=P(35-12*s,36), hand2=P(24-10*s,27);
+        Limb(g,hip,knee2,10,dark); Limb(g,knee2,ankle2,8,dark); Boot(g,ankle2,dark);
+        Limb(g,shoulder,elbow2,8,dark); Limb(g,elbow2,hand2,6,dark);
+        PointF knee1=P(35+19*s,56-3*c), ankle1=P(27+25*s,72-5*c);
+        Limb(g,hip,knee1,11,suit); Limb(g,knee1,ankle1,8,suit); Boot(g,ankle1,suit);
+        Shape(g,suit,edge,P(28,42),P(36,32),P(43,22),P(53,20),P(57,26),P(49,33),P(42,46),P(34,49));
+        Shape(g,bright,suit,P(43,24),P(51,22),P(48,28),P(36,39));
+        Shape(g,FlashSkin.Gold,edge,P(29,41),P(43,43),P(41,47),P(30,46));
+        PointF elbow1=P(54+11*s,36), hand1=P(65+9*s,27);
+        Limb(g,shoulder,elbow1,8,suit); Limb(g,elbow1,hand1,6,suit);
+        using (var b=new SolidBrush(suit)) g.FillEllipse(b,hand1.X-3,hand1.Y-3,7,7);
+        Shape(g,suit,edge,P(43,8),P(48,3),P(56,2),P(62,6),P(64,13),P(60,19),P(52,22),P(46,17));
+        Shape(g,Color.FromArgb(255,192,132),edge,P(56,11),P(64,11),P(62,17),P(57,20),P(53,17));
+        Stroke(g,P(56,10),P(61,10),1.5f,Color.FromArgb(64,4,24));
+        Shape(g,FlashSkin.Gold,edge,P(46,10),P(39,6),P(42,13),P(47,15));
+        FlashSkin.Bolt(g,36,5,0.24f,FlashSkin.Gold);
+        using (var b=new SolidBrush(Color.White)) g.FillEllipse(b,45,26,9,9);
+        FlashSkin.Bolt(g,47,27,0.11f,FlashSkin.Red);
         g.Restore(saved);
     }
     protected override void OnPaint(PaintEventArgs e) {
@@ -158,22 +172,25 @@ internal sealed class SpeedTrack : Control {
         using (var b=new SolidBrush(FlashSkin.Panel))
         using (var pen=new Pen(FlashSkin.Border)) { g.FillPath(b,p); g.DrawPath(pen,p); }
         float left=20, right=Width-22, y=Height-18;
-        float marker=left+24+(right-left-48)*value/100f;
+        float marker=left+34+(right-left-99)*value/100f;
         using (var pen=new Pen(Color.FromArgb(84,40,52),4)) {
             pen.StartCap=pen.EndCap=LineCap.Round; g.DrawLine(pen,left,y,right,y);
         }
         if (value>0) using (var pen=new Pen(FlashSkin.Red,4)) {
-            pen.StartCap=pen.EndCap=LineCap.Round; g.DrawLine(pen,left,y,marker,y);
+            pen.StartCap=pen.EndCap=LineCap.Round; g.DrawLine(pen,left,y,value==100 ? right : marker+12,y);
         }
         var saved=g.Save(); g.SetClip(new RectangleF(8,4,Width-16,Height-8));
         if (Racing || value>0) {
-            using (var pen=new Pen(Color.FromArgb(235,41,65),2.4f)) {
-                g.DrawLines(pen,new PointF[] {P(marker-66,y-13),P(marker-46,y-13),P(marker-51,y-22),
-                    P(marker-30,y-22),P(marker-37,y-32),P(marker-13,y-32)});
-                g.DrawLine(pen,marker-53,y-5,marker-29,y-5);
+            float flicker=(float)Math.Sin(phase)*3;
+            var bolt=new PointF[] {P(marker-98-flicker,y-29),P(marker-68,y-29),P(marker-76,y-41),
+                P(marker-49,y-41),P(marker-57,y-53),P(marker-24,y-53)};
+            using (var glow=new Pen(Color.FromArgb(75,255,20,48),7))
+            using (var pen=new Pen(Color.FromArgb(255,61,75),2.7f)) {
+                g.DrawLines(glow,bolt); g.DrawLines(pen,bolt);
+                g.DrawLine(pen,marker-76,y-15,marker-43,y-15);
             }
         }
-        Runner(g,marker-23,y-66);
+        Runner(g,marker-35,y-92);
         g.Restore(saved);
     }
 }

@@ -16,7 +16,7 @@ internal sealed partial class Installer : Form {
     void BuildUi() {
         Text="GBTheFlash — Instalação";
         AutoScaleDimensions=new SizeF(96,96); AutoScaleMode=AutoScaleMode.Dpi;
-        ClientSize=new Size(740, 474);
+        ClientSize=new Size(740, 510);
         FormBorderStyle=FormBorderStyle.FixedSingle; MaximizeBox=false; StartPosition=FormStartPosition.CenterScreen;
         BackColor=FlashSkin.Background; ForeColor=Color.White;
         Font=new Font("Segoe UI",10);
@@ -27,10 +27,10 @@ internal sealed partial class Installer : Form {
         folder.BackColor=FlashSkin.Panel; folder.ForeColor=Color.White; folder.BorderStyle=BorderStyle.FixedSingle;
         browse.Text="Procurar"; browse.Location=new Point(594,190); browse.Size=new Size(121,37);
         var second=Caption("02   INSTALAÇÃO",26,242,680,24,10,FlashSkin.Gold,FontStyle.Bold);
-        progress.Location=new Point(24,272); progress.Size=new Size(692,91);
-        status.Location=new Point(26,371); status.Size=new Size(690,43);
+        progress.Location=new Point(24,272); progress.Size=new Size(692,120);
+        status.Location=new Point(26,398); status.Size=new Size(690,43);
         status.ForeColor=FlashSkin.Muted; status.Text="O GBTheFlash será instalado em uma subpasta própria.";
-        install.Text="Instalar"; install.Primary=true; install.Location=new Point(556,425); install.Size=new Size(160,38);
+        install.Text="Instalar"; install.Primary=true; install.Location=new Point(556,458); install.Size=new Size(160,38);
         Controls.AddRange(new Control[] {banner,step,hint,folder,browse,second,progress,status,install});
         Shown += delegate {
             try { int dark=1; DwmSetWindowAttribute(Handle,20,ref dark,sizeof(int)); } catch (DllNotFoundException) {} catch (EntryPointNotFoundException) {}

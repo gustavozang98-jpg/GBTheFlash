@@ -33,9 +33,10 @@ def main():
          "/reference:System.Windows.Forms.dll", "/reference:System.Drawing.dll",
          "/reference:System.IO.Compression.dll", "/reference:System.IO.Compression.FileSystem.dll", "/out:" + str(stub),
          "/resource:" + str(ROOT / "launcher/public/brand/flash-original.png") + ",GBTheFlash.Mark.png",
+         "/resource:" + str(ROOT / "launcher/public/brand/gbtheflash-speedster-v1.png") + ",GBTheFlash.Speedster.png",
          "/win32icon:" + str(ROOT / "launcher/src-tauri/icons/icon.ico"),
          ROOT / "distribution/Installer.cs", ROOT / "distribution/InstallerVisual.cs",
-         ROOT / "distribution/InstallerUi.cs", ROOT / "distribution/InstallerHero.cs"], ROOT)
+         ROOT / "distribution/InstallerUi.cs"], ROOT)
     run([sys.executable, ROOT / "distribution/empacotar.py",
          "--runtime-build", build / "runtime/release", "--launcher-build", build / "launcher/release",
          "--vendor-runtime", a.vendor_runtime.resolve(), "--python", a.python.resolve(),

@@ -72,7 +72,7 @@ function head(title: string, subtitle: string) {
 }
 function home() {
   return head('Jogar', 'Escolha o perfil e inicie o GBTheFlash.') +
-  `<section class="flash-hero"><div class="hero-art"><span class="flash-mark hero-mark"><img src="/brand/flash-original.png" alt="GBTheFlash"></span></div>
+  `<section class="flash-hero"><div class="hero-art"><img class="hero-scene" src="/brand/gbtheflash-speedster-v1.png" alt="" aria-hidden="true"><span class="flash-mark hero-mark"><img src="/brand/flash-original.png" alt="GBTheFlash"></span></div>
     <div class="hero-caption"><span class="hero-kicker">GBTheFlash</span><span>Launcher para Windows</span></div></section>
   <div class="section-title">Perfil do console</div>
   <div class="profile-grid">${[['series-x','Series X','Perfil Series X'],['series-s','Series S','Perfil Series S']].map(([id,name,desc]) =>

@@ -1,7 +1,9 @@
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 internal static class FlashSkin {
@@ -12,6 +14,46 @@ internal static class FlashSkin {
     internal static readonly Color Gold = Color.FromArgb(255, 193, 87);
     internal static readonly Color Red = Color.FromArgb(232, 20, 46);
     static readonly Image Mark = LoadMark();
+    static readonly Bitmap GoldHighlight = MakeGold();
+    static readonly Image Speedster = LoadArtwork();
+    static Image LoadArtwork() {
+        using (var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("GBTheFlash.Speedster.png")) {
+            if (stream==null) throw new InvalidOperationException("Arte do launcher ausente.");
+            using (var image=Image.FromStream(stream)) {
+                var bitmap=new Bitmap(image.Width,image.Height,PixelFormat.Format32bppArgb);
+                using (var g=Graphics.FromImage(bitmap)) g.DrawImage(image,0,0,image.Width,image.Height);
+                var data=bitmap.LockBits(new Rectangle(0,0,bitmap.Width,bitmap.Height),ImageLockMode.ReadWrite,PixelFormat.Format32bppArgb);
+                try {
+                    int length=data.Stride*bitmap.Height;
+                    var pixels=new byte[length]; Marshal.Copy(data.Scan0,pixels,0,length);
+                    for (int y=0;y<bitmap.Height;y++) for (int x=0;x<bitmap.Width;x++) {
+                        float t=Math.Min(1f,x/(bitmap.Width*0.30f)); t=t*t*(3-2*t);
+                        pixels[y*data.Stride+x*4+3]=(byte)(255*t);
+                    }
+                    Marshal.Copy(pixels,0,data.Scan0,length);
+                } finally { bitmap.UnlockBits(data); }
+                return bitmap;
+            }
+        }
+    }
+    static Bitmap MakeGold() {
+        var source=new Bitmap(Mark);
+        var result=new Bitmap(source.Width,source.Height,PixelFormat.Format32bppArgb);
+        for (int y=0;y<source.Height;y++) for (int x=0;x<source.Width;x++) {
+            var c=source.GetPixel(x,y);
+            int strength=Math.Max(0,Math.Min(255,(c.G-c.B)*3));
+            result.SetPixel(x,y,Color.FromArgb(c.A*strength/255,255,244,190));
+        }
+        source.Dispose(); return result;
+    }
+    internal static void DrawArtwork(Graphics g, RectangleF area) {
+        var saved=g.Save(); g.SetClip(area,CombineMode.Intersect);
+        float h=Math.Min(area.Height,area.Width*Speedster.Height/Speedster.Width);
+        float w=h*Speedster.Width/Speedster.Height;
+        g.InterpolationMode=InterpolationMode.HighQualityBicubic;
+        g.DrawImage(Speedster,new RectangleF(area.Right-w,area.Y+(area.Height-h)/2,w,h));
+        g.Restore(saved);
+    }
     static Image LoadMark() {
         using (var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("GBTheFlash.Mark.png")) {
             if (stream==null) throw new InvalidOperationException("Marca visual ausente.");
@@ -29,6 +71,27 @@ internal static class FlashSkin {
             g.SetClip(clip,CombineMode.Intersect);
             g.InterpolationMode=InterpolationMode.HighQualityBicubic;
             g.DrawImage(Mark,new RectangleF(-260,0,1050,160));
+            int tick=Environment.TickCount & Int32.MaxValue;
+            float progress=(tick%4800)/1250f;
+            if (progress<1f) {
+                float center=-110+progress*1020;
+                for (int i=0;i<12;i++) {
+                    float left=center-58+i*10;
+                    float opacity=(float)Math.Sin((i+0.5)*Math.PI/12)*0.85f;
+                    var band=g.Save();
+                    using (var shape=new GraphicsPath()) {
+                        shape.AddPolygon(new PointF[] {new PointF(left+32,0),new PointF(left+42,0),
+                            new PointF(left+10,160),new PointF(left,160)});
+                        g.SetClip(shape,CombineMode.Intersect);
+                    }
+                    using (var attributes=new ImageAttributes()) {
+                        var matrix=new ColorMatrix(); matrix.Matrix33=opacity;
+                        attributes.SetColorMatrix(matrix);
+                        g.DrawImage(GoldHighlight,new Rectangle(-260,0,1050,160),0,0,1050,160,GraphicsUnit.Pixel,attributes);
+                    }
+                    g.Restore(band);
+                }
+            }
         }
         g.Restore(state);
     }
@@ -82,9 +145,12 @@ internal sealed class FlashButton : Button {
 }
 
 internal sealed class FlashBanner : Control {
+    readonly Timer animation=new Timer();
     public FlashBanner() {
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+        animation.Interval=70; animation.Tick += delegate { if (Visible) Invalidate(); }; animation.Start();
     }
+    protected override void Dispose(bool disposing) { if (disposing) animation.Dispose(); base.Dispose(disposing); }
     protected override void OnPaint(PaintEventArgs e) {
         var g=e.Graphics; g.SmoothingMode=SmoothingMode.AntiAlias;
         g.Clear(FlashSkin.Background);
@@ -94,12 +160,12 @@ internal sealed class FlashBanner : Control {
         using (var pen=new Pen(FlashSkin.Border,1)) {
             g.FillPath(b,p); g.DrawPath(pen,p);
             var saved=g.Save(); g.SetClip(p);
-            g.ScaleTransform(Width/692f,Height/150f);
-            FlashHero.Draw(g,new RectangleF(410,3,274,144));
-            FlashSkin.DrawMark(g,new RectangleF(22,20,377,76));
+            g.ScaleTransform(Width/692f,Height/190f);
+            FlashSkin.DrawArtwork(g,new RectangleF(300,1,390,186));
+            FlashSkin.DrawMark(g,new RectangleF(18,35,310,70));
             using (var f=new Font("Segoe UI",9,FontStyle.Bold))
             using (var textBrush=new SolidBrush(FlashSkin.Muted))
-                g.DrawString("INSTALAÇÃO  /  WINDOWS",f,textBrush,new PointF(27,106));
+                g.DrawString("INSTALAÇÃO  /  WINDOWS",f,textBrush,new PointF(27,122));
             g.Restore(saved);
         }
     }

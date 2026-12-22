@@ -86,3 +86,46 @@ html, body, #app { width: 100%; height: 100%; margin: 0; overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+/* Shared red, gold, white and black visual language. */
+:root, :root[data-theme="ember"] {
+  --bg: #100d10; --bg-elevated: #191419; --surface: #21191d;
+  --surface-hover: #302026; --border: #39272e; --border-strong: #68414b;
+  --fg: #fff9f3; --fg-muted: #cbbbc0; --fg-subtle: #9a858d;
+  --accent: #e51b35; --accent-fg: #fff; --gold: #ffc76b;
+}
+.flash-hero { border-radius: 15px; border-color: #61313c; box-shadow: 0 12px 32px #0005; }
+.hero-art { position: relative; isolation: isolate; overflow: hidden; min-height: 205px;
+  padding: 24px; justify-content: flex-start; background: linear-gradient(110deg,#280e19,#110d13 70%); }
+.hero-art .hero-scene { position: absolute; z-index: -1; inset: 0 0 0 auto; width: 73%; height: 100%;
+  object-fit: contain; object-position: right center; mask-image: linear-gradient(90deg,transparent,#000 29%); }
+.hero-art .hero-mark { width: min(46%, 435px); position: relative; flex: 0 0 auto;
+  filter: drop-shadow(0 0 12px #ff9d3545); }
+.flash-mark::after { content: ""; pointer-events: none; position: absolute; inset: 0;
+  background: linear-gradient(110deg,transparent 36%,#ffbd5540 43%,#fff8ceeb 49%,#ffd16c80 53%,transparent 61%);
+  mask-image: url("/brand/flash-original.png"); mask-repeat: no-repeat; mask-size: 132.91% 100%;
+  mask-position: right center; background-size: 300% 100%; animation: gold-sweep 4.8s ease-in-out infinite; }
+@keyframes gold-sweep {
+  0%, 18% { background-position: 100% 0; }
+  64%, 100% { background-position: 0% 0; }
+}
+.hero-caption { background: #191116; padding: 11px 18px; }
+.top { background: linear-gradient(180deg,#1d1319,#140f13); }
+.nv { border-radius: 9px; transition: background .18s, color .18s, box-shadow .18s; }
+.nv:hover { color: #fff6e7; background: #352029; }
+.nv.active, .nv[aria-current="page"] { box-shadow: 0 0 18px #e51b3533; }
+.profile-card, .system-card { border-radius: 12px; background: linear-gradient(145deg,#271b22,#191419); }
+.profile-card.selected { border-color: #ed344a; background: linear-gradient(135deg,#481822,#26151b);
+  box-shadow: inset 3px 0 #ed344a, 0 0 16px #e51b351a; }
+.section-title, .hero-kicker { color: var(--gold); }
+.setting-row, .check-row { border-color: #39272e; }
+.setting-control-cell select { border-radius: 9px; background: #241a20; color: #fff9f3; }
+.actionbar { background: linear-gradient(180deg,#21151c,#150e13); border-color: #50313b; }
+.btn-launch { box-shadow: 0 3px 16px #e51b3540; border-radius: 10px; }
+@media (max-width: 700px) {
+  .hero-art { min-height: 150px; padding: 15px; }
+  .hero-art .hero-mark { width: 48%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .flash-mark::after { animation: none; opacity: 0; }
+}

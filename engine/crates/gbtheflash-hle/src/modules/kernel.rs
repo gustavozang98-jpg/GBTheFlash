@@ -210,7 +210,7 @@ pub extern "system" fn FreeLibrary(module: *mut c_void) -> i32 {
 }
 
 /// Title images hear of thread starts and ends from us, not from the
-/// Windows loader (`larp_loader::disable_thread_calls`).
+/// Windows loader (`gbtheflash_loader::disable_thread_calls`).
 pub extern "system" fn DisableThreadLibraryCalls(module: *mut c_void) -> i32 {
     host::disable_thread_library_calls(module)
 }
@@ -484,7 +484,7 @@ pub extern "C" fn _register_thread_local_exe_atexit_callback(_callback: usize) {
 const ERROR_MOD_NOT_FOUND: u32 = 126;
 const ERROR_PROC_NOT_FOUND: u32 = 127;
 
-/// Validates a BCP-47 locale override from `LARP_GAME_LANGUAGE` (e.g. `"es-MX"`,
+/// Validates a BCP-47 locale override from `GBTHEFLASH_GAME_LANGUAGE` (e.g. `"es-MX"`,
 /// `"zh-CN"`, `"fr-FR"`). Returns `None` for empty / `"auto"` / `"default"` / `"system"`.
 fn parse_game_language(raw: Option<&str>) -> Option<String> {
     let tag = raw?.trim();
@@ -507,7 +507,7 @@ fn parse_game_language(raw: Option<&str>) -> Option<String> {
     }
 }
 
-/// Configured in-game language override from `LARP_GAME_LANGUAGE`, if any.
+/// Configured in-game language override from `GBTHEFLASH_GAME_LANGUAGE`, if any.
 pub(crate) fn game_language_override() -> Option<&'static str> {
     static LANG: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
     LANG.get_or_init(|| {
@@ -536,7 +536,7 @@ fn write_locale_wide(locale: &str, out: *mut u16, cap: i32) -> i32 {
 
 /// `int GetUserDefaultLocaleName(LPWSTR lpLocaleName, int cchLocaleName)`:
 /// GTA VI calls this at startup (followed by `LocaleNameToLCID`) to choose its
-/// in-game text/subtitle language. Overrides with `LARP_GAME_LANGUAGE` when set.
+/// in-game text/subtitle language. Overrides with `GBTHEFLASH_GAME_LANGUAGE` when set.
 pub extern "system" fn GetUserDefaultLocaleName(out: *mut u16, cap: i32) -> i32 {
     if let Some(locale) = game_language_override() {
         let written = write_locale_wide(locale, out, cap);

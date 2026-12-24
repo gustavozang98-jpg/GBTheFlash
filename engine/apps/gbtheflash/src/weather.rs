@@ -1,17 +1,17 @@
 //! Dynamic weather progression and seasonal schedule fixes, installed before
-//! the title runs (`larp_game::hooks::Weather`).
+//! the title runs (`gbtheflash_game::hooks::Weather`).
 //!
 //! Ported from the community fix by sov87
-//! (<https://github.com/sov87/larp-weather-fix>, commit 4a675df,
-//! GPL-3.0-or-later), whose own patch targets `larp-dilih` `rel/1.2.2`; the
+//! (<https://github.com/sov87/gbtheflash-weather-fix>, commit 4a675df,
+//! GPL-3.0-or-later), whose own patch targets `gbtheflash-dilih` `rel/1.2.2`; the
 //! hooks here are rebased onto this tree's build table.
 //!
 //! All seasonal weather equivalences and cycle/subseason hashes are discovered
 //! at runtime from the title's own loaded in-memory `SetEntry` / `CycleEntry` /
 //! `DayPattern` tables — no title data tables or asset strings are embedded.
 //!
-//! Opt-in: the fixes are installed only when `LARP_WEATHER_FIX=1` and this
-//! build has a weather hook table (`larp_game::hooks::Hooks::weather`). They
+//! Opt-in: the fixes are installed only when `GBTHEFLASH_WEATHER_FIX=1` and this
+//! build has a weather hook table (`gbtheflash_game::hooks::Hooks::weather`). They
 //! are not installed, and no state of theirs is armed, otherwise.
 
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
@@ -44,7 +44,7 @@ fn at() -> &'static At {
     AT.get().expect("weather hooks installed before title runs")
 }
 
-// Original trampolines populated by `larp_loader::detour`.
+// Original trampolines populated by `gbtheflash_loader::detour`.
 static ORIG_CLEAR_WEATHER_PERSIST: AtomicUsize = AtomicUsize::new(0);
 static ORIG_RESET_WEATHER_OVERRIDES: AtomicUsize = AtomicUsize::new(0);
 static ORIG_FIND_WEATHER_IN_SEASON: AtomicUsize = AtomicUsize::new(0);
@@ -1092,7 +1092,7 @@ extern "system" fn hook_update_dynamic() {
 // Installation
 // ---------------------------------------------------------------------------
 
-/// Whether `LARP_WEATHER_FIX` asks for the fixes: opt-in, only when it is `1`.
+/// Whether `GBTHEFLASH_WEATHER_FIX` asks for the fixes: opt-in, only when it is `1`.
 ///
 /// The fixes patch a module of the title in memory and arm a season sync and a
 /// watchdog of their own, so they stay off until the user asks for them.
@@ -1108,7 +1108,7 @@ fn env_enabled() -> bool {
 /// Atomically places the 1 byte patch + 10 detours; if ANY site fails to patch
 /// or detour, rolls back every previously placed site and clears its original
 /// trampoline pointer so the title is never left half-patched (review fix on
-/// LarpCity PR #3715).
+/// GBTheFlashCity PR #3715).
 fn install_all_atomic<FPatch, FDetour, FRestore>(
     w: Weather,
     base: usize,
@@ -1148,7 +1148,7 @@ where
 unsafe fn restore_code_bytes(target: usize, orig: &[u8]) {
     let mut current = vec![0u8; orig.len()];
     // SAFETY: mapped code verified readable at `target`; reading current bytes
-    // lets `larp_loader::patch` restore `orig` through `VirtualProtect` + `FlushInstructionCache`.
+    // lets `gbtheflash_loader::patch` restore `orig` through `VirtualProtect` + `FlushInstructionCache`.
     unsafe { core::ptr::copy_nonoverlapping(target as *const u8, current.as_mut_ptr(), orig.len()) };
     if current != orig {
         if let Err(e) = unsafe { gbtheflash_loader::patch(target, &current, orig) } {
@@ -1158,7 +1158,7 @@ unsafe fn restore_code_bytes(target: usize, orig: &[u8]) {
 }
 
 /// Installs the dynamic weather and season fixes in the mapped image at `base`
-/// if this build has a weather hook table (`larp_game::hooks::Hooks::weather`).
+/// if this build has a weather hook table (`gbtheflash_game::hooks::Hooks::weather`).
 /// Call before the title runs.
 pub fn install(blake3_hex: &str, base: usize) {
     if !env_enabled() {

@@ -1,11 +1,11 @@
-//! Opt-in `LARP_SUBMIT_AHEAD=1`: offloads the title's queue submissions and
+//! Opt-in `GBTHEFLASH_SUBMIT_AHEAD=1`: offloads the title's queue submissions and
 //! subsequent queue `Signal`/`Wait` calls onto a dedicated layer thread
-//! (`larp-submit-ahead`), preserving strict call order while letting the
+//! (`gbtheflash-submit-ahead`), preserving strict call order while letting the
 //! title's `ExecuteCommandLists` return as soon as host-side command lists are
 //! detached.
 //!
-//! Ported from LarpCity PR #5706 (`LARP_SUBMIT_AHEAD`, GPL-3.0-or-later) and
-//! adapted to VODKA's queue (`VecDeque<Held>`, `WAITING_LEN` mirror,
+//! Ported from GBTheFlashCity PR #5706 (`GBTHEFLASH_SUBMIT_AHEAD`, GPL-3.0-or-later) and
+//! adapted to GBTHEFLASH's queue (`VecDeque<Held>`, `WAITING_LEN` mirror,
 //! `Releaser::Queue` pass accounting).
 //!
 //! What runs where:
@@ -17,7 +17,7 @@
 //!   memory and draw state) are owned by the queued call, exactly as with a
 //!   submission a waiting queue holds (`Held::Run`, "the title may reset the
 //!   list meanwhile").
-//! - On `larp-submit-ahead`, in the order of the title's calls across all
+//! - On `gbtheflash-submit-ahead`, in the order of the title's calls across all
 //!   queues: submission preparation and host `ExecuteCommandLists`
 //!   (`crate::queue::Ahead::run`), plus any queue `Signal` or `Wait` made while
 //!   queued calls are still pending.
@@ -37,7 +37,7 @@
 //! the title's present after the present drain, so no detached list can race
 //! it.
 //!
-//! Disabled automatically when `LARP_GPU_TIMING` is enabled (no late flights).
+//! Disabled automatically when `GBTHEFLASH_GPU_TIMING` is enabled (no late flights).
 //! Logs a periodic summary line alongside the frame line ([`line`]).
 
 use std::cell::Cell;
@@ -55,7 +55,7 @@ fn opted_value(v: &str) -> bool {
     v == "1" || v.eq_ignore_ascii_case("on") || v.eq_ignore_ascii_case("true")
 }
 
-/// Whether `LARP_SUBMIT_AHEAD=1` is active (opt-in, default off).
+/// Whether `GBTHEFLASH_SUBMIT_AHEAD=1` is active (opt-in, default off).
 pub(crate) fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
@@ -74,7 +74,7 @@ pub(crate) fn on() -> bool {
     })
 }
 
-/// A call queued for `larp-submit-ahead`.
+/// A call queued for `gbtheflash-submit-ahead`.
 enum Work {
     /// A detached title submission.
     Lists(crate::queue::Ahead),
@@ -100,7 +100,7 @@ static PUSHED: AtomicU64 = AtomicU64::new(0);
 static DONE: AtomicU64 = AtomicU64::new(0);
 
 thread_local! {
-    /// True on the `larp-submit-ahead` worker thread.
+    /// True on the `gbtheflash-submit-ahead` worker thread.
     static WORKER: Cell<bool> = const { Cell::new(false) };
 }
 
@@ -155,7 +155,7 @@ fn add(i: usize, n: u64) {
     STATS[i].fetch_add(n, Relaxed);
 }
 
-/// Spawns `larp-submit-ahead` once; returns false if spawning failed (calls run inline).
+/// Spawns `gbtheflash-submit-ahead` once; returns false if spawning failed (calls run inline).
 fn started() -> bool {
     static STARTED: OnceLock<bool> = OnceLock::new();
     *STARTED.get_or_init(|| match std::thread::Builder::new().name("gbtheflash-submit-ahead".into()).spawn(worker) {
@@ -251,7 +251,7 @@ fn run(work: Work) {
     }
 }
 
-/// Worker loop for `larp-submit-ahead`: executes queued calls in strict FIFO order.
+/// Worker loop for `gbtheflash-submit-ahead`: executes queued calls in strict FIFO order.
 fn worker() {
     WORKER.set(true);
     crate::host::frame_thread();
@@ -303,7 +303,7 @@ fn worker() {
     }
 }
 
-/// Logs per-frame `LARP_SUBMIT_AHEAD` telemetry alongside the periodic frame line.
+/// Logs per-frame `GBTHEFLASH_SUBMIT_AHEAD` telemetry alongside the periodic frame line.
 pub(crate) fn line(frames: f64) {
     if !on() || !stats_on() || frames <= 0.0 {
         return;

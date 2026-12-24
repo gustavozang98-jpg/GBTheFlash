@@ -2375,7 +2375,7 @@ mod state {
     /// this thread (`crate::rootsize::bound`; 0: none, and always 0 on a
     /// build without the hooks): it goes with the view to the draws that
     /// use it. Diagnostics: the bind is counted, and with
-    /// `LARP_WRITERS=1` its binder noted, apart if the hooks are in and
+    /// `GBTHEFLASH_WRITERS=1` its binder noted, apart if the hooks are in and
     /// gave no size.
     pub(super) fn root_size(compute: bool, uav: bool, slot: u32, address: u64) -> u64 {
         let size = crate::rootsize::bound(compute, uav, slot, address);
@@ -2560,8 +2560,8 @@ impl Drop for ChunkCounts {
 }
 
 /// Cache-line-padded per-thread counter shards so concurrent recording and
-/// `larp-list-*` translator threads never ping-pong a shared cache line on
-/// every draw or dispatch (`larpcity/larp#6453`).
+/// `gbtheflash-list-*` translator threads never ping-pong a shared cache line on
+/// every draw or dispatch (`gbtheflashcity/gbtheflash#6453`).
 const LIST_COUNTER_SHARDS: usize = 16;
 
 #[repr(align(128))]
@@ -3182,12 +3182,12 @@ pub fn translator_priority() -> i32 {
 }
 
 /// Whether list calls are written down and translated by threads of ours
-/// (`LARP_DEFER_LISTS=1`/`auto`).
+/// (`GBTHEFLASH_DEFER_LISTS=1`/`auto`).
 pub(crate) fn thin_on() -> bool {
     thin::on()
 }
 
-/// A frame the title presented (`LARP_DEFER_LISTS=auto` chooses who
+/// A frame the title presented (`GBTHEFLASH_DEFER_LISTS=auto` chooses who
 /// translates from them).
 pub(crate) fn thin_frame(now: std::time::Instant) {
     thin::frame(now);

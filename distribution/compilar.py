@@ -23,8 +23,14 @@ def main():
         ROOT / "engine", cargo_env(build / "runtime"))
     pnpm = shutil.which("pnpm")
     if not pnpm: raise SystemExit("pnpm ausente.")
-    for action in (["install", "--frozen-lockfile"], ["build"]):
-        run(["cmd.exe", "/d", "/c", pnpm, *action], ROOT / "launcher")
+    launcher = ROOT / "launcher"
+    tools = (launcher / "node_modules/.bin/vite.cmd",
+             launcher / "node_modules/.bin/tsc.cmd",
+             launcher / "node_modules/.bin/tauri.cmd")
+    if not all(tool.is_file() for tool in tools):
+        run(["cmd.exe", "/d", "/c", pnpm, "install", "--frozen-lockfile"], launcher)
+    run(["cmd.exe", "/d", "/c", tools[1], "--noEmit"], launcher)
+    run(["cmd.exe", "/d", "/c", tools[0], "build", "--configLoader", "native"], launcher)
     run(["cargo", "+1.98.1", "build", "--locked", "--release", "--features", "custom-protocol"],
         ROOT / "launcher/src-tauri", cargo_env(build / "launcher"))
     csc = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
@@ -42,6 +48,8 @@ def main():
          "--runtime-build", build / "runtime/release", "--launcher-build", build / "launcher/release",
          "--vendor-runtime", a.vendor_runtime.resolve(), "--python", a.python.resolve(),
          "--stub", stub, "--webview2-offline", a.webview2_offline.resolve(), "--output", a.output.resolve()], ROOT)
+
+    run([sys.executable, ROOT / "distribution/finalizar.py", a.output.resolve()], ROOT)
 
 if __name__ == "__main__":
     main()

@@ -3,7 +3,7 @@
 //! The title's mip streaming kept the address of a range of its memory in a
 //! texture's memory field (+0x18) and in a job entry, read the levels' bytes
 //! into that range and made its views at the address. Its functions that did
-//! so are replaced whole (`apps/larp` `mips.rs`) and ask this module for a
+//! so are replaced whole (`apps/gbtheflash` `mips.rs`) and ask this module for a
 //! handle where they asked the pager for a range: the levels' bytes pass
 //! through a buffer of this module's for the time of their read, are detiled
 //! into upload memory and copied into a host texture, and the title's views
@@ -114,7 +114,7 @@
 //! host texture of a description and first level is one shape,
 //! `crate::texevents::handle_shape`; the kind and `shifted` change only
 //! where the read's bytes lie, which the detiling undoes). That is a
-//! premise, checked by `LARP_KEPT_CHECK` ([`kept_check`]).
+//! premise, checked by `GBTHEFLASH_KEPT_CHECK` ([`kept_check`]).
 //!
 //! The store ([`Store`], under the handles' lock) indexes every complete
 //! such texture on the card by its name, with its users: the handles that
@@ -233,7 +233,7 @@
 //! name; a name found with another description than the change's (the name
 //! does not name one texture); a read made for a change answered from the
 //! store; levels detiled again that differ from what filled the found
-//! texture (`LARP_KEPT_CHECK`); no budget reported for the card.
+//! texture (`GBTHEFLASH_KEPT_CHECK`); no budget reported for the card.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering::Relaxed};
@@ -442,12 +442,12 @@ struct Buffer {
 /// map's, and one per storage request that names memory in them, from the
 /// request's enqueue to its end ([`Hold`]).
 ///
-/// With the pool ([`read_pool`], `LARP_MIPS_READ_POOL`, default on) the bytes
+/// With the pool ([`read_pool`], `GBTHEFLASH_MIPS_READ_POOL`, default on) the bytes
 /// are a block of a power-of-two size class, taken from the blocks earlier
 /// buffers gave back where there is one, and given back to them at the end
 /// (up to [`POOL_BYTES`]); reused blocks need no clearing: the storage queue writes
 /// every byte of a request's destination, those its decode does not reach
-/// as zeros (`larp_hle` dstorage `into_destination`), and a buffer is read
+/// as zeros (`gbtheflash_hle` dstorage `into_destination`), and a buffer is read
 /// only once every byte of it has landed from requests that did not fail.
 /// The read's thread then neither zeroes nor faults pages in (14 ms in one
 /// frame of a trace, under the handles' lock). Off: zeroed bytes of their
@@ -746,9 +746,9 @@ fn open_change(store: &mut Store, r: &mut Record, first: u32, new: (u32, u32)) {
         Some((hosted, hashes)) => (Some(hosted), true, hashes),
         None => {
             let h = shape.as_deref().and_then(Hosted::for_handle);
-            // Pre-create the D3D12 host texture on `larp-mips-textures` immediately
+            // Pre-create the D3D12 host texture on `gbtheflash-mips-textures` immediately
             // while dstorage reads + detiles (5-20 ms head start) so Host::mips_send
-            // does not stall on D3D12MA::CreateResource (larpcity #3092).
+            // does not stall on D3D12MA::CreateResource (gbtheflashcity #3092).
             // A drop has no reads to overlap. Queue only its mandatory
             // confirmation at issue time so it never needs two queue slots.
             if new.0 < new.1 && let Some(ref hosted) = h {
@@ -1162,7 +1162,7 @@ pub enum Destination {
 }
 
 /// Where the storage queue writes a request's bytes, asked when the request
-/// is enqueued and kept with it to its end (`larp_hle` dstorage
+/// is enqueued and kept with it to its end (`gbtheflash_hle` dstorage
 /// `enqueue_request`, `into_destination`, [`landed`]): from then on the
 /// request names the memory, so a buffer's memory is held from then on.
 pub fn destination(at: usize, len: usize) -> Destination {
@@ -1212,7 +1212,7 @@ fn cover(landed: &mut BTreeMap<usize, usize>, from: usize, to: usize) -> (usize,
     (end - start - before, twice)
 }
 
-/// A storage request into `into` ended, `ok` or failed (`larp_hle`
+/// A storage request into `into` ended, `ok` or failed (`gbtheflash_hle`
 /// dstorage, on the worker, before the status entry after it is written).
 /// If that lies in a transient buffer, the bytes it names are landed; the
 /// buffer whose every byte has then landed is detiled here and its uploads
@@ -1383,7 +1383,7 @@ pub fn landed(into: Destination, ok: bool) {
 /// worker to create every texture. The drain visits ops front to back,
 /// so the helpers work from the back. Hosted::texture uses a OnceLock.
 /// The drain still resolves every reference and owns the command order.
-/// Adapted from larpcity/larp#5698, including VODKA's GPU detile ops.
+/// Adapted from gbtheflashcity/gbtheflash#5698, including GBTHEFLASH's GPU detile ops.
 pub(crate) fn prepare_burst(ops: &[Op]) {
     const MIN_BATCH: usize = 64;
     if ops.len() < MIN_BATCH {
@@ -2656,7 +2656,7 @@ impl Store {
     /// bytes, none with nothing kept.
     /// The kept textures `which` picks leave the store (counted, as
     /// [`Store::drop_oldest`]'s): how many.
-    /// (LarpCity PR #5691: heap compaction.)
+    /// (GBTheFlashCity PR #5691: heap compaction.)
     fn drop_where(&mut self, frame: u64, which: impl Fn(&Stored) -> bool) -> u64 {
         let picked: Vec<u64> = self
             .kept
@@ -2681,7 +2681,7 @@ impl Store {
 
     /// Kept texture `name`, out of [`Store::kept`] already, leaves the store
     /// (counted): its bytes.
-    /// (LarpCity PR #5691: heap compaction.)
+    /// (GBTheFlashCity PR #5691: heap compaction.)
     fn drop_named(&mut self, frame: u64, name: Name) -> Option<u64> {
         let s = self.by_name.remove(&name)?;
         self.kept_bytes = self.kept_bytes.saturating_sub(s.bytes);
@@ -2787,7 +2787,7 @@ mod kept_pressure_tests {
     }
 }
 
-/// `LARP_KEPT_MIPS_MB=<n>`: an optional override of [`kept_limit`], in MiB.
+/// `GBTHEFLASH_KEPT_MIPS_MB=<n>`: an optional override of [`kept_limit`], in MiB.
 fn kept_cap() -> Option<u64> {
     static CAP: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
     *CAP.get_or_init(|| {
@@ -2804,9 +2804,9 @@ pub(crate) fn kept_bytes() -> u64 {
 }
 
 /// The store's look at the card's memory once per frame (`Host::mips_send`,
-/// larpcity #3035): avoids acquiring the global `MIPS` mutex on every split
+/// gbtheflashcity #3035): avoids acquiring the global `MIPS` mutex on every split
 /// submission within the same frame. Check the pools at most once a frame,
-/// and only walk their heaps under memory pressure (LarpCity PR #5691).
+/// and only walk their heaps under memory pressure (GBTheFlashCity PR #5691).
 ///
 /// NOTE: Do NOT call `ID3D12Device1::SetResidencyPriority` on `Hosted::made()`
 /// resources — they are placed resources (`CreatePlacedResource` inside D3D12MA
@@ -2820,7 +2820,7 @@ mod maintenance;
 pub(crate) mod relocation_timing;
 
 /// Never queue the submission behind a storage worker just to trim the
-/// cache (the contention described in MrHumanRebel's VODKA #947). A split
+/// cache (the contention described in MrHumanRebel's GBTHEFLASH #947). A split
 /// submission can retry this frame. Store::release still enforces the cap
 /// on every insertion, and taking the required upload ops is independent.
 fn try_trim(mips: &RwLock<Option<Mips>>, last: &AtomicU64, frame: u64) -> bool {
@@ -2845,7 +2845,7 @@ fn try_trim(mips: &RwLock<Option<Mips>>, last: &AtomicU64, frame: u64) -> bool {
 }
 
 // ---------------------------------------------------------------------------
-// Compaction. (LarpCity PR #5691.)
+// Compaction. (GBTheFlashCity PR #5691.)
 //
 // A heap of the host textures' pools goes back to the system only when it is
 // empty (`crate::texheap`), and the title's streamed textures come and go a
@@ -2874,7 +2874,7 @@ fn try_trim(mips: &RwLock<Option<Mips>>, last: &AtomicU64, frame: u64) -> bool {
 // gone. Textures of several planes are left where they are.
 //
 // By default, submit places textures under pressure, outside the handles
-// lock. LARP_COMPACT_TEXTURES=worker tests background placement under the
+// lock. GBTHEFLASH_COMPACT_TEXTURES=worker tests background placement under the
 // same pressure policy. Both publish on submit. 0 disables compaction,
 // and always forces fragmentation checks even without pressure.
 
@@ -3079,7 +3079,7 @@ fn sparse_heaps() -> Option<SparseHeaps> {
     })
 }
 
-/// Arkenoz's VODKA #1008 moves the scan earlier. Only crossing the actual
+/// Arkenoz's GBTHEFLASH #1008 moves the scan earlier. Only crossing the actual
 /// target relaxes the allocator's fragmentation requirement.
 fn compaction_pressure(figures: Option<(crate::cardmem::Figures, u64)>, always: bool) -> Option<bool> {
     match figures {
@@ -3096,7 +3096,7 @@ pub(crate) fn compacted() -> [u64; 4] {
     std::array::from_fn(|i| COMPACTED[i].load(Relaxed))
 }
 
-/// Diagnostics builds with `LARP_KEPT_CHECK=1` (read once): a change
+/// Diagnostics builds with `GBTHEFLASH_KEPT_CHECK=1` (read once): a change
 /// answered from the store is still read and detiled as before, and the
 /// hash of each piece it detiles is compared with the hash of what filled
 /// the found texture there ([`Stored::hashes`], made at its fill and
@@ -3838,7 +3838,7 @@ thread_local! {
 
 /// Uploaded levels can be read on the card after their command list
 /// is submitted. Apply the exchanges in order under one lock per batch
-/// (larpcity/larp#5698), without deferring a mark past a later upload.
+/// (gbtheflashcity/gbtheflash#5698), without deferring a mark past a later upload.
 pub(crate) fn sent(handles: &[u64]) {
     if handles.is_empty() {
         return;

@@ -14,7 +14,7 @@
 //! **The figures.** The system's budget and use ([`figures`]) are asked once
 //! a frame and held: every reader in a frame goes by the same figures, and
 //! a copy made on a title thread costs no call into the system. The launch
-//! may name a lower budget (`larp run --card-budget`, [`ask`]): for a
+//! may name a lower budget (`gbtheflash run --card-budget`, [`ask`]): for a
 //! card other programs share, and for a run on a large card that is to
 //! behave as a small one.
 //!
@@ -122,7 +122,7 @@ fn capped_budget(system: u64, asked: u64, total: u64, percent: u32) -> u64 {
     budget
 }
 
-/// The launch names a budget of the card's memory (`larp run
+/// The launch names a budget of the card's memory (`gbtheflash run
 /// --card-budget`), in bytes: it takes the place of the system's where it
 /// is lower. Call before the title runs.
 pub fn ask(budget: Option<u64>) {
@@ -146,7 +146,7 @@ pub(crate) struct Figures {
 impl Figures {
     /// What the layer aims to stay under: the budget less a thirty-second
     /// of it, at least [`MARGIN_LEAST`].
-    /// (LarpCity PR #5691.)
+    /// (GBTheFlashCity PR #5691.)
     pub(crate) fn target(&self) -> u64 {
         self.budget.saturating_sub((self.budget / 32).max(MARGIN_LEAST))
     }
@@ -156,9 +156,9 @@ impl Figures {
         self.budget != 0 && self.used > self.budget
     }
 
-    /// Adapted from Testgithub-cpu's VODKA #1377. Keep the nearest band
+    /// Adapted from Testgithub-cpu's GBTHEFLASH #1377. Keep the nearest band
     /// whole within the margin. Past the budget, allow both near-band
-    /// drops as in VGLALALA's vodka-rdna 9cd83d07, even without refusals.
+    /// drops as in VGLALALA's gbtheflash-rdna 9cd83d07, even without refusals.
     fn pressure_floor(&self) -> u32 {
         if self.over_budget() {
             MOST_PRESSURE
@@ -182,7 +182,7 @@ impl Figures {
 /// budget, at least 256 MB, held a 6 GB card at 4.7-4.8 GB of a budget of
 /// 5226 MB that never moved, with streamed textures thinned for want of
 /// room.)
-/// (LarpCity PR #5691.)
+/// (GBTheFlashCity PR #5691.)
 const MARGIN_LEAST: u64 = 160 << 20;
 /// The bounds of [`Figures::reserve`].
 const RESERVE_LEAST: u64 = 256 << 20;
@@ -418,11 +418,11 @@ pub(crate) fn figures() -> Option<Figures> {
     look().0
 }
 
-/// The texture detail the player asked for (`larp_game` `settings.rs`
+/// The texture detail the player asked for (`gbtheflash_game` `settings.rs`
 /// `Target::TextureDetail`): how many levels below the title's choice every
 /// streamed texture is asked for, 0 to 2. The title's own band choice is
 /// replaced whole by one that takes this many bands off its answer
-/// (`apps/larp` `hooks.rs` `stream_band`); the title then drops the
+/// (`apps/gbtheflash` `hooks.rs` `stream_band`); the title then drops the
 /// levels through its own jobs and sets its own views. Textures loaded
 /// whole with their resource have no bands and keep every level.
 static TEXTURE_DROP: AtomicU64 = AtomicU64::new(0);
@@ -454,7 +454,7 @@ pub fn texture_drop() -> u32 {
 /// ([`Pressure`]). Called at every band the title chooses; the pressure is
 /// stepped by the frame ([`pressure_tick`]), not here: the title chooses
 /// bands only when it looks at a texture again, which may be seldom.
-/// (LarpCity PR #5691.)
+/// (GBTheFlashCity PR #5691.)
 pub fn band_drop(_band: u32) -> u32 {
     BAND_CALLS.fetch_add(1, Relaxed);
     // Texture detail is a player setting. Memory pressure may be reported,
@@ -480,7 +480,7 @@ pub(crate) struct Pressure {
 }
 
 /// One frame's figures for [`Pressure::step`].
-/// (LarpCity PR #5691.)
+/// (GBTheFlashCity PR #5691.)
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Sample {
     /// Refusals remaining after accounting for an increase in the pool budget.
@@ -557,7 +557,7 @@ static PRESSURE: Mutex<(Pressure, Refusals, BudgetWindow)> =
     Mutex::new((Pressure::NEW, Refusals { budget: 0, space: 0 }, BudgetWindow::EMPTY));
 
 /// A brief spike or budget cut can be gone by the next summary (#1236, #1239).
-/// Adapted from hodenbaer's VODKA #1201 (1d8e69f1).
+/// Adapted from hodenbaer's GBTHEFLASH #1201 (1d8e69f1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct BudgetWindow {
     started: Option<std::time::Instant>,
@@ -619,7 +619,7 @@ impl Refusals {
 /// A budget refusal while the pool is growing can be retried with more room.
 /// An allocation that did not fit the arena still needs relief. Use the actual
 /// increase, including the last step to the ceiling (adapted from Ki4o112's
-/// VODKA #1174 and #1199 for #962).
+/// GBTHEFLASH #1174 and #1199 for #962).
 fn shortage(refused: u64, space: u64, budget: u64, next_budget: Option<u64>) -> u64 {
     if next_budget.is_some_and(|next| next > budget) { space } else { refused }
 }
@@ -627,7 +627,7 @@ fn shortage(refused: u64, space: u64, budget: u64, next_budget: Option<u64>) -> 
 /// Steps the pressure once for the title's frame `frame`; called as the
 /// frame begins (`crate::frame`). A second call for the same frame does
 /// nothing.
-/// (LarpCity PR #5691: compaction cadence hook.)
+/// (GBTheFlashCity PR #5691: compaction cadence hook.)
 pub(crate) fn pressure_tick(frame: u64) {
     let last = PRESSURE_FRAME.load(Relaxed);
     if last == frame || PRESSURE_FRAME.compare_exchange(last, frame, Relaxed, Relaxed).is_err() {
@@ -668,7 +668,7 @@ pub(crate) fn pressure_tick(frame: u64) {
 /// Free space in the texture heaps the pool's next textures are placed in,
 /// less one heap (the allocator keeps one empty): room under the card's
 /// target for the elastic budget (`crate::pager`).
-/// (LarpCity PR #5691.)
+/// (GBTheFlashCity PR #5691.)
 fn texture_heap_room() -> u64 {
     crate::texheap::bytes().map_or(0, |[heaps, taken]| {
         heaps.saturating_sub(taken).saturating_sub(crate::texheap::block())
@@ -710,7 +710,7 @@ fn host_memory_mb() -> [Option<u64>; 4] {
 /// budget and target, the streamed textures' heaps and what they hold, the
 /// compaction (`crate::mips` `compact`), the pool and the pressure. The
 /// figures a run on a small card is judged by.
-/// (LarpCity PR #5691.)
+/// (GBTheFlashCity PR #5691.)
 fn summary(level: u32, pool: u64, pool_budget: u64, refused: u64, f: Figures, interval: BudgetWindow) {
     let mb = |b: u64| b >> 20;
     let (heaps, taken) = crate::texheap::blocks()
@@ -779,7 +779,7 @@ fn summary(level: u32, pool: u64, pool_budget: u64, refused: u64, f: Figures, in
 }
 
 /// The streaming pressure's level now, for the menu and the panel.
-/// (LarpCity PR #5691.)
+/// (GBTheFlashCity PR #5691.)
 pub fn pressure_level() -> u32 {
     PRESSURE_LEVEL.load(Relaxed) as u32
 }
@@ -897,7 +897,7 @@ fn upscaler_on() -> bool {
 /// Start checking for stranded texture memory once sampled use passes the
 /// copy placement cap, or sooner if the card is within 256 MiB of its target.
 /// A copy can still spill earlier because [`reserve_placement`] also counts the
-/// request and placements since the sample. Adapted from Arkenoz's VODKA #1008.
+/// request and placements since the sample. Adapted from Arkenoz's GBTHEFLASH #1008.
 pub(crate) fn compaction_threshold(f: Figures) -> u64 {
     compaction_threshold_for(f, upscaler_on())
 }
@@ -917,7 +917,7 @@ fn placement_room() -> u64 {
 /// title's resources share pages (`crate::poolheap`): on a card whose
 /// budget is under [`SHARE_UNDER`]. Sharing saves memory and nothing else,
 /// so a card with room keeps a host copy of its own for each resource.
-/// `LARP_ALIAS_SHARE=1` or `0` says it for the run, whatever the card.
+/// `GBTHEFLASH_ALIAS_SHARE=1` or `0` says it for the run, whatever the card.
 pub fn share_pool() -> bool {
     static ASKED: std::sync::LazyLock<Option<bool>> =
         std::sync::LazyLock::new(|| match std::env::var("GBTHEFLASH_ALIAS_SHARE").as_deref() {
@@ -935,7 +935,7 @@ pub fn share_pool() -> bool {
 }
 
 /// Whether the card's budget is under [`SHARE_UNDER`] (e.g. 8 GB GPUs),
-/// independent of `LARP_ALIAS_SHARE`: used to pick smaller streamed-texture
+/// independent of `GBTHEFLASH_ALIAS_SHARE`: used to pick smaller streamed-texture
 /// pool blocks to curb heap slack and WDDM paging near the VRAM budget.
 pub(crate) fn tight_budget() -> bool {
     static TIGHT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -1139,7 +1139,7 @@ mod tests {
 
     #[test]
     fn the_target_is_unchanged_by_the_upscaler_room() {
-        // (LarpCity PR #5691: the margin is a thirty-second now.)
+        // (GBTheFlashCity PR #5691: the margin is a thirty-second now.)
         let f = Figures { budget: EIGHT_GB_BUDGET, system: EIGHT_GB_BUDGET, used: 0 };
         assert_eq!(f.target(), EIGHT_GB_BUDGET - EIGHT_GB_BUDGET / 32);
     }
@@ -1161,7 +1161,7 @@ mod tests {
         assert_eq!(compaction_threshold_for(card(256 << 20), false), 0);
     }
 
-    // LarpCity PR #5691: the streaming pressure.
+    // GBTheFlashCity PR #5691: the streaming pressure.
     const PRESSED: Sample = Sample { refused: 1000, pool_milli: 1000, card_floor: 0 };
     const CALM: Sample = Sample { refused: 0, pool_milli: 700, card_floor: 0 };
     const OVER_TARGET: Sample = Sample { card_floor: CARD_OVER_MOST, ..CALM };

@@ -137,7 +137,7 @@ fn transfer_word(host: &Host, heap: D3D12_HEAP_TYPE, state: D3D12_RESOURCE_STATE
     buffer.unwrap()
 }
 
-// Run this exact test in separate processes with LARP_TILES_AFTER_COPIES
+// Run this exact test in separate processes with GBTHEFLASH_TILES_AFTER_COPIES
 // unset (AMD default), 0 and 1. The host caches that policy on first use.
 #[cfg(windows)]
 #[test]

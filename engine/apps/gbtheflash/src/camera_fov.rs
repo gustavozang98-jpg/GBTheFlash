@@ -4,7 +4,7 @@
 //! The original viewport reader accesses the camera frame through +0xA4
 //! (including its flags); it requires 16-byte alignment. We pass a private
 //! copy to the original function, leaving the title's frame untouched.
-//! Adapted from LarpCity PR #3929, PsyX84, GPL-3.0-or-later,
+//! Adapted from GBTheFlashCity PR #3929, PsyX84, GPL-3.0-or-later,
 //! commit 4f0b724d297be49fc3e581a52ee7771ea082a8ea.
 
 use std::sync::atomic::{AtomicUsize, Ordering};

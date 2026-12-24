@@ -1,5 +1,5 @@
 //! The title's `Sleep`, passed to the host with the call's place in the
-//! title noted for the frame's waits (`larp_gpu::framewaits`): its
+//! title noted for the frame's waits (`gbtheflash_gpu::framewaits`): its
 //! polls sleep where its render thread ends a frame and where one of its
 //! pools has run out, and only the place tells those apart.
 #![allow(non_snake_case)]

@@ -1,4 +1,4 @@
-//! `LARP_INTERP_HIGH_HALF`: 16-bit pixel interpolation (`v_interp_p2_f16`)
+//! `GBTHEFLASH_INTERP_HIGH_HALF`: 16-bit pixel interpolation (`v_interp_p2_f16`)
 //! into the HIGH half of its destination register.
 //!
 //! The VOP3 form carries op_sel in bits 11 to 14 of its first dword; bit 14
@@ -70,7 +70,7 @@ pub fn interp_high_half_setting() -> (InterpHigh, Option<&'static str>) {
     })
 }
 
-/// The mode translations run in (`LARP_INTERP_HIGH_HALF`, part of the
+/// The mode translations run in (`GBTHEFLASH_INTERP_HIGH_HALF`, part of the
 /// shader cache's key, `crate::SWITCHES`).
 pub fn interp_high_half() -> InterpHigh {
     interp_high_half_setting().0

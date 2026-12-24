@@ -1,4 +1,4 @@
-//! `larp`: the command-line front end.
+//! `gbtheflash`: the command-line front end.
 //!
 //! Every command reads the user's own files and writes only to stdout or to
 //! the user's cache directory (outside the repository).
@@ -11,7 +11,7 @@ mod heap_events;
 mod hooks;
 mod inspect;
 mod mips;
-mod ultrawide;
+mod mods;
 mod pieces;
 mod rain;
 mod run;
@@ -72,7 +72,7 @@ fn tune_allocator() {
 }
 
 /// The build's identity (`build.rs` `build_id`), kept in the executable as
-/// `VODKA-BUILD-ID:<id>;` for the release script to check and logged at start.
+/// `GBTHEFLASH-BUILD-ID:<id>;` for the release script to check and logged at start.
 #[used]
 static BUILD_ID: &str = concat!("GBTHEFLASH-BUILD-ID:", env!("GBTHEFLASH_BUILD_ID"), ";");
 
@@ -92,7 +92,7 @@ enum Command {
     /// Replay a private descriptor table trace on the CPU with the title closed.
     #[cfg(feature = "replay")]
     ReplayTables {
-        /// Complete .vkt captured with LARP_TABLE_REPLAY_CAPTURE.
+        /// Complete .vkt captured with GBTHEFLASH_TABLE_REPLAY_CAPTURE.
         capture: PathBuf,
         /// New directory for the verification report and timing samples.
         #[arg(long)]
@@ -107,7 +107,7 @@ enum Command {
     /// Replay one private HDR sharpening capture without starting the title.
     #[cfg(feature = "replay")]
     Replay {
-        /// A complete .vkr captured with LARP_REPLAY_CAPTURE.
+        /// A complete .vkr captured with GBTHEFLASH_REPLAY_CAPTURE.
         capture: PathBuf,
         /// New directory for raw samples, metadata and HLSL.
         #[arg(long)]
@@ -131,7 +131,7 @@ enum Command {
     },
     /// Aggregate the imports of every PE image under the given paths and
     /// show which ones our runtime covers. Defaults to the game directory
-    /// (`LARP_GAME_DIR`).
+    /// (`GBTHEFLASH_GAME_DIR`).
     Census {
         paths: Vec<PathBuf>,
         /// Do not count host pass-through as covered.
@@ -163,7 +163,7 @@ enum Command {
     /// translator and report what it cannot handle yet.
     Translate {
         paths: Vec<PathBuf>,
-        /// Check emitted DXIL with dxil.dll's validator (`LARP_DXIL`,
+        /// Check emitted DXIL with dxil.dll's validator (`GBTHEFLASH_DXIL`,
         /// else the newest Windows SDK's).
         #[arg(long)]
         validate: bool,
@@ -178,8 +178,8 @@ enum Command {
         #[arg(long)]
         jobs: Option<usize>,
     },
-    /// Pre-warm the gameplay disk shader cache (`LARP_CACHE_DIR/shaders`)
-    /// using the exact same host device limits and cache key as `larp run`.
+    /// Pre-warm the gameplay disk shader cache (`GBTHEFLASH_CACHE_DIR/shaders`)
+    /// using the exact same host device limits and cache key as `gbtheflash run`.
     PrepareShaders {
         paths: Vec<PathBuf>,
         /// Also warm host D3D12 pipelines for each translated shader (alias for full).
@@ -224,11 +224,11 @@ enum Command {
         #[arg(last = true)]
         title_args: Vec<String>,
     },
-    /// Show the paths the environment gives (`LARP_GAME_DIR`,
-    /// `LARP_CACHE_DIR`, `LARP_DATA_DIR`) and check them.
+    /// Show the paths the environment gives (`GBTHEFLASH_GAME_DIR`,
+    /// `GBTHEFLASH_CACHE_DIR`, `GBTHEFLASH_DATA_DIR`) and check them.
     Config,
     /// Put NVIDIA's shader heap setting into this program's driver profile
-    /// (`larp-gpu` `nvprofile.rs`). Exit code 0 set, 1 failed, 2 needs
+    /// (`gbtheflash-gpu` `nvprofile.rs`). Exit code 0 set, 1 failed, 2 needs
     /// administrator rights, 3 nothing to do here.
     // VILauncher reports the hyphenated spelling (#668).
     #[command(visible_alias = "nv-profile")]
@@ -306,7 +306,7 @@ fn main() -> Result<()> {
             list,
             jobs,
         } => {
-            // `LARP_VIEW_LIMIT=<null slot>`: translate as on a host whose view heap is capped
+            // `GBTHEFLASH_VIEW_LIMIT=<null slot>`: translate as on a host whose view heap is capped
             // there, with the end of the title's slots that follows from it.
             if let Some(n) = std::env::var("GBTHEFLASH_VIEW_LIMIT").ok().and_then(|v| v.parse().ok()) {
                 gbtheflash_hle::translate_as_host(n);
@@ -338,10 +338,11 @@ fn main() -> Result<()> {
             card_budget,
             title_args,
         } => {
-            // Built-in ultrawide hooks are installed before the title starts.
+            // Mods load before the title is mapped and started, as GBTheFlashCity's do.
             if execute {
-                ultrawide::start_ultrawide(exe.parent());
-                        }
+                mods::start_ultrawide(exe.parent());
+                mods::load_mods();
+            }
             run::run(&exe, unimplemented, strict, execute, console, stream_budget, card_budget, &title_args)
         }
         Command::Config => show_config(),
@@ -367,7 +368,7 @@ fn show_config() -> Result<()> {
     Ok(())
 }
 
-/// Paths given on the command line, or the game directory (`LARP_GAME_DIR`).
+/// Paths given on the command line, or the game directory (`GBTHEFLASH_GAME_DIR`).
 pub(crate) fn default_paths(paths: Vec<PathBuf>) -> Result<Vec<PathBuf>> {
     if !paths.is_empty() {
         return Ok(paths);

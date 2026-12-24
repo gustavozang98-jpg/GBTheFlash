@@ -203,7 +203,7 @@ impl CommandTiming {
     }
 }
 
-/// With `LARP_GPU_TIMING`: the commands' time on the card since the last
+/// With `GBTHEFLASH_GPU_TIMING`: the commands' time on the card since the last
 /// line by what they ran (a pipeline, or the kind of command).
 static COMMANDS_BY_WORK: Mutex<Option<HashMap<String, CommandTiming>>> = Mutex::new(None);
 
@@ -456,7 +456,7 @@ fn big_blocks() -> String {
 }
 
 /// An allocator with every block counted in [`OWN`] (two atomic additions
-/// per allocation and per release: diagnostics builds only). The `larp`
+/// per allocation and per release: diagnostics builds only). The `gbtheflash`
 /// binary makes it its global allocator around mimalloc; a library never
 /// does, so the binary alone picks what stands behind it.
 pub struct Counting<A>(pub A);

@@ -113,7 +113,7 @@ pub(crate) fn kept() -> [u64; 4] {
 }
 
 /// Whether translated DXIL blobs are shed once warmup finishes (default on;
-/// `LARP_SHED_DXIL=0` disables). Ported from DarlingLucia `03ad2d8`.
+/// `GBTHEFLASH_SHED_DXIL=0` disables). Ported from DarlingLucia `03ad2d8`.
 fn shed_dxil_enabled_from(val: Option<&str>) -> bool {
     !val.is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false" | "no"))
 }
@@ -411,7 +411,7 @@ impl Shader {
                     done = Ok(t);
                     without = true;
                 }
-                // `LARP_SHADER_SAVE=<dir>`: each shader as the title gave it (`.cdxil`) and as
+                // `GBTHEFLASH_SHADER_SAVE=<dir>`: each shader as the title gave it (`.cdxil`) and as
                 // translated (`.dxil`), by the hash crash reports name it with
                 if let Some(dir) = std::env::var_os("GBTHEFLASH_SHADER_SAVE") {
                     let dir = std::path::PathBuf::from(dir);
@@ -540,7 +540,7 @@ impl Shader {
     }
 
     /// The translation with no binding promoted out of its tables
-    /// (`larp_shader::emit::with_promote_cbvs_disabled`) and no replacement:
+    /// (`gbtheflash_shader::emit::with_promote_cbvs_disabled`) and no replacement:
     /// the stage's smallest set of root parameters.
     fn unpromoted_slot(&self, quad: bool) -> &'static OnceLock<Option<Translated>> {
         static UNPROMOTED: std::sync::LazyLock<
@@ -603,7 +603,7 @@ impl Shader {
     /// A pixel program's quad mask variant, made on first use: its translation
     /// that begins by killing the pixels the draw's quad sample mask leaves out
     /// and is depth-tested after it runs
-    /// (`larp_shader::emit::translate_quad_masked`). None for other stages, for
+    /// (`gbtheflash_shader::emit::translate_quad_masked`). None for other stages, for
     /// a program that does not translate, and for one whose code is a
     /// replacement's (a replacement has no variant): its draws with a quad
     /// sample mask are drawn whole. Each is said once.
@@ -621,7 +621,11 @@ impl Shader {
         timed(
             &self.quad,
             || {
-                if self.stage != "pixel" || self.translated()?.replaced {
+                if self.stage != "pixel" {
+                    return None;
+                }
+                let base = self.translated()?;
+                if base.replaced {
                     if self.stage == "pixel" {
                         tracing::warn!(
                             hash = %self.hash,
@@ -632,7 +636,10 @@ impl Shader {
                     return None;
                 }
                 let zone = gbtheflash_tracy::zone!("shader translation (quad mask variant)", "{}", self.hash);
-                let done = translate(&self.container, true, false, None);
+                // The base and quad variants have the same console program and
+                // resource interface. Avoid unpacking XDAT and scanning its
+                // instructions again for every new quad variant.
+                let done = translate_quad_from_base(&self.container, base);
                 drop(zone);
                 match done {
                     Ok(mut t) => { t.store_dxil();
@@ -712,7 +719,7 @@ fn timed(cell: &OnceLock<Option<Translated>>, init: impl FnOnce() -> Option<Tran
 /// runs (its depth control's test-before-the-program bit, 12, with no depth,
 /// stencil or coverage export, bits 0 to 2 and 8). For the diagnostics'
 /// counts: the translation declares such a program early depth and stencil
-/// to the host unless its outputs' kinds forbid it (`larp_shader`
+/// to the host unless its outputs' kinds forbid it (`gbtheflash_shader`
 /// `lower::early_depth`), and its quad mask variant does not.
 fn depth_first(container: &[u8]) -> bool {
     use gbtheflash_shader::{Container, FourCC, HwStage, native::StageIo};
@@ -729,7 +736,7 @@ fn depth_first(container: &[u8]) -> bool {
 }
 
 /// The pixel stage of the quad mask variant of a pipeline that has none, for
-/// its first stage `first` (`larp_shader::emit::quad_mask_ps`): it reads
+/// its first stage `first` (`gbtheflash_shader::emit::quad_mask_ps`): it reads
 /// nothing of the title's and stores nothing.
 pub(crate) fn quad_mask_stage(first: &Shader) -> Option<Arc<Shader>> {
     let first_dxil = first.dxil_bytes(false, false)?;
@@ -859,7 +866,7 @@ fn untranslated(
 }
 
 /// The translation of `container`, or with `quad_masked` its quad mask variant
-/// (`larp_shader::emit::translate_quad_masked`).
+/// (`gbtheflash_shader::emit::translate_quad_masked`).
 fn translate(
     container: &[u8],
     quad_masked: bool,
@@ -887,6 +894,23 @@ fn translate(
         crate::shader_cache::host_shader(container)?
     };
     Ok(native_half(host, programs))
+}
+
+/// Translate the quad host code while retaining the original program's
+/// resource metadata. Quad masking changes host execution, not console inputs.
+fn translate_quad_from_base(container: &[u8], base: &Translated) -> Result<Translated, String> {
+    let host = crate::shader_cache::host_shader_quad_masked(container)?;
+    Ok(Translated {
+        host,
+        used: base.used.clone(),
+        stores: base.stores,
+        stores_by_address: base.stores_by_address,
+        stores_images: base.stores_images,
+        threads: base.threads,
+        replaced: false,
+        dxil: Mutex::new(None),
+        plan: OnceLock::new(),
+    })
 }
 
 /// [`Translated`] of `host` and the console programs of its container.
@@ -1350,7 +1374,7 @@ pub(crate) extern "system" fn create_stream(
             break;
         };
         if let Some(stage) = stage {
-            // SAFETY: a shader subobject has its bytecode at +8 (may be unaligned; larp #5473).
+            // SAFETY: a shader subobject has its bytecode at +8 (may be unaligned; gbtheflash #5473).
             let code = unsafe { desc.stream.add(at + 8).cast::<Bytecode>().read_unaligned() };
             shaders.extend(copy(stage, &code));
         }
@@ -1403,7 +1427,7 @@ pub(crate) fn removal_note() -> String {
     blobs::removal_note()
 }
 
-/// `dump` prints every thread's stack (`larp_loader::dump_stacks`); the
+/// `dump` prints every thread's stack (`gbtheflash_loader::dump_stacks`); the
 /// stall observer calls it once a run, at its second report of a stall
 /// (`crate::stall`).
 pub fn stacks_at_stall(dump: fn()) {
@@ -1416,7 +1440,7 @@ pub fn use_pipeline_cache(dir: std::path::PathBuf) {
     blobs::use_pipeline_cache(dir);
 }
 
-/// The title's watchdog heartbeat is at `at` (`larp_loader::watchdog_heartbeat`):
+/// The title's watchdog heartbeat is at `at` (`gbtheflash_loader::watchdog_heartbeat`):
 /// while the title's threads wait for pipelines it is fed ([`make`]).
 pub fn feed_watchdog_at(at: usize) {
     make::feed_watchdog_at(at);
@@ -1547,7 +1571,7 @@ pub fn left_out_on_amd(hash: &str) -> bool {
 /// Shader translation and pipeline creation can share a deferred list
 /// worker's stack (#481). Reserve 8 MiB by default, or 64 MiB on Wine
 /// for vkd3d's DXIL-to-SPIR-V compiler (PR #204). An explicit zero in
-/// LARP_WORKER_STACK_MB leaves the stack size to Rust.
+/// GBTHEFLASH_WORKER_STACK_MB leaves the stack size to Rust.
 pub fn worker_builder() -> std::thread::Builder {
     let builder = std::thread::Builder::new();
     let mb = worker_stack_mb(crate::host::on_wine(), std::env::var("GBTHEFLASH_WORKER_STACK_MB").ok().as_deref());
@@ -1596,13 +1620,13 @@ pub(crate) fn blobs_report() {
 }
 
 /// Pixel programs translated (or taken from the cache) whose killed lanes go on with their
-/// quad, and their kills (`larp_shader::emit::live_quad_kills`).
+/// quad, and their kills (`gbtheflash_shader::emit::live_quad_kills`).
 #[cfg(feature = "diagnostics")]
 static LIVE_QUADS: [std::sync::atomic::AtomicU64; 2] = [const { std::sync::atomic::AtomicU64::new(0) }; 2];
 
 /// Compute programs translated (or taken from the cache), not replaced, whose console waves run
 /// as two host waves that meet around their LDS accesses, with their meetings made and left out
-/// (`larp_shader::emit::HostShader::lds_meetings`).
+/// (`gbtheflash_shader::emit::HostShader::lds_meetings`).
 #[cfg(feature = "diagnostics")]
 static LDS_MEETINGS: [std::sync::atomic::AtomicU64; 3] = [const { std::sync::atomic::AtomicU64::new(0) }; 3];
 
@@ -1621,7 +1645,7 @@ pub(crate) fn lds_meetings_report() {
 }
 
 /// Programs translated (or taken from the cache) that read other lanes as the console's lanes, and
-/// those instructions, by kind (`larp_shader::emit::lane_reads`): pixel reads within a quad,
+/// those instructions, by kind (`gbtheflash_shader::emit::lane_reads`): pixel reads within a quad,
 /// compute samples with implicit derivatives, `ds_bpermute_b32` in a compute wave of 64.
 #[cfg(feature = "diagnostics")]
 static LANE_READS: [std::sync::atomic::AtomicU64; 6] = [const { std::sync::atomic::AtomicU64::new(0) }; 6];
@@ -1678,7 +1702,7 @@ mod shed_tests {
         shed_slices(&[1], |slice| assert_eq!(slice, [1]), || panic!("single slice pause"));
     }
 
-    // Ported from DarlingLucia 03ad2d8 (LARP_SHED_DXIL).
+    // Ported from DarlingLucia 03ad2d8 (GBTHEFLASH_SHED_DXIL).
     fn host_shader(dxil: Vec<u8>) -> gbtheflash_shader::emit::HostShader {
         gbtheflash_shader::emit::HostShader {
             stage: gbtheflash_shader::HwStage::Ps,

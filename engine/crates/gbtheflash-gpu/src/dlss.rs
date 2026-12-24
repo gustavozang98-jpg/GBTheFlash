@@ -1,8 +1,8 @@
 //! NVIDIA DLSS or AMD FSR in place of the title's FidelityFX upscaler
-//! (on by default; `LARP_UPSCALER=off` leaves the title as it is).
+//! (on by default; `GBTHEFLASH_UPSCALER=off` leaves the title as it is).
 //!
 //! The title calls FidelityFX through four imports of
-//! `amd_fidelityfx_loader_xbox.dll`; `apps/larp` puts [`create_context`],
+//! `amd_fidelityfx_loader_xbox.dll`; `apps/gbtheflash` puts [`create_context`],
 //! [`destroy_context`], [`query`] and [`dispatch`] in their slots, so the
 //! console's FidelityFX code never runs. The descriptions are FidelityFX's
 //! public API (`ffx_api.h`, `ffx_upscale.h`): a context is an object of
@@ -11,7 +11,7 @@
 //! answered as FSR answers them, and a dispatch is a DLSS evaluation
 //! recorded into the title's host list where the dispatch stands; on an
 //! FSR context both are AMD's runtime's. The title picks the FidelityFX path
-//! only on a Series S; `apps/larp` detours its pick, after [`prepare`]
+//! only on a Series S; `apps/gbtheflash` detours its pick, after [`prepare`]
 //! or [`crate::fsr::prepare`] said one of the two is ready.
 //!
 //! Which upscaler answers (the title's own, DLSS or FSR), and at what part
@@ -57,7 +57,7 @@ pub mod nr;
 
 /// The title's upscaler is answered by DLSS or FSR where the host has one
 /// (checked when the title loads; with neither, the title keeps its own).
-/// `LARP_UPSCALER=off` leaves the title's own, unhooked.
+/// `GBTHEFLASH_UPSCALER=off` leaves the title's own, unhooked.
 pub fn wanted() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| std::env::var("GBTHEFLASH_UPSCALER").map_or(true, |v| !v.trim().eq_ignore_ascii_case("off")))
@@ -229,7 +229,7 @@ pub fn preview_size(scale: f64) -> Option<([u32; 2], [u32; 2])> {
 }
 
 // Keep the previous Series S guard for custom near-native scales. Only
-// exactly 1.0 opts into DLAA, including LARP_UPSCALER_SCALE overrides.
+// exactly 1.0 opts into DLAA, including GBTHEFLASH_UPSCALER_SCALE overrides.
 const NATIVE: f32 = 0.98;
 const QUALITY: f32 = 2.0 / 3.0;
 
@@ -816,7 +816,7 @@ fn export(module: usize, name: &std::ffi::CStr) -> Result<usize, String> {
     }
 }
 
-/// NGX's own log lines (`LARP_DLSS_LOG=1`).
+/// NGX's own log lines (`GBTHEFLASH_DLSS_LOG=1`).
 unsafe extern "C" fn ngx_log(message: *const u8, _level: u32, _feature: i32) {
     if message.is_null() {
         return;
@@ -1838,7 +1838,7 @@ pub(crate) fn native_reconstruct(
 }
 
 /// Keep the DLSS Super Resolution feature resident in VRAM while DLSS Ray
-/// Reconstruction is active (`LARP_DLSS_KEEP_SR`: default on; set `0`/`off`
+/// Reconstruction is active (`GBTHEFLASH_DLSS_KEEP_SR`: default on; set `0`/`off`
 /// to free SR when RR runs). Prevents synchronous NGX feature re-creation
 /// freezes on cutscenes and black fades that briefly drop back from RR to SR
 /// (credit: Xmarc / @recompdev).
@@ -2077,7 +2077,7 @@ pub(crate) fn output_resource<'a>(list: &crate::host::HostList, resource: This) 
     crate::resource::host_resource(resource)
 }
 
-// Adapted from ZerefDragnee1l's LarpCity #1558. The title can leave the
+// Adapted from ZerefDragnee1l's GBTheFlashCity #1558. The title can leave the
 // reactive mask in its producer's UAV layout. input() tracks use, while
 // transitions on title textures must be recorded as enhanced barriers.
 const MASK_READ: u32 = 0x40; // D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE

@@ -237,7 +237,7 @@ fn submit_cut(this: This, lists: &[This]) {
     let Some(host) = crate::host::host() else {
         return;
     };
-    // `LARP_SUBMIT_AHEAD`: detach host lists on the title thread and prepare/submit on the layer thread.
+    // `GBTHEFLASH_SUBMIT_AHEAD`: detach host lists on the title thread and prepare/submit on the layer thread.
     if crate::submitahead::on() {
         let began = crate::submitahead::stats_on().then(std::time::Instant::now);
         let ahead = Ahead::take(this, lists);
@@ -324,8 +324,8 @@ fn submit_cut(this: This, lists: &[This]) {
     release_held(false, Releaser::Queue);
 }
 
-/// `LARP_SUBMIT_AHEAD` (`crate::submitahead`): detached title submission sent on the layer thread.
-/// Ported from LarpCity PR #5706 (GPL-3.0-or-later), adapted to VODKA's
+/// `GBTHEFLASH_SUBMIT_AHEAD` (`crate::submitahead`): detached title submission sent on the layer thread.
+/// Ported from GBTheFlashCity PR #5706 (GPL-3.0-or-later), adapted to GBTHEFLASH's
 /// queue (`VecDeque<Held>` with the `WAITING_LEN` mirror).
 pub(crate) struct Ahead {
     queue: usize,
@@ -391,7 +391,7 @@ impl Ahead {
 }
 
 /// Keep the fast path in `release_held` in sync with every source of waits,
-/// including a queue waiting on its first fence (vodka-rdna 66a9a94).
+/// including a queue waiting on its first fence (gbtheflash-rdna 66a9a94).
 fn mark_waiting(this: This) {
     let mut waiting = lock(&WAITING);
     if !waiting.contains(&(this as usize)) {
@@ -428,7 +428,7 @@ pub(crate) fn release_held(all: bool, by: Releaser) {
         return;
     }
     let _zones = crate::submitzones::enter(crate::submitzones::Place::Release);
-    // `LARP_OPT_RELEASE_HELD`: passes that do not wait for another.
+    // `GBTHEFLASH_OPT_RELEASE_HELD`: passes that do not wait for another.
     if crate::renderopt::release_held() {
         release_held_flagged(all, by);
         return;
@@ -437,7 +437,7 @@ pub(crate) fn release_held(all: bool, by: Releaser) {
     drain_held(all);
 }
 
-/// `LARP_OPT_RELEASE_HELD` (ported from the newer source tree): set by a
+/// `GBTHEFLASH_OPT_RELEASE_HELD` (ported from the newer source tree): set by a
 /// pass that found [`RELEASING`] held and left; the holder, having let the
 /// lock go, finds it and runs one more pass (not forced).
 ///
@@ -492,7 +492,7 @@ mod waiting_snapshot_tests {
     }
 }
 
-/// [`release_held`] with `LARP_OPT_RELEASE_HELD`: a title queue call, the
+/// [`release_held`] with `GBTHEFLASH_OPT_RELEASE_HELD`: a title queue call, the
 /// helper and the value watcher, not forcing, leave at a held lock (the
 /// flag set); a fence signal and the present wait for it as before.
 fn release_held_flagged(all: bool, by: Releaser) {
@@ -822,7 +822,7 @@ extern "system" fn release(this: This) -> u32 {
         WAITING_LEN.store(waiting.len(), Ordering::Release);
         (one, waiting)
     });
-    // `LARP_OPT_RELEASE_HELD`: a holder of `RELEASING` too, so it reads the
+    // `GBTHEFLASH_OPT_RELEASE_HELD`: a holder of `RELEASING` too, so it reads the
     // flag a pass that left it set ([`RECHECK`]).
     if crate::renderopt::release_held() && RECHECK.load(Ordering::SeqCst) {
         release_held(false, Releaser::Queue);
@@ -1125,7 +1125,7 @@ fn system_timestamp() -> u64 {
 static FRAMES: AtomicU64 = AtomicU64::new(0);
 
 /// What runs after each present, on the presenting thread, once the host's
-/// Present has returned (`larp-hle` gameinput: the time from a change of
+/// Present has returned (`gbtheflash-hle` gameinput: the time from a change of
 /// pad state to the presents after it).
 static ON_PRESENT: std::sync::OnceLock<fn()> = std::sync::OnceLock::new();
 

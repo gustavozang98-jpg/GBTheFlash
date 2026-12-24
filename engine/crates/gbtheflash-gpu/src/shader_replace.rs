@@ -1,12 +1,12 @@
 //! Our own compiled shaders in place of the translator's output, chosen by
 //! the title program's hash (the binding contract: `shaders/replace/README.md`).
 //!
-//! The folder ([`folder`]) is `LARP_SHADER_REPLACE=<folder>` when that is
+//! The folder ([`folder`]) is `GBTHEFLASH_SHADER_REPLACE=<folder>` when that is
 //! set, else the first that exists of `shader-replace` in the executable's
 //! folder (a distribution's layout) and `..\..\shader-replace` from it (the
-//! build tree: the executable is `target\<target>\<profile>\vodka.exe`,
+//! build tree: the executable is `target\<target>\<profile>\gbtheflash.exe`,
 //! and the build compiles the replacements into `target\shader-replace`).
-//! `larp run` and `translate` stop at their start, with the folders
+//! `gbtheflash run` and `translate` stop at their start, with the folders
 //! they looked for, when none is found or it cannot be read ([`open`]):
 //! the programs the layer runs are those with their replacements.
 //!
@@ -168,7 +168,7 @@ type ReplacementKey = (ReplacementHash, &'static str);
 
 // PSV0 identifies the host registers but cannot tell us which guest entry
 // belongs in each one. These are source inputs, available even when building
-// larp-gpu alone, before the application's DXC pass. Compare parsed values
+// gbtheflash-gpu alone, before the application's DXC pass. Compare parsed values
 // so line endings and comments do not affect runtime selection.
 macro_rules! promotion_contract {
     ($stem:literal) => {
@@ -344,7 +344,7 @@ impl File {
 // system memory on Blackwell with the 616-620 Windows drivers (#552, #576).
 const SHADOW: ReplacementKey = (ReplacementHash(0x191e_caed_66ee_a3b1), "compute");
 
-// iws322112 via lucasreis1 (vodka-rdna #51) and m0rsec (VODKA #1192,
+// iws322112 via lucasreis1 (gbtheflash-rdna #51) and m0rsec (GBTHEFLASH #1192,
 // RX 7900 GRE on RADV). The portable CS_FormulaOperation uses the
 // null slot and shared constant-buffer view from view_heap_layout.hlsli.
 const FACE_RIG: ReplacementKey = (ReplacementHash(0x0aa7_9340_9479_4dbf), "compute");
@@ -353,7 +353,7 @@ fn face_rig_supported(amd: bool, wine: bool, wave: u32, null: u32, heap_view: u3
     amd && wine && wave == 64 && null == 999_999 && heap_view == 606_783
 }
 
-// #939 (ly05010419, LarpCity #5603): only bypass the Blackwell workaround
+// #939 (ly05010419, GBTheFlashCity #5603): only bypass the Blackwell workaround
 // for the known structured -O3 build (DXC 1.8.2502.11, cs_6_6, -Qstrip_reflect).
 // load() validates the container and recalculates this digest. Older packs,
 // custom replacements and other compiler outputs keep the guarded path.
@@ -434,7 +434,7 @@ fn file(hash: &str, stage: &str) -> Option<&'static File> {
     files().active(key, crate::host::shadow_od())
 }
 
-/// Reads the folder, once. Called at the start of `larp run` and
+/// Reads the folder, once. Called at the start of `gbtheflash run` and
 /// `translate`, before any program is translated; each stops on the error,
 /// which names the folders looked for.
 pub fn open() -> Result<(), String> {
@@ -444,7 +444,7 @@ pub fn open() -> Result<(), String> {
     }).as_ref().map(|_| ()).map_err(Clone::clone)
 }
 
-// The launcher sets LARP_SHADER_REPLACE even for the default folder.
+// The launcher sets GBTHEFLASH_SHADER_REPLACE even for the default folder.
 // Compare resolved paths so relative paths and junctions behave identically.
 fn bundled_dir(dir: &Path) -> bool {
     if std::env::var_os("GBTHEFLASH_SHADER_REPLACE").is_none() {
@@ -594,7 +594,7 @@ impl Replacements {
     }
 }
 
-/// The replacements' folder: `LARP_SHADER_REPLACE` when set, else the
+/// The replacements' folder: `GBTHEFLASH_SHADER_REPLACE` when set, else the
 /// first that exists of `<executable's folder>\shader-replace` and
 /// `<executable's folder>\..\..\shader-replace`.
 fn folder() -> Result<PathBuf, String> {
@@ -1519,7 +1519,7 @@ pub fn apply(hash: &str, stage: &str, host: &mut HostShader) -> Option<&'static 
     host.half_accesses = 0;
     // And it takes every entry of its tables as a view's slot alone: none
     // is named by its bytes' place for it
-    // (`larp_shader::emit::BYTES_IN_HEAP`).
+    // (`gbtheflash_shader::emit::BYTES_IN_HEAP`).
     host.slot_views = host
         .user_data
         .iter()
@@ -2153,7 +2153,7 @@ mod tests {
             assert!(folder.active(promoted_key, false).is_none());
             assert!(folder.active(plain_key, false).is_some());
         });
-        // With promotions enabled (unless `LARP_PROMOTE_BINDINGS=0` in process env), active matches flag.
+        // With promotions enabled (unless `GBTHEFLASH_PROMOTE_BINDINGS=0` in process env), active matches flag.
         assert_eq!(
             folder.active(promoted_key, false).is_some(),
             gbtheflash_shader::emit::promote_bindings_enabled()

@@ -52,15 +52,15 @@ use windows::Win32::Graphics::Dxgi::Common::DXGI_SAMPLE_DESC;
 
 use crate::host::{HostList, host};
 
-/// `LARP_OBJECT_DIRECT=1` (opt-in, default off): buffer objects written in place.
+/// `GBTHEFLASH_OBJECT_DIRECT=1` (opt-in, default off): buffer objects written in place.
 mod objdirect;
 
-/// `LARP_OBJECT_DIRECT`'s line with the frame line, when in use.
+/// `GBTHEFLASH_OBJECT_DIRECT`'s line with the frame line, when in use.
 pub(crate) fn object_direct_line(frames: f64) {
     objdirect::line(frames);
 }
 
-/// Diagnostics, `LARP_OBJECT_DIRECT`: at a submission, the next copies
+/// Diagnostics, `GBTHEFLASH_OBJECT_DIRECT`: at a submission, the next copies
 /// written in place re-checked (never read back over PCIe).
 #[cfg(feature = "diagnostics")]
 pub(crate) fn object_check_sweep() {
@@ -154,7 +154,7 @@ pub(crate) struct Shadow {
     /// but its truth is title memory, whose bytes go up to it at its first
     /// use and at each close of a write lock on it.
     uploaded: Option<Arc<crate::bufobj::Object>>,
-    /// Of such a copy, with `LARP_OBJECT_DIRECT`: in card memory the CPU
+    /// Of such a copy, with `GBTHEFLASH_OBJECT_DIRECT`: in card memory the CPU
     /// maps, written in place at first use and closes ([`objdirect`]); `None` otherwise.
     /// Never read back over PCIe: every snapshot, compare and merge path
     /// only ever takes copies the GPU owns without one (`owned`).
@@ -181,7 +181,7 @@ struct Lines {
     /// The heap's bytes: the copy's buffer's.
     bytes: u64,
     /// Where the CPU maps the copy's buffer, when it is in card memory
-    /// the CPU maps (`LARP_HEAP_DIRECT`, `crate::heapfeed`); 0 otherwise.
+    /// the CPU maps (`GBTHEFLASH_HEAP_DIRECT`, `crate::heapfeed`); 0 otherwise.
     mapped: usize,
     /// By line: the buffer from that line to the heap's end. Made at the
     /// first view that needs the line and kept while the copy stands.
@@ -203,7 +203,7 @@ struct Card {
     /// Offsets of the copy whose bytes changed on the CPU's side and have
     /// not gone to the card's side yet.
     dirty: Mutex<Vec<(usize, usize)>>,
-    /// Lock-free hint: true whenever `dirty` may be non-empty (LarpCity #5646).
+    /// Lock-free hint: true whenever `dirty` may be non-empty (GBTheFlashCity #5646).
     has_dirty: AtomicBool,
     /// The offsets that went from `dirty` to the card's side, each with the number of the send that took it
     /// ([`card_dirty`]), kept until a fetch sent after it has been merged.
@@ -281,7 +281,7 @@ static CARD_BYTES: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 
 /// The copies in the card's memory.
 static CARDED: Mutex<Vec<std::sync::Weak<Shadow>>> = Mutex::new(Vec::new());
-/// Lock-free fast-path hints for [`card_dirty`] (LarpCity #5646): avoids
+/// Lock-free fast-path hints for [`card_dirty`] (GBTheFlashCity #5646): avoids
 /// locking `CARDED` and every card's `dirty`/`sent` mutexes on submissions
 /// where no carded copy changed and none holds unmerged sent ranges.
 static CARD_ANY_DIRTY: AtomicBool = AtomicBool::new(false);
@@ -469,7 +469,7 @@ fn window_mapped_for(size: u64, spilled: &mut bool) -> Option<(ID3D12Resource, *
 ///
 /// Drains one card's `dirty` ranges into `sent`, prunes `sent` entries up to
 /// `fetched`, and updates the lock-free `has_dirty` / `has_sent` /
-/// `active_sent` hints (LarpCity #5646). Caller must serialize per-card
+/// `active_sent` hints (GBTheFlashCity #5646). Caller must serialize per-card
 /// calls (e.g. under `CARDED`).
 fn take_card_dirty(
     dirty: &Mutex<Vec<(usize, usize)>>,
@@ -506,7 +506,7 @@ fn take_card_dirty(
 /// Notes `[from, to)` in a card's `dirty` (joined with the last range where
 /// they touch), then sets the card's and the global lock-free hints, both
 /// under `dirty`'s lock: a sweep that clears `any_dirty` before this store
-/// finds it set again at the next one ([`card_sweep_due`], LarpCity #5646).
+/// finds it set again at the next one ([`card_sweep_due`], GBTheFlashCity #5646).
 fn mark_card_dirty(
     dirty: &Mutex<Vec<(usize, usize)>>,
     has_dirty: &AtomicBool,
@@ -769,7 +769,7 @@ fn store_runs(start: usize, bytes: &[u8], runs: &[(usize, usize)], failed: &mut 
 /// (`now`), except where a run of the merge could not be stored (`failed`,
 /// offsets in the merged stretch, in order): there it keeps what it held,
 /// so the card's bytes still differ from it and the next merge stores them
-/// again (larp #5122).
+/// again (gbtheflash #5122).
 fn take_stored(held: &mut [u8], now: &[u8], from: usize, failed: &[(usize, usize)]) {
     let end = from + held.len();
     let mut at = from;
@@ -903,7 +903,7 @@ const NOT_WATCHED: u8 = 2;
 const WATCHED_GUARDED: u8 = 3;
 
 /// Whether `copy_stale` skips 2 MiB chunks with unchanged journal marks
-/// (`LARP_COLD_SKIP=0` disables, `LARP_COLD_SKIP=alt` alternates; on by default).
+/// (`GBTHEFLASH_COLD_SKIP=0` disables, `GBTHEFLASH_COLD_SKIP=alt` alternates; on by default).
 fn cold_skip() -> bool {
     match cold_skip::mode() {
         0 => false,
@@ -1833,28 +1833,70 @@ pub(crate) fn merged_stats() -> [u64; 3] {
 /// The runs of bytes where `now` differs from `was` (of one length), as
 /// (offset, bytes) in order: every differing byte is in a run and no equal
 /// byte is.
-fn changed_runs(now: &[u8], was: &[u8]) -> Vec<(usize, usize)> {
+fn changed_runs<'a>(now: &'a [u8], was: &'a [u8]) -> impl Iterator<Item = (usize, usize)> + 'a {
     let n = now.len().min(was.len());
-    let mut runs = Vec::new();
     let mut i = 0;
-    while i < n {
-        // Equal bytes, eight at a time while they last.
-        while i + 8 <= n && now[i..i + 8] == was[i..i + 8] {
+    std::iter::from_fn(move || {
+        // Skip unchanged blocks without allocating a separate list of runs.
+        while n - i >= DIFF_CHUNK && now[i..i + DIFF_CHUNK] == was[i..i + DIFF_CHUNK] {
+            i += DIFF_CHUNK;
+        }
+        while n - i >= 8 && now[i..i + 8] == was[i..i + 8] {
             i += 8;
         }
         while i < n && now[i] == was[i] {
             i += 1;
         }
-        if i >= n {
-            break;
+        if i == n {
+            return None;
         }
         let first = i;
         while i < n && now[i] != was[i] {
             i += 1;
         }
-        runs.push((first, i - first));
+        Some((first, i - first))
+    })
+}
+
+#[cfg(test)]
+mod changed_runs_tests {
+    use super::changed_runs;
+
+    fn reference(now: &[u8], was: &[u8]) -> Vec<(usize, usize)> {
+        let mut result = Vec::new();
+        let mut i = 0;
+        let n = now.len().min(was.len());
+        while i < n {
+            if now[i] == was[i] {
+                i += 1;
+                continue;
+            }
+            let start = i;
+            while i < n && now[i] != was[i] {
+                i += 1;
+            }
+            result.push((start, i - start));
+        }
+        result
     }
-    runs
+
+    #[test]
+    fn matches_bytewise_reference_at_block_boundaries() {
+        let was = vec![0; 257];
+        for size in 0..=was.len() {
+            for mode in 0..5 {
+                let now: Vec<u8> = (0..size).map(|i| match mode {
+                    0 => 0,
+                    1 => 1,
+                    2 => u8::from(i % 31 == 0),
+                    3 => u8::from((i / 7) % 2 == 0),
+                    _ => u8::from((i * 17 + i / 3) % 11 < 4),
+                }).collect();
+                assert_eq!(changed_runs(&now, &was).collect::<Vec<_>>(), reference(&now, &was));
+                assert_eq!(changed_runs(&was, &now).collect::<Vec<_>>(), reference(&was, &now));
+            }
+        }
+    }
 }
 
 /// Host copies alive (also those only a list, a descriptor pass or a
@@ -2127,7 +2169,7 @@ fn copy_memory_report(card_over: bool, ram_low: bool, trimmed_snapshots: usize) 
     );
 }
 
-// Adapted from ExzoTikStyle's LarpCity #6291, based on ZerefDragnee1l's #3987.
+// Adapted from ExzoTikStyle's GBTheFlashCity #6291, based on ZerefDragnee1l's #3987.
 #[cfg_attr(not(test), allow(dead_code))]
 fn let_go_idle_from<T>(
     loose: &RwLock<BTreeMap<(u64, u64), Arc<T>>>,
@@ -2152,6 +2194,12 @@ fn let_go_idle_with<T>(
     let have_windows = !loose.read().unwrap_or_else(|e| e.into_inner()).is_empty();
     let available = sample(have_windows);
     if !have_windows {
+        // Cards can outlive the loose-window index. Reap their expired weak
+        // entries occasionally even when there are no windows to sweep.
+        // The host normally sweeps once per second. Avoid scanning a large
+        // card list on every idle sweep in this case.
+        static EMPTY_SWEEPS: AtomicU64 = AtomicU64::new(0);
+        prune_empty_cards_periodically(carded, &EMPTY_SWEEPS);
         return;
     }
     let idle_ms = crate::host::ram_idle_ms(available);
@@ -2186,9 +2234,19 @@ fn let_go_idle_with<T>(
         retire(gone);
     }
     // Periodically reap dropped Weak<Shadow> entries from CARDED even when
-    // card_dirty takes its lock-free O(1) fast path (LarpCity #5646).
+    // card_dirty takes its lock-free O(1) fast path (GBTheFlashCity #5646).
+    prune_dead_cards(carded);
+}
+
+fn prune_dead_cards<T>(carded: &Mutex<Vec<std::sync::Weak<T>>>) {
     if let Ok(mut carded) = carded.try_lock() {
         carded.retain(|weak| weak.strong_count() > 0);
+    }
+}
+
+fn prune_empty_cards_periodically<T>(carded: &Mutex<Vec<std::sync::Weak<T>>>, sweeps: &AtomicU64) {
+    if sweeps.fetch_add(1, Ordering::Relaxed) % 8 == 0 {
+        prune_dead_cards(carded);
     }
 }
 
@@ -2608,7 +2666,7 @@ impl Shadow {
     fn fed_copy(start: u64, len: u64) -> Option<Shadow> {
         let size = len.next_multiple_of(1 << 16);
         let host = host()?;
-        // `LARP_HEAP_DIRECT=1` (opt-in, default off): in card memory the CPU
+        // `GBTHEFLASH_HEAP_DIRECT=1` (opt-in, default off): in card memory the CPU
         // maps, announcements written in place (`crate::heapfeed`); else, or
         // where that cannot be had, the card's own memory fed through the
         // copy queue.
@@ -2633,7 +2691,7 @@ impl Shadow {
     }
 
     /// The fed heap's bytes as the CPU maps them, when they are in card
-    /// memory the CPU maps ([`Shadow::fed_copy`], `LARP_HEAP_DIRECT`).
+    /// memory the CPU maps ([`Shadow::fed_copy`], `GBTHEFLASH_HEAP_DIRECT`).
     pub(crate) fn fed_mapping(&self) -> Option<*mut u8> {
         self.lines.as_ref().map(|l| l.mapped).filter(|&m| m != 0).map(|m| m as *mut u8)
     }
@@ -2748,7 +2806,7 @@ impl Shadow {
     fn uploaded_copy(object: Arc<crate::bufobj::Object>) -> Option<Shadow> {
         let (start, len) = (object.start as u64, object.len as u64);
         let size = len.next_multiple_of(1 << 16);
-        // `LARP_OBJECT_DIRECT=1` (opt-in, default off): in card memory the CPU
+        // `GBTHEFLASH_OBJECT_DIRECT=1` (opt-in, default off): in card memory the CPU
         // maps, written in place at first use and closes ([`objdirect`]); else, or where it
         // cannot be made, as before.
         let direct = if crate::bufobj::direct_wanted() {
@@ -3332,7 +3390,7 @@ impl Shadow {
                     // SAFETY: inside the mapping of the copy's CPU side,
                     // which only the submitting thread writes.
                     let held = unsafe { std::slice::from_raw_parts_mut(self.data.add(at), n) };
-                    let runs = changed_runs(title, held);
+                    let runs: Vec<_> = changed_runs(title, held).collect();
                     if runs.len() > *runs_left {
                         MERGE_SETTLES[3].fetch_add(1, Ordering::Relaxed);
                         return true;
@@ -3353,7 +3411,8 @@ impl Shadow {
                     // bytes at the copy's offsets (`writing`), and these
                     // are in a declared range.
                     let held = unsafe { std::slice::from_raw_parts_mut(snapshot.as_mut_ptr().add(at), n) };
-                    for (r, m) in changed_runs(title, held) {
+                    let runs: Vec<_> = changed_runs(title, held).collect();
+                    for (r, m) in runs {
                         // SAFETY: inside the copy's mapping. The card may be
                         // writing the copy beside these bytes; they are
                         // written here and nothing around them.
@@ -3749,8 +3808,8 @@ impl Shadow {
     /// Copies the pages of `[from, to)` written after their last copy
     /// (`written`: last writes by page, in page order; `now`: this
     /// asking), whole pages within the buffer, or only contiguous dirty 4 KiB
-    /// runs from `subs` (`LARP_DIRTY_4K`) while skipping unchanged 2 MiB chunks
-    /// via `marks` (`LARP_COLD_SKIP`).
+    /// runs from `subs` (`GBTHEFLASH_DIRTY_4K`) while skipping unchanged 2 MiB chunks
+    /// via `marks` (`GBTHEFLASH_COLD_SKIP`).
     fn copy_stale(
         &self,
         from: usize,
@@ -4704,7 +4763,7 @@ fn first_sends(
 /// bytes, whichever threads make them. Upload memory is made with the lock
 /// let go (`crate::staging`): the submitting thread waits for this lock.
 fn owned_upload(shadow: &Arc<Shadow>, why: Upload) {
-    // `LARP_OBJECT_DIRECT`: a close's bytes written in place where the marks
+    // `GBTHEFLASH_OBJECT_DIRECT`: a close's bytes written in place where the marks
     // allow it (falls through to the queued upload otherwise).
     if matches!(why, Upload::Written)
         && shadow.object_direct.is_some()
@@ -4893,7 +4952,7 @@ fn unregister_from<'a, S: 'a>(
 }
 
 /// The title released it; lists that still hold its copy keep it alive, and
-/// any copy still stored in the table is retired outside `BUFFERS.write()` (larp #5470).
+/// any copy still stored in the table is retired outside `BUFFERS.write()` (gbtheflash #5470).
 pub(crate) fn unregister(resource: usize, start: u64) {
     unregister_from(
         buffers_mut,
@@ -5924,7 +5983,7 @@ fn overlapping_windows<'a, T>(
 /// 4 MiB allocations. Lock order: `MAKING_LOOSE` -> `LOOSE`.
 static MAKING_LOOSE: Mutex<()> = Mutex::new(());
 
-/// Shared hits adapted from Jardiim's ka1qux/clancy-larp b51bd24.
+/// Shared hits adapted from Jardiim's ka1qux/clancy-gbtheflash b51bd24.
 /// Keep the usage update and the handout under the same guard as the lookup
 /// for `let_go_idle`. Allocate outside `windows.write()`, then recheck `key()`
 /// under `windows.write()` before publication so racing taken-buffer
@@ -6192,7 +6251,7 @@ fn heap_window_buffer(start: u64, len: u64) -> Option<(ID3D12Resource, *mut u8, 
         // lines, never the copy (as the fed heap's: no undefined bytes).
         bytes: size,
         made: Mutex::new(Vec::new()),
-        // Not the fed heap: never written in place by `LARP_HEAP_DIRECT`.
+        // Not the fed heap: never written in place by `GBTHEFLASH_HEAP_DIRECT`.
         mapped: 0,
     };
     Some((buffer, data.cast::<u8>(), Some(lines)))
@@ -6362,6 +6421,22 @@ mod idle_sweep_tests {
     }
 
     #[test]
+    fn periodic_empty_card_pruning_preserves_live_cards() {
+        let live = Arc::new(1);
+        let dead = Arc::new(2);
+        let live_weak = Arc::downgrade(&live);
+        let carded = Mutex::new(vec![live_weak.clone(), Arc::downgrade(&dead)]);
+        drop(dead);
+        let sweeps = AtomicU64::new(1);
+        for _ in 0..8 {
+            prune_empty_cards_periodically(&carded, &sweeps);
+        }
+        let cards = carded.lock().unwrap();
+        assert_eq!(cards.len(), 1);
+        assert!(cards[0].ptr_eq(&live_weak));
+    }
+
+    #[test]
     fn handout_during_sampling_prevents_eviction_but_not_card_pruning() {
         let key = (1, 4);
         let loose = RwLock::new(BTreeMap::from([(key, Arc::new(4))]));
@@ -6444,7 +6519,7 @@ mod idle_sweep_tests {
 }
 
 /// Lock-free `card_dirty` fast path and its acquire/release protocol,
-/// ported from LarpCity PR #5646.
+/// ported from GBTheFlashCity PR #5646.
 #[cfg(test)]
 mod card_dirty_tests {
     use super::*;

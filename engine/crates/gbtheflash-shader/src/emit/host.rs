@@ -34,10 +34,10 @@ pub unsafe fn create_pipeline(desc: PipelineDesc<'_>) -> windows::core::Result<I
 }
 
 /// A host device for the checks. One is shared by every thread of a batch
-/// (`larp` `translate`): `ID3D12Device` is `Send` and `Sync` in the
+/// (`gbtheflash` `translate`): `ID3D12Device` is `Send` and `Sync` in the
 /// `windows` crate and D3D12 devices are free-threaded, pipeline and root
 /// signature creation included. The one thing the threads share beyond
-/// that is the debug layer's message queue, with `LARP_D3D12_DEBUG` only:
+/// that is the debug layer's message queue, with `GBTHEFLASH_D3D12_DEBUG` only:
 /// `Host::explained` reads and clears it, so two compute pipelines
 /// refused at once can carry each other's messages, or none.
 pub struct Host {
@@ -101,12 +101,12 @@ impl Host {
         Self { device, create }
     }
 
-    /// The default adapter, or WARP with `LARP_WARP=1`.
+    /// The default adapter, or WARP with `GBTHEFLASH_WARP=1`.
     pub fn new() -> Result<Self, String> {
         let warp = std::env::var("GBTHEFLASH_WARP").is_ok_and(|v| v == "1");
         // SAFETY: plain D3D12/DXGI calls with valid out pointers.
         unsafe {
-            // `LARP_D3D12_DEBUG`: the debug layer, whose messages a
+            // `GBTHEFLASH_D3D12_DEBUG`: the debug layer, whose messages a
             // refused pipeline's error then carries.
             if std::env::var_os("GBTHEFLASH_D3D12_DEBUG").is_some() {
                 let mut debug: Option<ID3D12Debug> = None;
@@ -449,7 +449,7 @@ impl Host {
     }
 
     /// The error with the debug layer's messages since the last call, if
-    /// the layer is on (`LARP_D3D12_DEBUG`).
+    /// the layer is on (`GBTHEFLASH_D3D12_DEBUG`).
     fn explained(&self, e: windows::core::Error) -> String {
         let mut text = err(e);
         let Ok(queue) = self.device.cast::<ID3D12InfoQueue>() else {

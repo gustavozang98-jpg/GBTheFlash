@@ -24,7 +24,7 @@
 //! was made for is worked out again under the lock before it is cut
 //! (`Feed`).
 //!
-//! Diagnostics builds, `LARP_HEAP_CHECK=1`: the feed keeps a model in
+//! Diagnostics builds, `GBTHEFLASH_HEAP_CHECK=1`: the feed keeps a model in
 //! the PC's memory of every byte it queued, the first fill's included, and
 //! at each flip ([`flipped`]) compares title memory with it over the heap's
 //! range but the transient pool ([`transient_pool`]), whose pages of
@@ -60,14 +60,14 @@ use crate::host::{CopyClass, CopyUp};
 use crate::shadow::Shadow;
 use crate::staging::{Made, Piece, Staging, Want};
 
-/// `LARP_HEAP_DIRECT`: write announcements in place on supported hosts.
+/// `GBTHEFLASH_HEAP_DIRECT`: write announcements in place on supported hosts.
 mod direct;
 
 // Most announcements cover a single range. Spill only when the card's
 // own ranges split a write into more than four pieces.
 type InPlace = smallvec::SmallVec<[(usize, *mut u8, usize); 4]>;
 
-/// `LARP_HEAP_DIRECT`: whether the fed heap is asked for in card memory the
+/// `GBTHEFLASH_HEAP_DIRECT`: whether the fed heap is asked for in card memory the
 /// CPU maps ([`direct`]).
 pub(crate) fn direct_wanted() -> bool {
     direct::wanted()
@@ -91,7 +91,7 @@ fn track_heap_cuts(requested: bool, heap: &OnceLock<Arc<Shadow>>) -> bool {
 /// (`crate::shadow::owned_sends`): host submission `number` is cut, and a
 /// write in place decided from here on is first seen by the next one; waits
 /// for the bytes of those decided before ([`direct`]).
-/// Nothing with `LARP_HEAP_DIRECT` and `LARP_OBJECT_DIRECT` off (two loads).
+/// Nothing with `GBTHEFLASH_HEAP_DIRECT` and `GBTHEFLASH_OBJECT_DIRECT` off (two loads).
 pub(crate) fn cut(number: u64) {
     let heap = track_heap_cuts(direct::wanted(), &FED);
     let obj = crate::bufobj::direct_wanted();
@@ -153,7 +153,7 @@ pub(crate) fn direct_cut() -> u64 {
 }
 
 /// The rule of a write in place ([`direct`]), for the buffer objects'
-/// (`crate::shadow`, `LARP_OBJECT_DIRECT`): marks `copy` and `direct`
+/// (`crate::shadow`, `GBTHEFLASH_OBJECT_DIRECT`): marks `copy` and `direct`
 /// against the submissions finished and cut.
 pub(crate) fn direct_may_write(copy: u64, direct: u64, finished: u64, cut: u64) -> bool {
     direct::may_write(copy, direct, finished, cut)
@@ -347,7 +347,7 @@ const SMALL_MAX: usize = 4096;
 /// Default maximum byte gap between two small fed-heap writes that may be
 /// bridged (from CPU title memory, only when outside `cards_own`) into a single
 /// sequential staging write and `CopyBufferRegion`.
-/// City-spin `LARP_CARD_TIMES` showed ~2,000–3,100 fed-heap copies/frame with
+/// City-spin `GBTHEFLASH_CARD_TIMES` showed ~2,000–3,100 fed-heap copies/frame with
 /// ~593 B average gap (`> 512 B`), stalling the graphics queue 0.73 ms behind
 /// the copy queue; 2048 B + 1 MiB budget cuts copy-queue waits nearly in half.
 const COALESCE_GAP: u64 = 2048;
@@ -741,7 +741,7 @@ struct Feed {
     /// Announcements before the heap was published. The unlocked first
     /// fill must be discarded if even one was dropped during its read.
     before_fill: u64,
-    /// `LARP_HEAP_DIRECT`: where the CPU maps the card buffer, when
+    /// `GBTHEFLASH_HEAP_DIRECT`: where the CPU maps the card buffer, when
     /// announcements are written in place ([`direct`]); 0 otherwise.
     direct: usize,
     queued: Vec<Queued>,
@@ -799,7 +799,7 @@ pub fn transient_pool(range: (usize, usize)) {
     TRANSIENT[1].store(range.1 as u64, Ordering::Relaxed);
 }
 
-/// `LARP_HEAP_CHECK=1` (diagnostics builds): the check of what went up
+/// `GBTHEFLASH_HEAP_CHECK=1` (diagnostics builds): the check of what went up
 /// against title memory, at each flip and at each list's submission.
 #[cfg(feature = "diagnostics")]
 pub(crate) fn check_on() -> bool {
@@ -997,7 +997,7 @@ impl Feed {
             }
         };
         // Keep gap bridging disabled while `cards_own` is empty (before the first
-        // frame-heap flip registers GPU-written heaps 4 & 5) or when LARP_HEAP_CHECK=1
+        // frame-heap flip registers GPU-written heaps 4 & 5) or when GBTHEFLASH_HEAP_CHECK=1
         // is active, so CPU-side gap reads can never overwrite GPU-owned ranges.
         let max_gap = if self.cards_own.is_empty() || check_active { 0 } else { coalesce_gap() };
         let mut writes = std::mem::take(&mut self.pending_small);
@@ -1196,7 +1196,7 @@ impl Feed {
         Ok(())
     }
 
-    /// `LARP_HEAP_DIRECT`: title bytes `[from, to)` of the heap to be written
+    /// `GBTHEFLASH_HEAP_DIRECT`: title bytes `[from, to)` of the heap to be written
     /// in place into the card buffer, where [`direct::may`] allows it. The
     /// decision and the stripes' marks are made in this section of the
     /// feed's lock, so in order with the copies queued around it (never the
@@ -1265,7 +1265,7 @@ fn merge_if_next<T>(queue: &mut [T], seq: u64, seq_of: impl Fn(&T) -> u64, merge
 }
 
 // ---------------------------------------------------------------------------
-// Shards (larpcity/larp#3859). Each title thread announces through one shard
+// Shards (gbtheflashcity/gbtheflash#3859). Each title thread announces through one shard
 // of its own choosing (round robin at its first announcement): a lock, upload
 // memory and a queue of its own, so title job threads announcing thousands of
 // ranges a frame do not all contend on one global lock, and copies happen
@@ -1691,7 +1691,7 @@ fn written_sharded(address: usize, end: usize, start: usize, stop: usize, event:
     if check_on() {
         return false;
     }
-    // `LARP_HEAP_DIRECT`: the feed's lock orders every mark; a fill that landed
+    // `GBTHEFLASH_HEAP_DIRECT`: the feed's lock orders every mark; a fill that landed
     // after the caller's check must not leave a shard-queued copy unmarked.
     if direct::in_use() {
         return false;
@@ -1910,7 +1910,7 @@ impl Pending {
     }
 }
 
-/// Whether announcements use the 8-shard unlocked-copy path: `LARP_OPT_FEED_UNLOCKED`,
+/// Whether announcements use the 8-shard unlocked-copy path: `GBTHEFLASH_OPT_FEED_UNLOCKED`,
 /// on by default; set `=0` to fall back to the single-lock feed coalescer.
 fn outside_lock() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
@@ -2029,7 +2029,7 @@ fn no_upload_memory() {
     SAID.call_once(|| tracing::warn!("the fed graphics heap: no upload memory; a range did not go up (said once)"));
 }
 
-/// First fill adapted from ka1qux/clancy-larp 25f21397. The caller owns
+/// First fill adapted from ka1qux/clancy-gbtheflash 25f21397. The caller owns
 /// the only reference until publication. Snapshot without holding FEED,
 /// then validate under FEED before publishing. A concurrent announcement
 /// either invalidates this snapshot or sees the published heap.
@@ -2333,7 +2333,7 @@ pub fn written(address: usize, len: usize, event: Event) {
     if stop != 0 && (address >= stop || end <= start) {
         return;
     }
-    // `LARP_HEAP_DIRECT`: the feed's lock orders every mark (never the shard path).
+    // `GBTHEFLASH_HEAP_DIRECT`: the feed's lock orders every mark (never the shard path).
     if stop != 0 && !direct::in_use() && written_sharded(address, end, start, stop, event) {
         return;
     }
@@ -2343,7 +2343,7 @@ pub fn written(address: usize, len: usize, event: Event) {
     let mut made: Option<Made> = None;
     // Whether this announcement is counted among those refused in part.
     let mut refused = false;
-    // `LARP_HEAP_DIRECT`: ranges taken for writing in place, written once the lock is let go.
+    // `GBTHEFLASH_HEAP_DIRECT`: ranges taken for writing in place, written once the lock is let go.
     let mut in_place = InPlace::new();
     loop {
         let mut feed = feed();
@@ -2400,7 +2400,7 @@ pub fn written(address: usize, len: usize, event: Event) {
                 count(REFUSED + 1, (passed - kept) as u64);
             }
         }
-        // `LARP_HEAP_DIRECT`: the memcpy order taken while the feed's lock
+        // `GBTHEFLASH_HEAP_DIRECT`: the memcpy order taken while the feed's lock
         // is still held (P1: concurrent announcements' bytes land in
         // decision order, never interleaved), the epoch entered under it
         // too so the cut waits for these bytes.
@@ -2411,7 +2411,7 @@ pub fn written(address: usize, len: usize, event: Event) {
         };
         drop(feed);
         held.finish();
-        // `LARP_HEAP_DIRECT`: the bytes taken in place, with no feed lock
+        // `GBTHEFLASH_HEAP_DIRECT`: the bytes taken in place, with no feed lock
         // held but serialized against each other in announcement order.
         if let Some((order, direct_epoch)) = direct {
             for &(from, dst, len) in &in_place {

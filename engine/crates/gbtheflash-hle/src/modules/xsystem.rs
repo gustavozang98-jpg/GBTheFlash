@@ -1,6 +1,6 @@
 //! XSystem: the console's identity and sandbox, and how analytics describe
 //! the device. Fixed values: one offline retail console, the model the user
-//! chose ([`larp_gpu::console`]).
+//! chose ([`gbtheflash_gpu::console`]).
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
 
 use super::xgameruntime::{

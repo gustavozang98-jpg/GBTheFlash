@@ -1,8 +1,8 @@
 //! Restore missing free-roam rain on build 1.0.2.1.
 //!
 //! Adapted from @kGierek's rebase (#2326, originally #1652) of Enlil's
-//! rain fix (GPL-3.0-or-later), based on KetcappDev's Larp Universal Rain Fix
-//! (MIT, <https://github.com/KetcappDev/Larp-Universal-Rain-Fix>).
+//! rain fix (GPL-3.0-or-later), based on KetcappDev's GBTheFlash Universal Rain Fix
+//! (MIT, <https://github.com/KetcappDev/GBTheFlash-Universal-Rain-Fix>).
 //!
 //! Only the two records being blended can affect this update. Re-read both
 //! after every dynamic update, including the first one after a save load.
@@ -442,7 +442,18 @@ impl State {
         }
     }
 
+    #[cfg(test)]
     fn update(&mut self, types: Option<Types>, blend: Option<Blend>, fx: &AtomicU32) {
+        self.update_with_density(types, blend, fx, 1.0);
+    }
+
+    fn update_with_density(
+        &mut self,
+        types: Option<Types>,
+        blend: Option<Blend>,
+        fx: &AtomicU32,
+        density: f32,
+    ) {
         let Some(types) = types else {
             // A transient invalid table or count drops our FX override but keeps
             // remembered preset patches so disabling later can still restore them
@@ -529,7 +540,10 @@ impl State {
             }
         }
         let original = owned.map_or(now, |(saved, _)| saved);
-        let mine = plan.intensity.to_bits();
+        // Scale only the rain intensity owned by this fix. Preset pointers and
+        // other weather effects retain the game's normal blending behavior.
+        let density = if density.is_finite() { density.clamp(0.0, 1.0) } else { 1.0 };
+        let mine = (plan.intensity * density).to_bits();
         if self.fx == Some((original, mine)) && now == mine {
             return;
         }
@@ -678,7 +692,7 @@ pub(crate) unsafe fn tick() {
         let mission = site.mission_or_cutscene_with(&mut state.mapped_cache);
         let blend = (enabled && !mission).then(|| site.active_blend());
         let fx = AtomicU32::from_ptr((base + RAIN_FX_OVERRIDE) as *mut u32);
-        state.update(types, blend, fx);
+        state.update_with_density(types, blend, fx, gbtheflash_hle::settings::rain_density());
         let active_key = state.fx.map(|(_, mine)| {
             let b = blend.unwrap_or(Blend {
                 prev: -1,
@@ -747,9 +761,7 @@ pub(crate) fn install(hash: &str, base: usize, size: usize, weather_hooked: bool
             return;
         }
     }
-    let default_on = std::env::var("GBTHEFLASH_RAIN_FIX").map_or(true, |v| {
-        !matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false")
-    });
+    let default_on = true;
     let _ = SITE.set(Site {
         base,
         globals: w.globals,
@@ -897,6 +909,24 @@ mod tests {
             }
             assert_eq!(world.intensity(), -1.0);
         }
+    }
+
+    #[test]
+    fn density_scales_only_owned_rain_and_restores_the_override() {
+        let world = World::new();
+        let types = world.init();
+        let mut state = State::default();
+        for (density, expected) in [(1.0, 0.75), (0.5, 0.375), (0.0, 0.0), (1.0, 0.75)] {
+            state.update_with_density(Some(types), Some(WET), &world.fx, density);
+            assert_eq!(world.intensity(), expected);
+        }
+        state.update_with_density(Some(types), None, &world.fx, 0.5);
+        assert_eq!(world.intensity(), -1.0);
+
+        // An override set by the title or another mod remains untouched.
+        world.fx.store(0.25f32.to_bits(), Ordering::Relaxed);
+        state.update_with_density(Some(types), Some(WET), &world.fx, 0.0);
+        assert_eq!(world.intensity(), 0.25);
     }
 
     #[test]

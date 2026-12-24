@@ -3,18 +3,18 @@
 //! (`victory-shader`'s `emit`), the vignette from a VIctory-MTrv0-Ultra build (2026-11-29), per
 //! Darner's notes, and the gradient after ZiZc3's VI-Patch "No Dark Edges". The matchers are
 //! Darner's, shape for shape and constant for constant; its whole-screen overlay strip is not
-//! ported. larp's own additions: a program a code rule by hash applies to ([`super::by_hash`])
+//! ported. gbtheflash's own additions: a program a code rule by hash applies to ([`super::by_hash`])
 //! is left as it is (the rule is keyed by the code as stored, which a strip would change), and
 //! the strips are put back when the translation unwinds.
 //!
 //! The screen effects left out at the settings' request (each kept unless asked): the
-//! composite's vignette (the `F10` `vignette` row, `LARP_VIGNETTE=0`), the screen gradient
-//! behind the dark screen edges (`dark_edges`, `LARP_DARK_EDGES=0`; in the composite and in the
+//! composite's vignette (the `F10` `vignette` row, `GBTHEFLASH_VIGNETTE=0`), the screen gradient
+//! behind the dark screen edges (`dark_edges`, `GBTHEFLASH_DARK_EDGES=0`; in the composite and in the
 //! local-exposure grid's copy of it together), depth of field (`depth_of_field`,
-//! `LARP_DEPTH_OF_FIELD=0`: the circle of confusion each depth of field program works out is
-//! made 0), and heat haze (`heat_haze`, `LARP_HEAT_HAZE=0`: takes the built-in zero-heat-haze
+//! `GBTHEFLASH_DEPTH_OF_FIELD=0`: the circle of confusion each depth of field program works out is
+//! made 0), and heat haze (`heat_haze`, `GBTHEFLASH_HEAT_HAZE=0`: takes the built-in zero-heat-haze
 //! skip path in `PS_EarlyComposite_HeatHaze_*` and `CS_*ApplyDiffusionInScattering_HeatHaze`
-//! while keeping atmospheric in-scattering intact). `larp-gpu`'s `shader_cache` takes them
+//! while keeping atmospheric in-scattering intact). `gbtheflash-gpu`'s `shader_cache` takes them
 //! from the settings and sets them around each translation ([`with_postfx_strips`]).
 //!
 //! The console code is patched before translation, and only where a program has exactly the
@@ -111,7 +111,7 @@ fn vignette_branch(native: &NativeProgram) -> Option<(usize, u32)> {
     })
 }
 
-/// The PostFX composite's screen gradient (the dark screen edges, `LARP_DARK_EDGES=0`,
+/// The PostFX composite's screen gradient (the dark screen edges, `GBTHEFLASH_DARK_EDGES=0`,
 /// the timecycle's `postfx_grad_*`: at night its top is multiplied by 0.1
 /// and its bottom by 0.3, with a part the card works out from the picture;
 /// the "dark edges" VI-Patch takes away on the PS5). In
@@ -317,7 +317,7 @@ fn gradient_muls(native: &NativeProgram) -> Option<[(usize, u32); 6]> {
     find_postfx_gradient_muls(native).or_else(|| find_grid_gradient_muls(native))
 }
 
-/// Depth of field (`LARP_DEPTH_OF_FIELD=0`): the programs that need a pixel's
+/// Depth of field (`GBTHEFLASH_DEPTH_OF_FIELD=0`): the programs that need a pixel's
 /// circle of confusion work it out inline and end with a clamp to 23 pixels,
 /// `v_med3_f32 coc, x, low, 23.0`, `low` being -23.0 (`s_mov_b32 low, -23.0`
 /// earlier) or, where one side only is wanted, 0. Each such clamp becomes
@@ -357,7 +357,7 @@ fn dof_clamps(native: &NativeProgram) -> Vec<(usize, u32)> {
     out
 }
 
-/// Heat haze (`LARP_HEAT_HAZE=0`) in `PS_EarlyComposite_HeatHaze_*`: the
+/// Heat haze (`GBTHEFLASH_HEAT_HAZE=0`) in `PS_EarlyComposite_HeatHaze_*`: the
 /// four early-composite variants (`Simple`, `Double`, and their `Downsample`
 /// counterparts) test the heat-haze intensity constants at CB offset `0x118`,
 /// preload the undistorted `(uv.x, uv.y)` into the export VGPRs, and guard
@@ -408,7 +408,7 @@ fn early_composite_heat_haze_branch(native: &NativeProgram) -> Option<(usize, u3
     })
 }
 
-/// Heat haze (`LARP_HEAT_HAZE=0`) in `CS_ApplyDiffusionInScattering_HeatHaze`
+/// Heat haze (`GBTHEFLASH_HEAT_HAZE=0`) in `CS_ApplyDiffusionInScattering_HeatHaze`
 /// and `CS_IndirectApplyDiffusionInScattering_HeatHaze`: both compute shaders
 /// split lanes into a "no heat haze" `if` branch (`v_mov_b32 v<h>, 0;
 /// s_waitcnt vmcnt(0)`) and a heat-haze `else` branch (`s_andn2_b64 exec,

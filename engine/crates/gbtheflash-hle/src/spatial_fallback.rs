@@ -1,5 +1,5 @@
 //! Diagnostic and fallback detour for the title's spatial audio endpoint
-//! initializer (`larp_game::hooks::SpatialAudioInit`, `0x1E7_F580` on 1.0.2.1).
+//! initializer (`gbtheflash_game::hooks::SpatialAudioInit`, `0x1E7_F580` on 1.0.2.1).
 //!
 //! On setups where the default playback device is a virtual audio router (such
 //! as SteelSeries GG Sonar, #2451) or rejects `ISpatialAudioClient` (#3044),
@@ -11,7 +11,7 @@
 //! Retry the selected endpoint in stereo, then try other active outputs in
 //! form-factor order. A failed stereo retry restores the original flag.
 //!
-//! Adapted from larpcity/larp v1.3.0 (#3179 and #3794).
+//! Adapted from gbtheflashcity/gbtheflash v1.3.0 (#3179 and #3794).
 
 use std::cmp::Reverse;
 use std::ffi::c_void;
@@ -32,7 +32,7 @@ type SpatialInitFn =
 static ORIGINAL: AtomicUsize = AtomicUsize::new(0);
 static FORCE_STEREO_ADDR: AtomicUsize = AtomicUsize::new(0);
 
-/// Installs the detour for [`larp_game::hooks::SpatialAudioInit`] before any
+/// Installs the detour for [`gbtheflash_game::hooks::SpatialAudioInit`] before any
 /// title thread runs.
 ///
 /// # Safety
@@ -172,7 +172,7 @@ unsafe extern "system" fn hook_spatial_init(
     if orig_addr == 0 {
         return 0;
     }
-    // SAFETY: `ORIGINAL` holds the trampoline created by `larp_loader::detour`
+    // SAFETY: `ORIGINAL` holds the trampoline created by `gbtheflash_loader::detour`
     // for `SpatialInitFn`.
     let orig: SpatialInitFn = unsafe { std::mem::transmute(orig_addr) };
 

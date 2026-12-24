@@ -8,9 +8,9 @@
 //! reads nor consume writes produced by an earlier group's flight. Duplicate
 //! title lists use the original batch so they share their detached recording.
 //!
-//! `LARP_SEND_AS_PREPARED` defaults to live. Set it to `0` or `off` to disable
+//! `GBTHEFLASH_SEND_AS_PREPARED` defaults to live. Set it to `0` or `off` to disable
 //! splitting, or `report` to time proposed cuts in a single submission.
-//! `LARP_SEND_AS_PREPARED_PARTS` allows two or three groups. The default three
+//! `GBTHEFLASH_SEND_AS_PREPARED_PARTS` allows two or three groups. The default three
 //! target a quarter, a quarter and a half of the batch's preparation weight.
 
 use std::cell::RefCell;
@@ -26,7 +26,7 @@ const LIVE: u8 = 2;
 
 /// A call below this weight (steps and 64 KiB units of bytes) is not split.
 /// Defaults to 512 on <=16T CPUs to avoid over-splitting into 10-12 submits/frame
-/// while CPU-bound, and 256 on larger CPUs (`LARP_SEND_AS_PREPARED_MIN_WEIGHT`).
+/// while CPU-bound, and 256 on larger CPUs (`GBTHEFLASH_SEND_AS_PREPARED_MIN_WEIGHT`).
 fn min_weight() -> u64 {
     static MIN: OnceLock<u64> = OnceLock::new();
     *MIN.get_or_init(|| {
@@ -78,7 +78,7 @@ fn name(m: u8) -> &'static str {
     }
 }
 
-/// `LARP_SEND_AS_PREPARED_PARTS`: the most groups a call is split into.
+/// `GBTHEFLASH_SEND_AS_PREPARED_PARTS`: the most groups a call is split into.
 /// Defaults to 2 on <=12T CPUs (cuts extra ExecuteCommandLists overhead while
 /// still overlapping GPU work) and 3 on >12T CPUs.
 fn parts() -> usize {

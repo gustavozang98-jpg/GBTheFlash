@@ -1,5 +1,5 @@
 //! The title's first-person view, which no control of its reaches
-//! (`larp_game::hooks::FirstPerson`): the settings' `first_person`, its
+//! (`gbtheflash_game::hooks::FirstPerson`): the settings' `first_person`, its
 //! row of the menu, or F7.
 //!
 //! The title's own test for that view is true when its view mode is 2; its
@@ -7,9 +7,9 @@
 //! on, the mode is kept at 2 from the selector's entry ([`selecting`]),
 //! which runs on the title's camera thread; switched off, the value found
 //! there is put back. A short black cut, as when the title changes view.
-//! The hook: `apps/larp` `hooks.rs` `first_person`.
+//! The hook: `apps/gbtheflash` `hooks.rs` `first_person`.
 
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering};
 
 const FIRST_PERSON: u32 = 2;
 
@@ -17,6 +17,21 @@ static ON: AtomicBool = AtomicBool::new(false);
 /// The mode is ours, and what the title's was.
 static HELD: AtomicBool = AtomicBool::new(false);
 static SAVED: AtomicU32 = AtomicU32::new(0);
+static KEY: AtomicU8 = AtomicU8::new(0x76);
+static KEY_HELD: AtomicBool = AtomicBool::new(false);
+
+pub(crate) fn configure_key(key: u8) {
+    KEY.store(key, Ordering::Release);
+    KEY_HELD.store(false, Ordering::Release);
+}
+
+/// Returns the consumed key and whether a fresh press should toggle the view.
+pub(crate) fn key_edge(keys: &[u8], captured: bool) -> (Option<u8>, bool) {
+    let key = KEY.load(Ordering::Acquire);
+    let down = key != 0 && keys.contains(&key);
+    let was_down = KEY_HELD.swap(down, Ordering::AcqRel);
+    (if down && !captured { Some(key) } else { None }, down && !was_down && !captured)
+}
 
 /// The option's value (`crate::settings`).
 pub fn set(on: bool) {

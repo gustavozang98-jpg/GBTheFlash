@@ -68,13 +68,13 @@ const MOST: u64 = 32 << 20;
 const STEP: u64 = 64 << 10;
 /// Let buffers made every frame keep reusing the spare under pressure.
 const SPARE_IDLE_MS: u64 = 5_000;
-/// VGLALALA's vodka-rdna 9cd83d07: one sweep interval past the budget.
+/// VGLALALA's gbtheflash-rdna 9cd83d07: one sweep interval past the budget.
 const OVER_BUDGET_IDLE_MS: u64 = 1_000;
 /// Experimental timeout for completely empty card heaps near the target.
 const EXPERIMENTAL_SPARE_IDLE_MS: u64 = 2_000;
 
 /// A heap's size for [`Kind::CardTilesFixed`]. Port of the standalone
-/// fixed-heap sizing of LarpCity PR #5692 (commit `15e0c686`), without the
+/// fixed-heap sizing of GBTheFlashCity PR #5692 (commit `15e0c686`), without the
 /// PR's chunk moves. Its chunks are the ray tracing structures' single
 /// tiles (`crate::rt` `BLOCK_CHUNK`, 64 KiB) and the positions' pool's
 /// 1 MiB (`crate::rt` `POOL_CHUNK`), let go in no order and never moved, so
@@ -113,7 +113,7 @@ pub(crate) enum Kind {
     Shared = 3,
     /// The card's memory for [`Tiles`] of chunks that never move: ray
     /// tracing's structures and positions' pool (`crate::sparse`), in heaps
-    /// of [`FIXED_TILE_HEAP`] apart from the buffers a frame makes (LarpCity
+    /// of [`FIXED_TILE_HEAP`] apart from the buffers a frame makes (GBTheFlashCity
     /// #5692). Chosen by [`tiles`] only; callers ask for [`Kind::Card`].
     CardTilesFixed = 4,
     /// Uniform chunks of streamed geometry on cards with a tight budget.
@@ -128,7 +128,7 @@ const CARD_KINDS: [Kind; 3] = [Kind::Card, Kind::CardTilesFixed, Kind::CardGeome
 /// heap goes back only when every piece of it is free, and the buffers a
 /// frame makes come and go a few megabytes at a time: half the size lets a
 /// heap empty sooner, and the spare kept empty is half as large.
-/// (LarpCity PR #5691.)
+/// (GBTheFlashCity PR #5691.)
 const SMALL_CARD_HEAP: u64 = 64 << 20;
 // Clancy 1.11: smaller DEFAULT heaps can become completely empty sooner.
 // Keep upload/readback sizing independent of this policy.
@@ -137,13 +137,13 @@ const SMALL_CARD: u64 = 10 << 30;
 
 /// The heap size for a card of `dedicated` bytes of its own memory (0:
 /// unknown).
-/// (LarpCity PR #5691.)
+/// (GBTheFlashCity PR #5691.)
 fn heap_size_for(dedicated: u64) -> u64 {
     if dedicated != 0 && dedicated < SMALL_CARD { SMALL_CARD_HEAP } else { HEAP }
 }
 
 /// The heaps' size for the run, by the adapter's memory at the first heap.
-/// (LarpCity PR #5691.)
+/// (GBTheFlashCity PR #5691.)
 fn heap_size() -> u64 {
     static SIZE: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
     if let Some(&size) = SIZE.get() {
@@ -154,7 +154,7 @@ fn heap_size() -> u64 {
     *SIZE.get_or_init(|| heap_size_for(host.adapter_memory()))
 }
 
-// Isolate the buffer part of iguessrob's LarpCity #4574, following Fr4nzz's
+// Isolate the buffer part of iguessrob's GBTheFlashCity #4574, following Fr4nzz's
 // #5100. Preserve MOST even with a 32 MiB heap so the same buffers stay
 // placed in both runs. Smaller heaps could not fit the largest piece.
 fn card_heap_override(raw: &str) -> Option<u64> {
@@ -322,7 +322,7 @@ fn pool(kind: Kind) -> std::sync::MutexGuard<'static, Pool> {
     POOLS[kind as usize].lock().unwrap_or_else(|e| e.into_inner())
 }
 
-// Adapted from iPixzl/larp's upload burst handling. Keep VODKA's
+// Adapted from iPixzl/gbtheflash's upload burst handling. Keep GBTHEFLASH's
 // five independent heap kinds, variable sizes and card pressure policy.
 static GROWTH: [Mutex<()>; KINDS] = [const { Mutex::new(()) }; KINDS];
 // Foreground uploads and the speculative worker share one bounded gate.
@@ -773,7 +773,7 @@ fn card_spare_idle_ms_policy(f: crate::cardmem::Figures, tight: bool, experiment
     }
 }
 
-// Adapted from hodenbaer's VODKA #1541. A pool that cannot grow may
+// Adapted from hodenbaer's GBTHEFLASH #1541. A pool that cannot grow may
 // still be able to serve the next allocation from its spare.
 fn trim_card_spare(growth: Growth, empty: bool, empty_since: Option<u64>, now: u64, idle_ms: u64) -> bool {
     empty && growth.allowed(now) && empty_since.is_some_and(|since| now.saturating_sub(since) >= idle_ms)
@@ -1069,7 +1069,7 @@ mod tests {
         let automatic = heap_size();
         assert_eq!(selected_heap_size(Kind::Card, heap_size, None),
             if automatic == SMALL_CARD_HEAP { SMALL_DEFAULT_HEAP } else { automatic });
-        // (LarpCity PR #5691: HEAP on a large card, SMALL_CARD_HEAP under 10 GiB.)
+        // (GBTheFlashCity PR #5691: HEAP on a large card, SMALL_CARD_HEAP under 10 GiB.)
         assert!(heap_size() == HEAP || heap_size() == SMALL_CARD_HEAP);
         // The fixed chunks (a structure's 64 KiB tile, the positions' pool's 1 MiB) fit,
         // several of the largest to a heap.
@@ -1171,7 +1171,7 @@ mod tests {
 
     #[test]
     fn small_cards_get_smaller_buffer_heaps_that_still_hold_the_largest_buffer() {
-        // (LarpCity PR #5691.)
+        // (GBTheFlashCity PR #5691.)
         assert_eq!(heap_size_for(6 << 30), SMALL_CARD_HEAP);
         assert_eq!(heap_size_for(12 << 30), HEAP);
         assert_eq!(heap_size_for(0), HEAP);
@@ -1377,7 +1377,7 @@ pub(crate) fn tiles(device: &ID3D12Device, kind: Kind, pool: crate::hostmem::Poo
 
 /// The kind a chunk of `len` bytes for `pool` asked of `kind` is taken from: the card's
 /// chunks of ray tracing (the structures' and positions' pool's, `crate::sparse`, which never
-/// move) go to heaps of their own of [`FIXED_TILE_HEAP`] (LarpCity #5692, `15e0c686`); the
+/// move) go to heaps of their own of [`FIXED_TILE_HEAP`] (GBTheFlashCity #5692, `15e0c686`); the
 /// uniform geometry chunks on tight cards have their own heap class too.
 fn fixed_kind(kind: Kind, pool: crate::hostmem::Pool, len: u64, tight: bool) -> Kind {
     match kind {

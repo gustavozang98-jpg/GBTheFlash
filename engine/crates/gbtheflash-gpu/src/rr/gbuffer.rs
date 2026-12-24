@@ -1,5 +1,5 @@
 //! Watches `OMSetRenderTargets` bindings to track the title's G-buffer pass at render
-//! size (or any pass named by `LARP_RR_GBUFFER`), plus optional `LARP_RR_PROBE=<n>`
+//! size (or any pass named by `GBTHEFLASH_RR_GBUFFER`), plus optional `GBTHEFLASH_RR_PROBE=<n>`
 //! binding dump to inspect target formats on unknown scenes/builds.
 
 use std::collections::BTreeMap;

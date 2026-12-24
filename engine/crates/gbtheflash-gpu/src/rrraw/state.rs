@@ -2006,7 +2006,7 @@ fn boot_knobs() -> Knobs {
     })
 }
 
-/// The keep mask this boot starts with (`LARP_RR_RAW_KEEP`, else the default).
+/// The keep mask this boot starts with (`GBTHEFLASH_RR_RAW_KEEP`, else the default).
 pub fn boot_keep() -> u16 {
     boot_knobs().keep
 }
@@ -2044,7 +2044,7 @@ fn sibling_line(hash: u64, keep: u16, result: SiblingResult) -> String {
     }
 }
 
-/// Whether `LARP_RR_RAW` asks for an armed boot (`1` or `arm`).
+/// Whether `GBTHEFLASH_RR_RAW` asks for an armed boot (`1` or `arm`).
 pub fn requested() -> bool {
     mode() != Mode::Off
 }
@@ -2145,7 +2145,7 @@ pub fn decision() -> (bool, u64) {
     (chain.asked, chain.epoch)
 }
 
-/// Whether raw is wanted right now (`LARP_RR_RAW=1` at boot, or the last `rr_raw` hot swap).
+/// Whether raw is wanted right now (`GBTHEFLASH_RR_RAW=1` at boot, or the last `rr_raw` hot swap).
 pub fn wanted() -> bool {
     match WANTED.load(Relaxed) {
         WANTED_ON => true,
@@ -2365,7 +2365,7 @@ pub fn note_layer() {
     PRESENT.layers.fetch_add(1, Relaxed);
 }
 
-/// Whether `LARP_RR_RAW_WORDS=1` asks the host passes to count sentinel and canonical-NaN words on an armed boot.
+/// Whether `GBTHEFLASH_RR_RAW_WORDS=1` asks the host passes to count sentinel and canonical-NaN words on an armed boot.
 pub fn words_asked() -> bool {
     static ASKED: OnceLock<bool> = OnceLock::new();
     armed() && *ASKED.get_or_init(|| std::env::var("GBTHEFLASH_RR_RAW_WORDS").ok().as_deref().and_then(parse_switch) == Some(true))
@@ -2501,7 +2501,7 @@ pub fn frame_of(token: Token) -> u64 {
     chain().frame_of(token)
 }
 
-/// The fault `LARP_RR_RAW_FAULT` asks for; always none without the diagnostics feature.
+/// The fault `GBTHEFLASH_RR_RAW_FAULT` asks for; always none without the diagnostics feature.
 pub fn fault() -> Option<Fault> {
     if !cfg!(feature = "diagnostics") {
         return None;

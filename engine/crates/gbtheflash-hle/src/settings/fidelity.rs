@@ -1,4 +1,4 @@
-//! Graphics defaults adapted from the Larp More Better PS5 Pro preset.
+//! Graphics defaults adapted from the GBTheFlash More Better PS5 Pro preset.
 //! Explicit file and environment choices retain precedence.
 use super::{Opt, Target, parse};
 

@@ -24,7 +24,7 @@
 //!
 //! Entries are written by one thread from a queue of at most 256 MiB of
 //! decoded bytes; a result that does not fit is not stored (counted). The
-//! store stops taking entries at `LARP_DSTORAGE_CACHE_GB` of data
+//! store stops taking entries at `GBTHEFLASH_DSTORAGE_CACHE_GB` of data
 //! (256 by default).
 
 use std::cell::RefCell;
@@ -39,7 +39,7 @@ use std::sync::{Condvar, Mutex, OnceLock, RwLock};
 use super::scratch::{RETAIN_CAP, Scratch};
 use super::{BCPACK, MEMORY_SOURCE, Request, ZLIB};
 
-/// `LARP_DSTORAGE_CACHE_CHECK=1`, diagnostics builds: a hit is decoded
+/// `GBTHEFLASH_DSTORAGE_CACHE_CHECK=1`, diagnostics builds: a hit is decoded
 /// as well and the two compared.
 pub(crate) fn check() -> bool {
     static CHECK: OnceLock<bool> = OnceLock::new();
@@ -119,7 +119,7 @@ impl Hasher for KeyHasher {
 }
 
 // A growing map only stalls readers of the same shard. Adapted from
-// @fantastic-candy (skuza-oss/vodka#2181) for the batched writer.
+// @fantastic-candy (skuza-oss/gbtheflash#2181) for the batched writer.
 const SHARD_BITS: u32 = 4;
 const INDEX_SHARDS: usize = 1 << SHARD_BITS;
 type IndexMap = HashMap<Key, Loc, BuildHasherDefault<KeyHasher>>;
@@ -527,7 +527,7 @@ fn append_batch_with(
             continue;
         };
         let head_len = RECORD_HEAD + entry.path.len();
-        // @hodenbaer (skuza-oss/vodka#2260): reject before scanning the
+        // @hodenbaer (skuza-oss/gbtheflash#2260): reject before scanning the
         // payload, but keep trying smaller records in this batch.
         if next_data_end.saturating_add(head_len as u64 + u64::from(len)) > store.cap {
             over_cap += 1;

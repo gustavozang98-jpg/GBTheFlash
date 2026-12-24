@@ -1,4 +1,4 @@
-//! `LARP_MIP_BIAS`: an opt-in texture LOD bias added to the samplers the title
+//! `GBTHEFLASH_MIP_BIAS`: an opt-in texture LOD bias added to the samplers the title
 //! makes (`CreateSampler` and `CreateSamplerX`), off by default. Unset or
 //! empty: the title's own bias, the descriptor untouched.
 //!
@@ -71,13 +71,13 @@ pub(crate) fn parse(value: &str) -> Mode {
     }
 }
 
-/// The mode configured by `LARP_MIP_BIAS` at startup.
+/// The mode configured by `GBTHEFLASH_MIP_BIAS` at startup.
 fn mode() -> Mode {
     static MODE: OnceLock<Mode> = OnceLock::new();
     *MODE.get_or_init(|| std::env::var(SWITCH).map_or(Mode::Off, |v| parse(&v)))
 }
 
-/// Updates the render-to-display width ratio used by `LARP_MIP_BIAS=auto`
+/// Updates the render-to-display width ratio used by `GBTHEFLASH_MIP_BIAS=auto`
 /// and `auto-soft`. Pass `Some(render_width / display_width)` while an
 /// upscaler is active, or `None` when off.
 pub(crate) fn set_scale(ratio: Option<f32>) {

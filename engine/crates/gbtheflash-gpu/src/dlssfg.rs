@@ -25,7 +25,7 @@
 //!   them, in the title's list where the dispatch stands, into textures of
 //!   ours;
 //! - its camera, read from the title's viewport record at the same point
-//!   (through what `apps/larp` set with [`set_camera_source`]);
+//!   (through what `apps/gbtheflash` set with [`set_camera_source`]);
 //! - its final picture, which is what the title presents: [`present`].
 //!
 //! The title records a frame's dispatch, submits its lists and presents on
@@ -96,8 +96,12 @@ use crate::object::This;
 
 /// The most frames generated to one of the title's (a 6x rate with MVFG).
 const MOST_GENERATED: u32 = 5;
-/// Streamline's locally supported maximum.
+/// Streamline's locally supported maximum, including the existing unlocker.
 const DLSS_MAX_GENERATED: u32 = 3;
+/// The optional MFG interposer advertises up to five generated frames.
+/// Streamline may still refuse a request and step down on the active driver.
+const DLSS_MFG_MAX_GENERATED: u32 = 5;
+
 /// The state our input copies are in between the lists that use them.
 const INPUT_REST: D3D12_RESOURCE_STATES = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
 
@@ -219,6 +223,8 @@ fn most_now(generator: Generator, offered: u32) -> u32 {
     let base = if generator == Generator::Dlss {
         if DLSS_USE_NGX.load(Relaxed) {
             offered.min(DLSS_MAX_GENERATED)
+        } else if crate::streamline::mfg_unlocker_loaded() {
+            DLSS_MFG_MAX_GENERATED
         } else {
             cached_dlss_most(DLSS_MOST.load(Relaxed))
         }
@@ -548,9 +554,26 @@ fn available_mvfg() -> Result<u32, String> {
 /// The most frames DLSS generates to one of the title's, or why it is not
 /// there: Streamline with its frame generation, which it loads only on a
 /// card and driver that support it.
+/// Actual startup state of the optional external DLSS-G interposer.
+pub fn mfg_status() -> String {
+    if crate::streamline::mfg_interposer_loaded() {
+        "MFG Unlocker carregado".to_owned()
+    } else if std::env::var_os("GBTHEFLASH_MFG_UNLOCKER").is_some() {
+        "MFG Unlocker solicitado, não carregado".to_owned()
+    } else {
+        "MFG Unlocker desligado".to_owned()
+    }
+}
+
 fn available_dlss() -> Result<u32, String> {
     if CAMERA_SOURCE.get().is_none() {
         return Err(NO_CAMERA_HOOK.to_owned());
+    }
+    // The external interposer hooks Streamline's DLSS-G path. Direct NGX
+    // bypasses that hook, so prefer Streamline while the unlocker is loaded.
+    if crate::streamline::mfg_unlocker_loaded() && crate::streamline::active() {
+        DLSS_USE_NGX.store(false, Relaxed);
+        return Ok(DLSS_MFG_MAX_GENERATED);
     }
     if let Some(most) = crate::ngxfg::offered() {
         DLSS_USE_NGX.store(true, Relaxed);
@@ -558,6 +581,10 @@ fn available_dlss() -> Result<u32, String> {
     }
     if !crate::streamline::active() {
         return Err(crate::streamline::status().unwrap_or_else(|| "Streamline is not set up".to_owned()));
+    }
+    // The MFG Unlocker generates up to 4x whatever Streamline reports (#198).
+    if crate::streamline::mfg_unlocker_loaded() {
+        return Ok(DLSS_MFG_MAX_GENERATED);
     }
     // This probe can run on a settings or startup thread. Only the
     // presentation thread may call slDLSSGGetState. Use its cached result
@@ -1003,6 +1030,7 @@ pub(crate) struct NrInputs {
     pub(crate) vectors_scale: [f32; 2],
     pub(crate) reset: bool,
     pub(crate) depth_inverted: bool,
+    pub(crate) planes: Option<[f32; 2]>,
     /// Which dispatch they are of ([`Inputs::serial`]).
     pub(crate) serial: u64,
     /// The share of the copies: kept until the list that names them has
@@ -1032,6 +1060,7 @@ pub(crate) fn peek_for_nr(epoch: u64) -> Option<NrInputs> {
             vectors_scale: i.vectors_scale,
             reset: i.reset,
             depth_inverted: i.depth_inverted,
+            planes: Some(i.planes),
             serial: i.serial,
             hold: Box::new(i.copies.clone()),
         })
@@ -1656,9 +1685,9 @@ impl Presenting {
         PRESENTED.fetch_add(1, Relaxed);
     }
 
-    /// The title's next frame is here: of what still waits, the generated
-    /// pictures are let go and the title's own picture is shown now.
-    fn catch_up(&mut self, host: &Host) {
+    /// A newer title frame supersedes pending pictures. When stopping generation
+    /// without a new frame, show the last title picture before handing back.
+    fn catch_up(&mut self, host: &Host, superseded: bool) {
         while let Some((_, shown)) = self.waiting.pop_front() {
             match shown {
                 Shown::Generated(_) => {
@@ -1666,7 +1695,7 @@ impl Presenting {
                 }
                 Shown::Kept => {
                     LATE.fetch_add(1, Relaxed);
-                    self.show(host, Shown::Kept);
+                    if !superseded { self.show(host, Shown::Kept); }
                 }
             }
         }
@@ -1842,7 +1871,7 @@ fn switch(
     if wanted == 0 {
         if let Some(p) = presenting.as_mut() {
             // Show the last frame's own picture before the caller presents this one.
-            p.catch_up(host);
+            p.catch_up(host, false);
         }
         drop_finished(presenting);
         forget_inputs();
@@ -1943,7 +1972,7 @@ pub(crate) fn present(
         p.swap_chain = swap_chain.clone();
     }
     // What still waits is shown in the window as it was when it was made.
-    p.catch_up(host);
+    p.catch_up(host, true);
     // Even a present with no captured inputs must free finished slots.
     p.reap();
     p.window = (window, format);
@@ -1954,7 +1983,9 @@ pub(crate) fn present(
         // Half the last step and half the one before: one long frame does
         // not double the next frame's steps.
         let step = p.step.clamp(Duration::from_millis(4), Duration::from_millis(100));
-        p.interval = (p.interval + step) / 2;
+        // Follow a recovering frame rate quickly so old long intervals do not
+        // delay the next real picture. Smooth increases to avoid pacing spikes.
+        p.interval = if step < p.interval { (p.interval + step * 3) / 4 } else { (p.interval + step) / 2 };
     }
     let inputs = take_submitted();
     // Why this frame is presented as it is, if it is.
@@ -2915,8 +2946,8 @@ pub(crate) fn report(frames: f64) {
         "  frame generation {}: per second {:.1} frames generated by DLSS and {:.1} by FSR, {:.1} presented by \
          it, {:.1} of the title's frames; per frame of the title {:.2} input copies, {:.2} presented as they are \
          for no submitted dispatch, {:.2} for no camera, {:.2} read back at once, {:.2} failed with DLSS and \
-         {:.2} with FSR (generation, feature or list), {:.2} resets, {:.2} of its own pictures shown late (the \
-         next frame was there), {:.2} generated pictures let go; {} inputs of lists never submitted; since the \
+         {:.2} with FSR (generation, feature or list), {:.2} resets, {:.2} pending title pictures at the next \
+         frame, {:.2} generated pictures let go; {} inputs of lists never submitted; since the \
          start {} FSR contexts made, {} input copy pairs",
         match (running(), generated_each()) {
             (Some(generator), n) if n != 0 => format!("{} {}x", generator.name(), n + 1),

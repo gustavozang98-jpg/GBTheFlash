@@ -4,10 +4,10 @@
 //! (`super::make`, `Pending::make`) without translating its shaders or
 //! describing its host pipeline (`HostPipeline::new`) to learn that name.
 //!
-//! Ported from LarpCity (`gamingwithhomie69/larpcity` `pipeline/manifest.rs`,
-//! GPL-3.0-or-later) and adapted to VODKA's shader-cache identity and runtime
+//! Ported from GBTheFlashCity (`gamingwithhomie69/gbtheflashcity` `pipeline/manifest.rs`,
+//! GPL-3.0-or-later) and adapted to GBTHEFLASH's shader-cache identity and runtime
 //! switches. Per-identity storage adapted from wh0am-i
-//! (skuza-oss/vodka#1314).
+//! (skuza-oss/gbtheflash#1314).
 //!
 //! A blob's name is a hash of the host description, which follows from the
 //! title pipeline's key only for one build of everything between them: the
@@ -30,7 +30,7 @@
 //! refer to a usable blob for a different pipeline. When entries change,
 //! `super::blobs::save_created` publishes the whole file by atomic rename.
 //!
-//! `LARP_WARM_MANIFEST` (read as `larp_core::switch::word_in` reads a word):
+//! `GBTHEFLASH_WARM_MANIFEST` (read as `gbtheflash_core::switch::word_in` reads a word):
 //! unset, empty, `1`, `on`, `true` or `yes` on; `0`, `off`, `false` or `no`
 //! off; `verify` makes each pipeline the manifest would pass over anyway and
 //! warns of an entry whose name differs. Any other value warns and is on.
@@ -227,7 +227,7 @@ const RUNTIME_ONLY: &[&str] = &[
 /// Nor do those with these prefixes.
 const RUNTIME_ONLY_PREFIXES: [&str; 3] = ["GBTHEFLASH_PRELOAD_", "GBTHEFLASH_LOG_", "GBTHEFLASH_FRAME_WARP"];
 
-/// `LARP_WARM_MANIFEST`.
+/// `GBTHEFLASH_WARM_MANIFEST`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Mode {
     Off,
@@ -235,10 +235,10 @@ pub(crate) enum Mode {
     Verify,
 }
 
-/// The words `LARP_WARM_MANIFEST` takes.
+/// The words `GBTHEFLASH_WARM_MANIFEST` takes.
 const WORDS: [&str; 9] = ["0", "off", "false", "no", "1", "on", "true", "yes", "verify"];
 
-/// `LARP_WARM_MANIFEST`'s mode: on unless an off word or `verify`; a value
+/// `GBTHEFLASH_WARM_MANIFEST`'s mode: on unless an off word or `verify`; a value
 /// that is none of [`WORDS`] warns and is on.
 fn parse_mode(value: Option<&OsStr>) -> Mode {
     let Some(raw) = value else { return Mode::On };
@@ -658,7 +658,7 @@ struct Parts {
     samplers: &'static [u8],
     /// The loaded D3D12 runtime's modules: path and bytes.
     modules: [Vec<u8>; 2],
-    /// The `LARP_` and `VKD3D_` variables that may change a description.
+    /// The `GBTHEFLASH_` and `VKD3D_` variables that may change a description.
     env: Vec<(Vec<u8>, Vec<u8>)>,
 }
 
@@ -706,7 +706,7 @@ fn identity_now(dir: &Path) -> Option<[u8; IDENTITY]> {
         dir: dir.as_os_str().as_encoded_bytes().to_vec(),
         exe,
         translation: translation_settings(),
-        // The settings file is read before the title runs (`larp_hle::settings::load`),
+        // The settings file is read before the title runs (`gbtheflash_hle::settings::load`),
         // so before its first pipeline loads the manifest (`make::listed`).
         postfx: crate::shader_cache::postfx_asked(),
         diagnostics: cfg!(feature = "diagnostics"),

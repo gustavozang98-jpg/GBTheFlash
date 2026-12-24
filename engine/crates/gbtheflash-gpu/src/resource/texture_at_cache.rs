@@ -1,6 +1,6 @@
-//! Bounded per-thread lookup adapted from Bud-Open (LarpCity #1279,
-//! 1b3a83d589b9) via ka1qux/clancy-larp 072268e50d1a. Opt in with
-//! `LARP_TEXTURE_AT_CACHE=1`.
+//! Bounded per-thread lookup adapted from Bud-Open (GBTheFlashCity #1279,
+//! 1b3a83d589b9) via ka1qux/clancy-gbtheflash 072268e50d1a. Opt in with
+//! `GBTHEFLASH_TEXTURE_AT_CACHE=1`.
 //!
 //! Only [`super::PLACED_TEXTURES`] qualifies. Its first reference stays in
 //! the append-only table for the run. We borrow that same identity, without

@@ -5,12 +5,12 @@
 //! memory field (+8); it read the levels' bytes into the range, made its
 //! views at the address, mapped and unmapped the range's pages and gave it
 //! back to its allocator. The functions that did so are replaced whole here
-//! (`larp_loader::replace`, no original kept, no byte edited): each is the
+//! (`gbtheflash_loader::replace`, no original kept, no byte edited): each is the
 //! title's function transcribed branch for branch from its decompilation and
 //! its disassembly, its slot, entry and texture writes and its calls as the
 //! title's, and only the lines that named memory changed. Where the title
 //! asked its allocator for a range, the layer hands out a handle
-//! (`larp_gpu::mips`); a read's destination is the layer's buffer for the
+//! (`gbtheflash_gpu::mips`); a read's destination is the layer's buffer for the
 //! handle's open change, and no read is made for a change the layer
 //! answered from a texture it has on the card (the kept textures: the
 //! handle's range names its content, [`At::content`]); a mapping command is
@@ -30,7 +30,7 @@
 //! at is kept until its release.
 //!
 //! A loaded texture (a resource's, placed by `tex_init_loaded_q`) is held
-//! under the third kind of handle (`larp_gpu::mips::hand_out_loaded`),
+//! under the third kind of handle (`gbtheflash_gpu::mips::hand_out_loaded`),
 //! handed out with the texture's bytes at its place. Replaced whole for
 //! it: `tex_init_loaded_q`, which hands out the handle where the title
 //! passed the texture's memory to `tex_create_d3d_resource` and tells the
@@ -277,7 +277,7 @@ impl At {
         Class(self.g(self.m.globals.classes) + 56 * (key as usize & 0xFFF))
     }
     /// What names the texinfo's content but its first level
-    /// (`larp_gpu::mips::Content`): the hash of its file's path (the
+    /// (`gbtheflash_gpu::mips::Content`): the hash of its file's path (the
     /// file record's +36) and its index in the file's texinfos, as
     /// `tex_mip_texinfo_name_hash` 0x1450E2130 computes it. None with no
     /// record, or a texinfo before the record's texinfos.
@@ -2068,7 +2068,7 @@ pub unsafe fn plain_layout(block: usize) -> usize {
 /// teardown cleared a view adds one).
 static VIEW_IMAGES: Mutex<Vec<Box<[u8]>>> = Mutex::new(Vec::new());
 
-/// The fill of view `index` (`larp_game::mips::Mips::fills`), the
+/// The fill of view `index` (`gbtheflash_game::mips::Mips::fills`), the
 /// title's lines: once (the view's address 0 until then), the texture
 /// found as the fill finds it, then the layout (+24), the size (+16) and the
 /// texels' address (+8, last). A texture whose address is a loaded handle
@@ -2622,7 +2622,7 @@ extern "system" fn wind_levels(entry: u64) -> u64 {
 }
 
 /// Replaces streamed textures' functions that name memory (mip streaming's
-/// and loaded textures') in the image at `base` (`larp_game::mips`). All
+/// and loaded textures') in the image at `base` (`gbtheflash_game::mips`). All
 /// or none: every entry is compared before the first is written. The layer
 /// serves mip levels and loaded textures only under handles, so a build
 /// with no table, or an image whose entries are not the code the table

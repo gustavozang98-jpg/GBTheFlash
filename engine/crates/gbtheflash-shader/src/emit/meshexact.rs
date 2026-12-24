@@ -1,4 +1,4 @@
-//! `LARP_MESH_EXACT`: mesh programs tell the host their own vertex and
+//! `GBTHEFLASH_MESH_EXACT`: mesh programs tell the host their own vertex and
 //! primitive counts instead of the declared maxima.
 //!
 //! The console program sends its counts from thread 0 in one allocation
@@ -11,7 +11,7 @@
 //! Modes (unset, `1`, `on`: live exact counts by default; `0`, `off`: off):
 //! - `report`: the maxima stay live; thread 0 of each group adds its counts
 //!   to the host's report buffer (`shader::mesh_report_slot`), the host
-//!   prints them (`larp-gpu`'s `meshreport`); programs are tallied by class
+//!   prints them (`gbtheflash-gpu`'s `meshreport`); programs are tallied by class
 //!   at translation ([`summary`]).
 //! - `verify`: `report` plus must-be-zero counters (`cut_*`, `over_max`,
 //!   `unequal`), still with the maxima live, and at translation the exact
@@ -87,7 +87,7 @@ thread_local! {
     static FORCE: Cell<Option<MeshExact>> = const { Cell::new(None) };
 }
 
-/// The mode translations run in: `LARP_MESH_EXACT` (part of the shader
+/// The mode translations run in: `GBTHEFLASH_MESH_EXACT` (part of the shader
 /// cache's key, `crate::SWITCHES`), or the one [`with_mode`] sets.
 pub fn mesh_exact() -> MeshExact {
     FORCE.get().unwrap_or_else(|| mesh_exact_setting().0)

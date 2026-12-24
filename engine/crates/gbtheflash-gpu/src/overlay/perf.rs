@@ -9,8 +9,8 @@
 //! process's and the card's memory (VRAM use, streaming target and DXGI
 //! budget), what of the card's memory each of the layer's
 //! pools holds (`crate::hostmem`), and the host pipelines made and being
-//! made. Toggled with F9 (`larp_hle`'s
-//! gameinput), shown from the start with `LARP_PERF_OVERLAY=1`. The
+//! made. Toggled with F9 (`gbtheflash_hle`'s
+//! gameinput), shown from the start with `GBTHEFLASH_PERF_OVERLAY=1`. The
 //! settings menu, in the middle, shows beside it.
 //!
 //! Hidden, a present reads one atomic here. Shown, each of the title's
@@ -694,7 +694,7 @@ mod sampler {
         if bytes >= 1 << 30 { format!("{:.1} GB", gb(bytes)) } else { format!("{} MB", bytes >> 20) }
     }
 
-    /// A pool's colour, harmonized with the VODKA launcher theme palette.
+    /// A pool's colour, harmonized with the GBTHEFLASH launcher theme palette.
     fn colour(pool: Pool) -> [u8; 3] {
         match pool {
             Pool::Streamed => [0xf9, 0x73, 0x16],   // Ember orange
@@ -797,7 +797,7 @@ mod sampler {
                 head.push(span(3, "fps", Tone::Dim));
             }
             let mut rows = vec![
-                Row { band: Band::Head, spans: vec![span(0, "gbtheflash", Tone::Rgb([255, 205, 64])), span(13, "The Flash ⚡", Tone::Rgb([255, 205, 64]))] },
+                Row { band: Band::Head, spans: vec![span(0, "PortGB", Tone::Rgb([255, 205, 64])), span(13, "The Flash ⚡", Tone::Rgb([255, 205, 64]))] },
                 Row { band: Band::Head, spans: head },
             ];
             rows.push(line("Console", crate::console::current().name(), Tone::Value));
@@ -810,7 +810,7 @@ mod sampler {
             } else {
                 "Ligado, inativo"
             };
-            rows.push(line("DLSS 5 neural", neural, Tone::Value));
+            rows.push(line("Renderização neural", neural, Tone::Value));
             if crate::dlss::taau_active() && crate::dlss::nr::active() {
                 rows.push(line("Guias neural", if crate::dlss::nr::native_temporal_active() {
                     "Temporais"

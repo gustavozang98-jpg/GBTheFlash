@@ -13,7 +13,7 @@
 use crate::HwStage;
 use crate::gfx10::{Fields, Instruction, Operand};
 
-/// Environment switch to disable the patch (`LARP_TILE_ALLOC_PATCH=0`).
+/// Environment switch to disable the patch (`GBTHEFLASH_TILE_ALLOC_PATCH=0`).
 const SWITCH: &str = "GBTHEFLASH_TILE_ALLOC_PATCH";
 
 const S_NOP: u32 = 0xBF80_0000;

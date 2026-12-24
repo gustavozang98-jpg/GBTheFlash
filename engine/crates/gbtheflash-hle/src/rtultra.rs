@@ -7,10 +7,10 @@
 //!   roughness/remap vectors (`1 / (e1 - e0) = NaN`), keeps `+0x6B4DF58` (`SR_UPSCALE`) synchronized
 //!   with active GI tier (eliminates the 8x8 blue/purple dot grid on cars/metal), and clears
 //!   aliased tile-list pointers before `SR_DESTROY` (`+0x358D170`) to prevent double-free crashes.
-//! - **Experimental RT (`LARP_RT_EXPERIMENTAL=default|on|off`):** strictly opt-in; off when unset
+//! - **Experimental RT (`GBTHEFLASH_RT_EXPERIMENTAL=default|on|off`):** strictly opt-in; off when unset
 //!   or `default`/`auto` (always-on Q3/NaN/SR_DESTROY guards remain active); only `on`/`1`/`true`
 //!   enables Q2+/Q3 experimental RT.
-//! - **Live denoiser preset (`LARP_RT_ULTRA=auto|crisp|max|raw|rr|off`):** off when unset (always-on
+//! - **Live denoiser preset (`GBTHEFLASH_RT_ULTRA=auto|crisp|max|raw|rr|off`):** off when unset (always-on
 //!   Q3/SR_DESTROY crash guards remain active); `auto`/`crisp`/`max`/`raw`/`rr` opt into tuning.
 
 use std::sync::OnceLock;
@@ -159,7 +159,7 @@ const RR_LIGHT: Tune = Tune {
 
 const NAMES: [&str; 5] = ["off", "crisp", "max", "raw", "auto"];
 
-/// Parses `LARP_RT_ULTRA`: 0 off/stock/keep (default when unset), 1 crisp, 2 max, 3 raw/rr, 4 auto (Crisp).
+/// Parses `GBTHEFLASH_RT_ULTRA`: 0 off/stock/keep (default when unset), 1 crisp, 2 max, 3 raw/rr, 4 auto (Crisp).
 pub(crate) fn parse_mode(value: Option<&str>) -> u32 {
     match value.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
         None | Some("") | Some("off" | "0" | "false" | "stock" | "keep") => 0,
@@ -223,7 +223,7 @@ fn q3_probes() -> (i32, i32, f32) {
     })
 }
 
-/// Resolves `LARP_RT_EXPERIMENTAL` (`off` | `default` | `on`; strictly opt-in).
+/// Resolves `GBTHEFLASH_RT_EXPERIMENTAL` (`off` | `default` | `on`; strictly opt-in).
 /// Only explicit `1`/`on`/`true` enables Q2+/Q3 experimental RT; unset, `default`,
 /// and `auto` all keep experimental RT off while Layer 1 Q3/NaN/SR_DESTROY guards stay active.
 pub(crate) fn experimental_for(env: Option<&str>, _adapter: Option<(u32, u64)>) -> bool {
@@ -457,7 +457,7 @@ pub(crate) fn spatial_stub(base: usize, cells: &SpatialCells, asked: usize) -> V
     code
 }
 
-/// Opt-in override (`LARP_RT_PROBE_ATLAS_32=1`) for raising the radiance cache
+/// Opt-in override (`GBTHEFLASH_RT_PROBE_ATLAS_32=1`) for raising the radiance cache
 /// probe atlas from stock 16 to 32. Off by default because 32 breaks interior
 /// mirror reflections (render phase 43 neon pink/blue blowout).
 fn parse_probe_atlas_32(raw: Option<&str>) -> bool {
@@ -657,7 +657,7 @@ fn tune_for_mode(m: u32) -> (u32, Tune) {
 }
 
 /// Resolves the active per-frame denoiser preset:
-/// - Explicit `LARP_RT_ULTRA` (`crisp`/`max`/`raw`/`rr`/`auto`, or explicit `stock`/`keep`) always wins.
+/// - Explicit `GBTHEFLASH_RT_ULTRA` (`crisp`/`max`/`raw`/`rr`/`auto`, or explicit `stock`/`keep`) always wins.
 fn effective_tune(
     explicit_mode: u32,
     explicit_set: bool,
@@ -1065,7 +1065,7 @@ mod tests {
         assert_eq!(read_i32(q2, 0xF0), 16);
         assert_eq!(read_i32(q3, 0xF0), 16);
 
-        // Opt-in (`LARP_RT_PROBE_ATLAS_32=1` -> `atlas_32 = true`): both rows allow 32.
+        // Opt-in (`GBTHEFLASH_RT_PROBE_ATLAS_32=1` -> `atlas_32 = true`): both rows allow 32.
         write_i32(q3, 0xF0, 32);
         unsafe {
             apply_q2_plus_row(q2, true);

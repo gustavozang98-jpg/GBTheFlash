@@ -9,7 +9,7 @@
 //! better ones, and a host has kinds: cores with a larger shared cache, or
 //! cores of a faster class.
 //!
-//! `LARP_CORES` says what is done:
+//! `GBTHEFLASH_CORES` says what is done:
 //! - `fast`, the default: the threads that run the title are bound to the
 //!   host's better cores ([`better`]), with the layer's threads that do a
 //!   frame's work beside them, and the title's masks are not passed on: the
@@ -29,7 +29,7 @@
 //!   - the layer's threads that run title code (the task queues' workers,
 //!     delayed deliveries and completions, input callbacks, suspend
 //!     routines) as each starts ([`title_thread`]);
-//!   - the layer's frame threads as each starts (`larp_gpu::on_frame_thread`).
+//!   - the layer's frame threads as each starts (`gbtheflash_gpu::on_frame_thread`).
 //!
 //!   A mask a title image gives a thread with `SetThreadAffinityMask` (the
 //!   video library's, for its own threads: one console processor) is not
@@ -231,7 +231,7 @@ fn better() -> Option<(u64, u64)> {
     Some((preferred, fast))
 }
 
-/// What `LARP_CORES` asks for (the module's text).
+/// What `GBTHEFLASH_CORES` asks for (the module's text).
 #[derive(Clone, Copy, PartialEq)]
 enum Mode {
     Fast,
@@ -416,7 +416,7 @@ pub fn title_thread() {
 #[cfg(target_arch = "x86_64")]
 const FTZ_DAZ: u32 = 0x8000 | 0x0040;
 
-/// Whether title threads get [`FTZ_DAZ`]: on unless `LARP_DENORMALS=keep`.
+/// Whether title threads get [`FTZ_DAZ`]: on unless `GBTHEFLASH_DENORMALS=keep`.
 fn flush_denormals() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
@@ -464,7 +464,7 @@ extern "system" fn title_start(start: *mut c_void) -> u32 {
     start(parameter)
 }
 
-/// Binds a thread of the layer's that does a frame's work (`larp_gpu::on_frame_thread`).
+/// Binds a thread of the layer's that does a frame's work (`gbtheflash_gpu::on_frame_thread`).
 fn frame_thread() {
     bind(current_thread(), Side::Layer);
 }
@@ -661,7 +661,7 @@ pub extern "system" fn SetThreadGroupAffinity(
 }
 
 /// Effective logical processor count available to title and frame threads
-/// (the bound P-core / L3-domain pool when `LARP_CORES=fast` binds, else total
+/// (the bound P-core / L3-domain pool when `GBTHEFLASH_CORES=fast` binds, else total
 /// logical processors).
 pub fn effective_frame_threads() -> usize {
     bound_to()
@@ -670,7 +670,7 @@ pub fn effective_frame_threads() -> usize {
 }
 
 /// Caps title thread priority requests on 6-core/12-thread and smaller CPUs
-/// (`LARP_TITLE_PRIORITY_MAX`, default `1` = `THREAD_PRIORITY_ABOVE_NORMAL` on
+/// (`GBTHEFLASH_TITLE_PRIORITY_MAX`, default `1` = `THREAD_PRIORITY_ABOVE_NORMAL` on
 /// <=12 logical processors, unclamped on larger CPUs; MiniXS #501).
 fn title_priority_max() -> Option<i32> {
     static MAX: OnceLock<Option<i32>> = OnceLock::new();
@@ -706,7 +706,7 @@ fn recording_opt_in(value: Option<&str>) -> bool {
     })
 }
 
-/// Opt-in pending timing on this runtime. Adapted from ka1qux/clancy-larp
+/// Opt-in pending timing on this runtime. Adapted from ka1qux/clancy-gbtheflash
 /// 9be9ccf (GPL-3.0-or-later). Here list resets can be replayed by helpers,
 /// so the runner scopes the boost to the title's actual render phases.
 pub fn recording_priority_enabled() -> bool {

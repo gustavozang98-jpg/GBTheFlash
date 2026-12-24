@@ -69,8 +69,11 @@ def main():
     bin = stage / "bin"
     bin.mkdir(parents=True)
     copy_file(launcher / "gbtheflash-launcher.exe", stage / "GBTheFlash.exe")
+    copy_file(ROOT / "launcher/src-tauri/icons/icon.ico", stage / "GBTheFlash.ico")
     copy_file(runtime / "gbtheflash.exe", bin / "gbtheflash-runtime.exe")
-    (bin / "runtime.sha256").write_text(digest(bin / "gbtheflash-runtime.exe") + "\n", encoding="ascii")
+    runtime_hash = digest(bin / "gbtheflash-runtime.exe")
+    (bin / "runtime.sha256").write_text(runtime_hash + "\n", encoding="ascii")
+    (bin / "portgb-save-runtime.sha256").write_text(runtime_hash + "\n", encoding="ascii")
     copy_tree(runtime / "shader-replace", bin / "shader-replace")
     for name in ("D3D12", "dlss", "fsr", "streamline", "xess"):
         copy_tree(vendor / name, bin / name)
@@ -78,16 +81,26 @@ def main():
     copy_file(ROOT / "distribution/uw-options.ini", bin / "ultrawide/uw-options.ini")
     for name in ("SDL3.dll", "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"):
         copy_file(vendor / name, bin / name)
+    for name in ['ViceHook.dll', 'ViceHook.ini', 'vise-bundle.json', 'vise.ini', 'vise_core.dll', 'xinput1_4.dll', 'd3dcompiler_47.dll', 'mfg/MFGUnlocker.dll', 'mfg/README.md', 'LICENSE-LivelyNPCs.txt']:
+        copy_file(vendor / name, bin / name)
     copy_tree(python, bin / "python")
     for p in (ROOT / "runtime-scripts").glob("*.py"):
         copy_file(p, bin / p.name)
     copy_file(ROOT / "launcher/src/schema-f10.json", bin / "schema-f10.json")
+    defaults = ROOT / "distribution/defaults"
     settings = stage / "data/7952987A/settings.ini"
     settings.parent.mkdir(parents=True)
-    settings.write_text("[picture]\nresolution = default\nupscaler = off\nupscaler_mode = native\nframe_generation = off\nray_reconstruction = off\nneural_rendering = off\nps5_pro_profile = off\nhdr = off\n\n[untested]\n", encoding="utf-8")
-    (stage / "gbtheflash.ini").write_text("[inicializacao]\nultrawide_auto = true\ncoleta_automatica = false\n", encoding="utf-8")
-    (stage / "options.ini").write_text("frame_rate = 60\nstream_budget = default\n", encoding="utf-8")
-    copy_file(ROOT / "distribution/bindings.ini", stage / "bindings.ini")
+    copy_file(defaults / "settings.ini", settings)
+    copy_file(defaults / "gbtheflash.ini", stage / "gbtheflash.ini")
+    copy_file(defaults / "options.ini", stage / "options.ini")
+    copy_file(defaults / "mods-portgb.json", bin / "mods-portgb.json")
+    copy_file(defaults / "mod-configuracoes.json", bin / "mod-configuracoes.json")
+    copy_file(defaults / "perfil-preferido.json", bin / "perfil-preferido.json")
+    copy_tree(defaults / "mods", bin)
+    copy_file(defaults / "bindings.ini", stage / "bindings.ini")
+    copy_file(defaults / "controls.ini", stage / "controls.ini")
+    copy_file(defaults / "portgb.ini", stage / "portgb.ini")
+    copy_file(defaults / "viscord-pt-br.ini", stage / "viscord-pt-br.ini")
     copy_file(ROOT / "engine/LICENSE", stage / "licenses/GBTheFlash-GPL.txt")
     copy_file(ROOT / "launcher/LICENSE", stage / "licenses/GBTheFlash-Launcher-GPL.txt")
     copy_file(ROOT / "launcher/src/fonts/OFL.txt", stage / "licenses/Archivo-OFL.txt")

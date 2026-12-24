@@ -39,7 +39,7 @@
 //! placed whole in the same heap, over the pages of its own. The mappings
 //! go to the graphics queue ahead of the next submission's lists
 //! ([`send`]). A drive as a Series S: 389 MB for the 644 resources.
-//! (larpcity/larp#5693).
+//! (gbtheflashcity/gbtheflash#5693).
 //!
 //! **The members** are the title's objects at addresses in the pool
 //! ([`member`], at `crate::resource` `create_at_address`; [`gone`] at their
@@ -49,7 +49,7 @@
 //!
 //! **The layout** of a reservation is made at the first host copy asked
 //! for in it ([`texture`], [`buffer`]): each member's size and alignment
-//! from the device, the physical pages under it from `larp_hle`
+//! from the device, the physical pages under it from `gbtheflash_hle`
 //! (`crate::regions::pool_pages`), the members packed largest first at the
 //! lowest offset where everything they would overlap shares a page with
 //! them, and a heap of what that comes to. A host whose heaps hold one kind
@@ -69,7 +69,7 @@
 //! Lock order: [`STATE`] is taken under a texture's own lock
 //! (`crate::resource` `hosted`); a buffer's copy asks for its place with no
 //! lock of `crate::shadow`'s held. Under it only the reservations' lock
-//! (`crate::regions`) is taken, and `larp_hle`'s table of pages is
+//! (`crate::regions`) is taken, and `gbtheflash_hle`'s table of pages is
 //! asked without waiting for it. A place is fixed per member and nothing
 //! is reserved by asking: a copy made and let go unused (another thread's
 //! was stored first) leaves nothing behind.
@@ -217,7 +217,7 @@ struct Place {
 
 /// Where a host copy goes ([`texture`], [`buffer_where`]): placed in a heap at an
 /// offset, or reserved with its tiles mapped to the heap's tiles named
-/// ([`map`]) (larpcity/larp#5693).
+/// ([`map`]) (gbtheflashcity/gbtheflash#5693).
 pub(crate) enum Where {
     Placed(ID3D12Heap, u64),
     Tiled(ID3D12Heap, Arc<[u32]>),
@@ -467,7 +467,7 @@ pub(crate) fn gone(object: usize, address: usize) {
 
 /// Where the host copy of the texture at `address`, of host description
 /// `desc`, goes: placed in a heap or reserved with its tiles mapped
-/// (larpcity/larp#5693). `None`: it is made with memory of its own.
+/// (gbtheflashcity/gbtheflash#5693). `None`: it is made with memory of its own.
 pub(crate) fn texture(address: usize, desc: &D3D12_RESOURCE_DESC) -> Option<Where> {
     // RR must retain the G-buffer contents until its evaluation. These
     // targets need their own backing even before the first binding is seen.
@@ -486,7 +486,7 @@ fn rr_guide_exempt(needed: bool, object: usize, desc: &D3D12_RESOURCE_DESC) -> b
 }
 
 /// As [`texture`], for the host copy of the buffer at `address` of `size`
-/// bytes (on 64 KiB) (larpcity/larp#5693).
+/// bytes (on 64 KiB) (gbtheflashcity/gbtheflash#5693).
 pub(crate) fn buffer_where(address: usize, size: u64) -> Option<Where> {
     let found = place(address, &buffer_desc(size));
     if found.is_some() {
@@ -746,7 +746,7 @@ enum Why {
     NoHeap,
 }
 
-/// Adapted from ka1qux/clancy-larp adae0edb. Even a whole-page overlap
+/// Adapted from ka1qux/clancy-gbtheflash adae0edb. Even a whole-page overlap
 /// can destroy the previous frame's R11G11B10 scene colour. Keep the
 /// format separate on both packers, without disabling sharing globally.
 /// The existing byte and HDR limits can only restrict sharing further.
@@ -768,7 +768,7 @@ impl AliasPolicy {
             // Explicitly empty disables just this rule, leaving the older safeguards intact.
             own: own.map_or_else(|| vec![DXGI_FORMAT_R11G11B10_FLOAT.0], formats),
             whole: whole.map_or_else(Vec::new, formats),
-            // VODKA already gives each member its own memory on roomy cards.
+            // GBTHEFLASH already gives each member its own memory on roomy cards.
             // Do not raise the global overlap threshold on tight budgets.
             min: min.and_then(|v| v.trim().parse::<f64>().ok()).filter(|v| v.is_finite()).unwrap_or(0.0).clamp(0.0, 1.0),
             automatic: own.is_none(),
@@ -911,7 +911,7 @@ fn try_layout(
         size: u64,
         alignment: u64,
         heap: usize,
-        /// Console byte span and per-page sub-ranges (`larpcity/larp#1816`).
+        /// Console byte span and per-page sub-ranges (`gbtheflashcity/gbtheflash#1816`).
         bytes: u64,
         spans: Vec<([usize; 2], usize, usize)>,
     }
@@ -1002,7 +1002,7 @@ fn try_layout(
     tracing::debug!(allocation_hits, allocation_queries, "alias pool: allocation requirement queries");
     let formats: Vec<_> = ones.iter().map(|o| o.desc.Format.0).collect();
     let mut shares = policy.sharing(&formats, &mut pages_of, &by_page, tiled);
-    // Issue #215 / larpcity #1816 (hasmangreg, ivorycrayon): two alias-pool members
+    // Issue #215 / gbtheflashcity #1816 (hasmangreg, ivorycrayon): two alias-pool members
     // that share a console physical page usually overlap on only part of their bytes,
     // and the title reads retained bytes from the non-overlapping part even across an
     // UNDEFINED barrier. Allowing arbitrary host overlap overwrote those bytes and
@@ -1075,7 +1075,7 @@ fn try_layout(
         // Tiles (module comment, "Tiled"): what cannot be reserved (depth
         // and stencil, which the host refuses in tiles; a 3D texture under
         // the third tier) is placed whole in the same heap
-        // (larpcity/larp#5693).
+        // (gbtheflashcity/gbtheflash#5693).
         let whole: Vec<bool> = ones
             .iter()
             .map(|o| {
@@ -1230,12 +1230,12 @@ fn try_layout(
         };
         crate::hostmem::heap(crate::hostmem::Pool::AliasPool, &heap);
         crate::host::name(&heap, || format!("the alias pool {:#x}+{:#x}, heap {n}", range.0, range.1 - range.0));
-        // larpcity #3789 / #4650: the pool's members are the title's render targets and
+        // gbtheflashcity #3789 / #4650: the pool's members are the title's render targets and
         // depth buffers. Left at WDDM's default priority on cards under 10 GiB, this heap
         // (about 0.5 GiB) is the first thing the system moves to PC memory when a new heap
         // needs room, and the wait for the card then stays at ~100 ms a frame (#4650:
         // 25.9 -> 7.7 fps without it, 26.5 -> 18-20 fps with it). Keep it at HIGH, as
-        // LarpCity does since v1.3.1-rc.2 (`LARP_RESIDENCY_ALIAS_POOL`, default on, `0`
+        // GBTheFlashCity does since v1.3.1-rc.2 (`GBTHEFLASH_RESIDENCY_ALIAS_POOL`, default on, `0`
         // turns it off).
         if alias_pool_high()
             && let Ok(dev1) = host.device.cast::<ID3D12Device1>()
@@ -1795,7 +1795,7 @@ pub(crate) fn report() {
 }
 
 /// Whether the alias pool uses 64 KiB reserved/tiled resources (`#5693`) on
-/// supported GPUs (`LARP_ALIAS_TILED`: default on; `0` falls back to placed).
+/// supported GPUs (`GBTHEFLASH_ALIAS_TILED`: default on; `0` falls back to placed).
 fn alias_tiled() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| {
@@ -1809,7 +1809,7 @@ fn alias_tiled() -> bool {
 }
 
 /// Whether the alias pool's heaps are kept at `D3D12_RESIDENCY_PRIORITY_HIGH`
-/// (`LARP_RESIDENCY_ALIAS_POOL`: unset or anything but `0` is on), on every card.
+/// (`GBTHEFLASH_RESIDENCY_ALIAS_POOL`: unset or anything but `0` is on), on every card.
 fn alias_pool_high() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| {
@@ -1821,7 +1821,7 @@ fn alias_pool_high() -> bool {
 }
 
 /// Whether alias-pool host overlaps are bounded to each pair's common console bytes
-/// (`LARP_ALIAS_OVERLAP_LIMIT`: unset or anything but `0` is on; issue #215 / larpcity #1816).
+/// (`GBTHEFLASH_ALIAS_OVERLAP_LIMIT`: unset or anything but `0` is on; issue #215 / gbtheflashcity #1816).
 fn alias_overlap_limit() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| {
@@ -1901,7 +1901,7 @@ fn incompatible_tiled_2d_pair(
     is_hdr_float_rw(a) && is_hdr_float_rw(b) && (bytes_a != bytes_b || common() < bytes_a)
 }
 
-// Adapted from VODKA v0.9.0-rc.2 (GPL-3.0-or-later), poolheap.rs.
+// Adapted from GBTHEFLASH v0.9.0-rc.2 (GPL-3.0-or-later), poolheap.rs.
 // Resolve larger conflicts first so detaching one texture does not force
 // additional compatible textures out of the shared heap.
 fn isolate_tiled_conflicts(
@@ -2220,7 +2220,7 @@ mod overlap_tests {
 
 #[cfg(test)]
 mod tiled_layout_tests {
-    // Ported from larpcity/larp#5693.
+    // Ported from gbtheflashcity/gbtheflash#5693.
     use super::*;
 
     #[test]

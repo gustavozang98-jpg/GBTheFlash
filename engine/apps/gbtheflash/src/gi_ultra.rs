@@ -1,5 +1,5 @@
-//! Ultra GI reflection ranges, adapted from aqu1nex (VODKA #533),
-//! Nerr/larp-nerr f73e22b and sov87's larp-rt-ultra.
+//! Ultra GI reflection ranges, adapted from aqu1nex (GBTHEFLASH #533),
+//! Nerr/gbtheflash-nerr f73e22b and sov87's gbtheflash-rt-ultra.
 //! Each frame reset computes reciprocals of the three range lengths.
 //! The unused Ultra preset ships with three zero denominators.
 

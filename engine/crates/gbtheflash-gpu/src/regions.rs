@@ -4,7 +4,7 @@
 //! `XMemVirtualAlloc`'s flags name the processors that reach it (CPU, GPU or
 //! both) and its protection carries, above the host's bits, the GPU's access
 //! (none, read-only, read-write), write-combining and coherence. The host has
-//! no such bits and `larp_hle` drops them when it makes the reservation;
+//! no such bits and `gbtheflash_hle` drops them when it makes the reservation;
 //! this table keeps them, by address.
 //!
 //! In diagnostics builds it also counts, per reservation, what this crate
@@ -990,13 +990,13 @@ pub(crate) fn pool_range_of(address: usize) -> Option<(usize, usize)> {
 
 /// The pages of title memory in `[from, to)` that show a physical page now,
 /// in address order, each with that page's name ([`MappedPages`]). `None`
-/// where `larp_hle` cannot say without waiting, or gave no way to ask.
+/// where `gbtheflash_hle` cannot say without waiting, or gave no way to ask.
 pub(crate) fn pool_pages(from: usize, to: usize) -> Option<Vec<(usize, [usize; 2])>> {
     let mut pages = Vec::new();
     MAPPED_PAGES.get()?(from, to, &mut pages).then_some(pages)
 }
 
-/// What `larp_hle`, which maps the title's physical pages
+/// What `gbtheflash_hle`, which maps the title's physical pages
 /// (`XMemMapPhysicalPages`), says is mapped in `[from, to)` now: for each
 /// 64 KiB page of title memory there that shows a physical page, its
 /// address and that page as two numbers, the same for one physical page
@@ -1004,10 +1004,10 @@ pub(crate) fn pool_pages(from: usize, to: usize) -> Option<Vec<(usize, [usize; 2
 /// it cannot say now without waiting.
 pub type MappedPages = fn(from: usize, to: usize, out: &mut Vec<(usize, [usize; 2])>) -> bool;
 
-/// [`MappedPages`], once `larp_hle` gives it ([`mapped_pages_from`]).
+/// [`MappedPages`], once `gbtheflash_hle` gives it ([`mapped_pages_from`]).
 static MAPPED_PAGES: std::sync::OnceLock<MappedPages> = std::sync::OnceLock::new();
 
-/// `larp_hle` gives the way to ask what physical pages are mapped where
+/// `gbtheflash_hle` gives the way to ask what physical pages are mapped where
 /// ([`MappedPages`]): for the alias pool's layout on the host
 /// ([`pool_pages`]) and its line ([`log_pool`]).
 pub fn mapped_pages_from(pages: MappedPages) {
@@ -1024,7 +1024,7 @@ pub fn mapped_pages_from(pages: MappedPages) {
 /// resources whose passes do not overlap; a host copy is memory of its own
 /// per resource.
 ///
-/// `LARP_ALIAS_POOL_DUMP=1`: with it, a line for each resource of the
+/// `GBTHEFLASH_ALIAS_POOL_DUMP=1`: with it, a line for each resource of the
 /// pool the layer knows (`all`: every texture whose object lies in it,
 /// with its host copy's bytes or 0 and its kind; and the buffers' host
 /// copies), with the physical pages under it as numbers of this dump's own
@@ -1081,7 +1081,7 @@ pub(crate) fn log_pool(textures: &[(usize, usize, u64)], all: &[(usize, usize, u
     let pages = match MAPPED_PAGES.get() {
         None => "physical pages not known: gbtheflash_hle gave no way to ask".to_owned(),
         Some(ask) => {
-            // Asked with no lock of ours held: `larp_hle` calls into
+            // Asked with no lock of ours held: `gbtheflash_hle` calls into
             // this crate under its own lock.
             let mut mapped = Vec::new();
             let known = pool.iter().all(|&(from, to)| ask(from, to, &mut mapped));

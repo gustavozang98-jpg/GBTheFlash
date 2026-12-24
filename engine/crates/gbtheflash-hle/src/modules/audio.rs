@@ -124,7 +124,7 @@ struct Heap {
 
 // Hold the mapping only to register a packet range or perform a short write.
 // ApuFree may unmap during extraction, and the mixer can notify even within
-// the same allocation. See AntoanBG3, larpcity/larp#2034.
+// the same allocation. See AntoanBG3, gbtheflashcity/gbtheflash#2034.
 static HEAP: RwLock<Heap> = RwLock::new(Heap {
     blocks: BTreeMap::new(),
     by_apu: BTreeMap::new(),
@@ -541,7 +541,7 @@ struct Voice {
     /// Decoded samples and encoded bytes of one frame.
     frame: Vec<i16>,
     encoded: Vec<u8>,
-    /// Within-packet frame index for O(1) sequential XMA reads (LarpCity `#3828`).
+    /// Within-packet frame index for O(1) sequential XMA reads (GBTheFlashCity `#3828`).
     frame_cursor: xma::PacketCursor,
     /// Samples per channel still to drop (start or loop subframe skips).
     skip: usize,
@@ -711,7 +711,7 @@ mod count {
         counter.fetch_add(1, Relaxed);
     }
 
-    /// The report's line (`larp_gpu::on_report`); none while no context is
+    /// The report's line (`gbtheflash_gpu::on_report`); none while no context is
     /// enabled and no command came.
     pub(super) fn report() {
         let [enables, disables, zero, other, wait, pass, rest] =

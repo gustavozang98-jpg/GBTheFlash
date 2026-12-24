@@ -17,7 +17,7 @@ pub struct Function {
 }
 
 /// Streamed buffers on the card as pieces of the layer's buffers
-/// (`larp_gpu` `pieces`, `apps/larp` `pieces.rs`): the title functions
+/// (`gbtheflash_gpu` `pieces`, `apps/gbtheflash` `pieces.rs`): the title functions
 /// that give a buffer object its GPU address or read one, replaced whole
 /// (each with its first instructions, compared before the replacement's
 /// jump is written over them), the loads of +0x18 as a GPU address
@@ -172,7 +172,7 @@ pub struct StreamedChunks {
 }
 
 /// The write-combined heap's write windows: where a buffer there is
-/// written by the CPU and where it stops being written (`larp_gpu`
+/// written by the CPU and where it stops being written (`gbtheflash_gpu`
 /// `wcheap`). `tex_lock` and `gbuf_create_resource`, whose events it hears
 /// too, are replaced whole with them inside ([`Pieces`]). The lock (`rage_tex_lock`, 64 bytes): +0 the pointer, +0x18
 /// the size (four bytes), +0x30 the resource, +0x3C the mode (a byte: 1
@@ -275,7 +275,7 @@ pub struct WatchedRings {
 /// The title's viewport records (`g_frame_viewports_q`), from which its
 /// post-processing pass takes the planes and the field of view it gives
 /// its upscaler: the camera of the frame being drawn, for frame generation
-/// (`larp_gpu::dlssfg`).
+/// (`gbtheflash_gpu::dlssfg`).
 #[derive(Debug, Clone, Copy)]
 pub struct Viewports {
     /// Offset in the image of the records, and the size of one.
@@ -368,7 +368,7 @@ pub struct RangeAllocator {
     pub head_b: usize,
 }
 
-/// The title's pick of its upscaler (`LARP_UPSCALER`, `larp_gpu::dlss`).
+/// The title's pick of its upscaler (`GBTHEFLASH_UPSCALER`, `gbtheflash_gpu::dlss`).
 #[derive(Debug, Clone, Copy)]
 pub struct UpscalerMode {
     /// `frame_upscaler_pick_mode() -> u32`: 7 (FidelityFX) when the device
@@ -399,8 +399,8 @@ pub struct UpscalerMode {
 }
 
 /// The textures the card writes and the title's CPU reads by address
-/// (`larp_gpu` `copyback::buffers`): the title functions
-/// `apps/larp` `copyback.rs` replaces whole (each with its first
+/// (`gbtheflash_gpu` `copyback::buffers`): the title functions
+/// `apps/gbtheflash` `copyback.rs` replaces whole (each with its first
 /// instructions, compared before the replacement's jump is written), the
 /// query step's call it retargets, the title functions and globals the
 /// replacements use, and the points where the diagnostics check judges the
@@ -454,7 +454,7 @@ pub use crate::mips::CallSite;
 
 /// The rain collision volume's height range, read by the height map's
 /// build after the next tick may have rewritten it
-/// (`larp_hle::rainrange`): where the layer copies it and the two reads
+/// (`gbtheflash_hle::rainrange`): where the layer copies it and the two reads
 /// it points at the copy.
 #[derive(Debug, Clone, Copy)]
 pub struct RainHeightRange {
@@ -547,7 +547,7 @@ pub struct WaterSetB {
 }
 
 /// The video player's statement that a decoded frame is complete, which
-/// the texture events (`larp_gpu` `texevents`) hear for the movie's
+/// the texture events (`gbtheflash_gpu` `texevents`) hear for the movie's
 /// planes: the decoder writes them through pointers it keeps, with no
 /// lock.
 #[derive(Debug, Clone, Copy)]
@@ -578,7 +578,7 @@ pub struct VideoPlanes {
 }
 
 /// Mip streaming's decisions, for the diagnostics counts that follow each
-/// mip slot (`larp_gpu` `texevents` `mips`). Read in the title's code;
+/// mip slot (`gbtheflash_gpu` `texevents` `mips`). Read in the title's code;
 /// a mip slot is named by the u16 at texinfo+6, the index into the slot array.
 #[derive(Debug, Clone, Copy)]
 pub struct MipCounts {
@@ -697,7 +697,7 @@ pub struct SettingsManager {
 }
 
 /// The streaming pager's entry points, which the layer's allocator
-/// (`larp_gpu::pager`) replaces whole: every call the rest of the title
+/// (`gbtheflash_gpu::pager`) replaces whole: every call the rest of the title
 /// makes into the pager for memory, and the readback's destination, which
 /// decides between a copy and a read in place by the pager's windows. Each
 /// `entry` is the function's first whole instructions, compared before the
@@ -790,7 +790,7 @@ pub struct GlobalTables {
 }
 
 /// What describes the title's descriptor tables to the layer
-/// (`larp_gpu` `tablefill`).
+/// (`gbtheflash_gpu` `tablefill`).
 /// A transient table is filled whole by one of two functions and
 /// bound right after, in the same call on the same thread; the persistent
 /// tables of the global blocks are objects made once at the title's init.
@@ -834,7 +834,7 @@ pub struct RenderPhases {
 }
 
 /// The title's statements that a range of its graphics heap (regions R2 to
-/// R4) is written, for the heap as a card buffer (`larp_gpu` `heapfeed`).
+/// R4) is written, for the heap as a card buffer (`gbtheflash_gpu` `heapfeed`).
 /// Each function is reached only by direct
 /// calls, a function pointer or a jump to its entry, and none has an
 /// inlined copy, so a detour at the entry sees every call.
@@ -906,7 +906,7 @@ pub struct HeapEvents {
     /// 116-byte ray-tracing hit record at `record`; `*geometry` is the
     /// material, and the record's dword at `hit_table_at` is not 0 when it
     /// names the material's texture-index table (H[n], which it stamps).
-    /// Detoured in diagnostics builds only (`larp_gpu` `tableslots`).
+    /// Detoured in diagnostics builds only (`gbtheflash_gpu` `tableslots`).
     pub hit_record: Function,
     pub hit_table_at: usize,
     /// `gpupool_record48_rebuild_q(set) -> u64`: writes one 48-byte record
@@ -1134,7 +1134,7 @@ pub struct RecordPool {
 
 /// TEMPORARY (phone audio): the title's speech functions, detoured in a
 /// diagnostics build to log each line played and each change of a speech
-/// sound's prepare result (`apps/larp` `hooks.rs` `speech`).
+/// sound's prepare result (`apps/gbtheflash` `hooks.rs` `speech`).
 #[derive(Debug, Clone, Copy)]
 pub struct Speech {
     /// `aud_speech_line_play_q(line, params) -> byte`: `line+48` points at
@@ -1149,7 +1149,7 @@ pub struct Speech {
     pub prepare_with_dsp: Function,
 }
 
-/// The title's fence wait and its default comparison helper (`larpcity/larp#4477`).
+/// The title's fence wait and its default comparison helper (`gbtheflashcity/gbtheflash#4477`).
 #[derive(Debug, Clone, Copy)]
 pub struct FenceWait {
     pub wait: Function,
@@ -1162,8 +1162,8 @@ pub struct FenceWait {
 /// through `ActivateSpatialAudioStream` and returns 0 when any step fails,
 /// which leaves the title silent. When `*force_stereo` (`title+0x9AE_A534`,
 /// `u8`) is non-zero the initializer forces stereo format selection.
-/// Detoured by `larp_hle::spatial_fallback` to diagnose COM failures and fall
-/// back to a working spatial endpoint (ported from larpcity/larp v1.3.0, #3179).
+/// Detoured by `gbtheflash_hle::spatial_fallback` to diagnose COM failures and fall
+/// back to a working spatial endpoint (ported from gbtheflashcity/gbtheflash v1.3.0, #3179).
 #[derive(Debug, Clone, Copy)]
 pub struct SpatialAudioInit {
     /// `aud_spatial_init_q(this, device, headphones, device_changed, config) -> u32`
@@ -1228,7 +1228,7 @@ pub struct Hooks {
     /// allocator object (null before it is made and after the device's end) whose vtable entry
     /// +0x48 takes (this, address) and returns, under a lock of the title's, the size of the
     /// range it handed out there, 0 for an address it did not hand out, and entry +0xC0 (this,
-    /// address) whether the address lies in its block (`larp_gpu::bvh`).
+    /// address) whether the address lies in its block (`gbtheflash_gpu::bvh`).
     pub bvh_arena: Option<usize>,
     /// Offset in the image of `g_mem_bvh_alloc_fail_count_q`: two qwords counting the title's
     /// failed allocations of structure memory (read by diagnostics builds).
@@ -1246,7 +1246,7 @@ pub struct Hooks {
     /// A leaf, and the one place every streamed texture's band is chosen:
     /// its five callers are the entity, sized, type-2 and drawable request
     /// paths, which cap the result by the view afterwards.
-    /// Replaced whole (`apps/larp` `hooks.rs`
+    /// Replaced whole (`apps/gbtheflash` `hooks.rs`
     /// `stream_band`).
     pub stream_band: Option<Function>,
     pub settings: Option<SettingsManager>,
@@ -1260,7 +1260,7 @@ pub struct Hooks {
     /// Send the mixer's zero-output branch through the stream manager's lock release.
     pub audio_mix_unlock: Option<Load>,
     pub first_person: Option<FirstPerson>,
-    /// From SAS CNF LARP LAUNCHER 1.4.2 (SASKOMANDO, GPL-3.0, 3c3ed03; via larpcity/larp #3362):
+    /// From SAS CNF GBTHEFLASH LAUNCHER 1.4.2 (SASKOMANDO, GPL-3.0, 3c3ed03; via gbtheflashcity/gbtheflash #3362):
     /// the jump to where the title turns the last frame's camera towards
     /// this one when the turn between them is above a rate (~330 deg/s)
     /// times the frame's time. Motion vectors are derived from that clamped
@@ -1282,7 +1282,7 @@ pub struct Hooks {
     /// earlier is followed by a new one. With 100h the constants lie on
     /// 256 bytes, which a constant buffer view on the PC must.
     pub constant_alignments: &'static [usize],
-    /// The aim and speed vignette's two blocks (`apps/larp` `hooks.rs` `aim_vignette`).
+    /// The aim and speed vignette's two blocks (`apps/gbtheflash` `hooks.rs` `aim_vignette`).
     pub aim_vignette: Option<AimVignette>,
     pub population: Option<Population>,
 }
@@ -1673,7 +1673,7 @@ const HOOKS: &[Hooks] = &[Hooks {
             rip_relative: &[],
         },
         lock_object: 0x76B_8E70,
-        // Same signatures as the lock calls in larp_hle::native_actions.
+        // Same signatures as the lock calls in gbtheflash_hle::native_actions.
         lock: Function { rva: 0x4B40, entry: &[0x41, 0x57, 0x41, 0x56, 0x56, 0x57], rip_relative: &[] },
         unlock: Function { rva: 0x4D9_DAB0, entry: &[0x48, 0x8B, 0x01, 0xFF, 0x49, 0x10], rip_relative: &[] },
         // cmp word [908F030h], cx; je short (the free node's head check).
@@ -2002,7 +2002,7 @@ const HOOKS: &[Hooks] = &[Hooks {
         prepare_sound: Function { rva: 0x2A9_B810, entry: &[0x41, 0x57, 0x41, 0x56, 0x41, 0x54], rip_relative: &[] },
         prepare_with_dsp: Function { rva: 0x2A9_C100, entry: &[0x41, 0x56, 0x56, 0x57, 0x55, 0x53], rip_relative: &[] },
     }),
-    // Ported from larpcity/larp v1.3.0 (#3179), same build.
+    // Ported from gbtheflashcity/gbtheflash v1.3.0 (#3179), same build.
     spatial_audio_init: Some(SpatialAudioInit {
         // push rbp; push r15; push r14; push r13; push r12; push rsi; push rdi; push rbx.
         init: Function {
@@ -2012,7 +2012,7 @@ const HOOKS: &[Hooks] = &[Hooks {
         },
         force_stereo_rva: 0x9AE_A534,
     }),
-    // SlyWater (vodka #930), from larpcity/larp #211. After taking the lock
+    // SlyWater (gbtheflash #930), from gbtheflashcity/gbtheflash #211. After taking the lock
     // at +0x4B40, the mixer tests [rdi+0x52C]. The original JE skips the
     // unlock. The normal exit passes the same manager in RCX to +0x4D9DAB0.
     audio_mix_unlock: Some(Load {
@@ -2198,7 +2198,7 @@ const HOOKS: &[Hooks] = &[Hooks {
 }];
 
 /// The title's first-person view, which no control of its reaches
-/// (`larp_hle::firstperson`). Seen working in this build on foot and in a
+/// (`gbtheflash_hle::firstperson`). Seen working in this build on foot and in a
 /// car (2026-12-04, under another layer, from the same hook). What did not
 /// work there: asking for the camera's hash at the camera switch
 /// (title+0x1DBBD50) or holding the director's phone flags (+0xBEB to
@@ -2218,8 +2218,8 @@ pub struct FirstPerson {
     pub view_mode_at: usize,
 }
 
-/// Dynamic weather progression and seasonal schedule fixes (`apps/larp`
-/// `weather.rs`). Ported from sov87/larp-weather-fix & LarpCity PR #3715
+/// Dynamic weather progression and seasonal schedule fixes (`apps/gbtheflash`
+/// `weather.rs`). Ported from sov87/gbtheflash-weather-fix & GBTheFlashCity PR #3715
 /// (maxdoorman, GPL-3.0-or-later).
 #[derive(Debug, Clone, Copy)]
 pub struct Weather {
@@ -2239,7 +2239,7 @@ pub struct Weather {
     pub story_stages: [(u32, u32, u32); 5],
 }
 
-/// Title functions called by `apps/larp/src/weather.rs`, by offset in the image.
+/// Title functions called by `apps/gbtheflash/src/weather.rs`, by offset in the image.
 #[derive(Debug, Clone, Copy)]
 pub struct WeatherCalls {
     pub lock_mutex: usize,
@@ -2261,7 +2261,7 @@ pub struct WeatherCalls {
     pub days_since_year: usize,
 }
 
-/// Title globals read or updated by `apps/larp/src/weather.rs`, by offset in the image.
+/// Title globals read or updated by `apps/gbtheflash/src/weather.rs`, by offset in the image.
 #[derive(Debug, Clone, Copy)]
 pub struct WeatherGlobals {
     pub story_cond_slots: usize,
@@ -2296,7 +2296,7 @@ pub struct WeatherGlobals {
     pub active_season_idx: usize,
 }
 
-/// The darker vignette when aiming or moving fast (the `aim_vignette` option, `apps/larp`
+/// The darker vignette when aiming or moving fast (the `aim_vignette` option, `apps/gbtheflash`
 /// `hooks.rs` `aim_vignette`). title+0x49_6970 applies the exposure spot meter's modifiers by
 /// the camera's state: `SPOTMETER_aiming` when aiming and `SPOTMETER_fast` (or
 /// `_vignettefix`) when moving fast. Each brings a black vignette and moves the spot the
@@ -2321,7 +2321,7 @@ impl AimVignette {
     }
 }
 
-/// Population density getter functions in the title executable (`larp_hle::population`),
+/// Population density getter functions in the title executable (`gbtheflash_hle::population`),
 /// scaled on return to adjust ambient pedestrian crowds and road/parked traffic live.
 #[derive(Debug, Clone, Copy)]
 pub struct Population {

@@ -137,7 +137,7 @@ static QUEUE: Mutex<Queue> = Mutex::new(Queue::new());
 /// `QUEUE` when idle.
 static HAS_WAITING: AtomicBool = AtomicBool::new(false);
 
-/// `desc_view_pool_free` as it was (`apps/larp` `hooks`), as an address;
+/// `desc_view_pool_free` as it was (`apps/gbtheflash` `hooks`), as an address;
 /// 0 until the detour is placed.
 static PUSH: AtomicUsize = AtomicUsize::new(0);
 
@@ -155,7 +155,7 @@ const COUNTS: usize = 6;
 static FRAME: [AtomicU64; COUNTS] = [const { AtomicU64::new(0) }; COUNTS];
 static MOST: AtomicU64 = AtomicU64::new(0);
 static EARLY_SAID: AtomicU64 = AtomicU64::new(0);
-/// Adapted from lemonteaau's iceboerg00/larp-amd#209 via vodka-rdna
+/// Adapted from lemonteaau's iceboerg00/gbtheflash-amd#209 via gbtheflash-rdna
 /// 1d86ea3. A Radeon draw can still read the descriptor and its stride
 /// after the title has cleared the record. Keep a separate index because
 /// registration must precede that clear, before the slot enters QUEUE.

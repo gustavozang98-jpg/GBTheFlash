@@ -52,7 +52,7 @@ pub fn run(
     gbtheflash_hle::modules::dstorage::use_cache(cfg.cache_subdir("dstorage")?);
     let image = gbtheflash_loader::load(&prepared, &images)?;
     // The title's watchdog is fed while a draw or dispatch waits for its
-    // pipeline (`larp_gpu::pipeline`, "wait for every pipeline").
+    // pipeline (`gbtheflash_gpu::pipeline`, "wait for every pipeline").
     if let Some(heartbeat) = gbtheflash_loader::watchdog_heartbeat(image.base(), &prepared.original_hash) {
         gbtheflash_hle::modules::d3d12x::feed_watchdog_at(heartbeat);
     }
@@ -166,7 +166,7 @@ pub fn run(
         SleepInhibitGuard
     };
     // On-screen button prompts (PC keyboard key caps, PlayStation, or stock Xbox):
-    //   LARP_PROMPTS env var overrides; otherwise `Prompts` in `bindings.ini`
+    //   GBTHEFLASH_PROMPTS env var overrides; otherwise `Prompts` in `bindings.ini`
     //   (`auto` selects PC keyboard key caps whenever `bindings.ini` is active).
     {
         use gbtheflash_game::prompts::Style;
@@ -260,6 +260,9 @@ pub fn run(
     // The haptic hooks use the saved startup choice and must precede title execution.
     gbtheflash_hle::modules::gameinput::install_dualsense_triggers();
     gbtheflash_loader::report_crashes();
+    if gbtheflash_loader::enable_frame_batch_take(&hash, image.base()).is_some() {
+        tracing::info!("frame batch recovery enabled for verified title image");
+    }
     if std::env::var_os("GBTHEFLASH_PARACHUTE_GUARD").is_some_and(|value| value == "1") {
         if gbtheflash_loader::enable_parachute_guard(&hash, image.base()) {
             tracing::info!("parachute mission guard enabled");
@@ -346,7 +349,7 @@ pub fn run(
 }
 
 /// The title's calls into the console's ray-tracing structure builder
-/// (`XboxBvhBuilder.dll`) go to `larp_gpu::bvh`, which answers the prebuild with the host's
+/// (`XboxBvhBuilder.dll`) go to `gbtheflash_gpu::bvh`, which answers the prebuild with the host's
 /// sizes and the build, rehydrate and copy calls with host structures alone (the prebuild with
 /// the DLL's own when the host has no ray tracing), and the title's structure memory is the
 /// layer's buffers (`crate::hooks::bvh_memory`). Only if all four imports are there and both
@@ -385,8 +388,8 @@ fn bvh_builder(image: &gbtheflash_loader::LoadedImage, hash: &str) -> Result<()>
     Ok(())
 }
 
-/// Unless `LARP_UPSCALER=off`: the title's FidelityFX upscaler is answered
-/// by DLSS or FSR (`larp_gpu::dlss`, `larp_gpu::fsr`): the four
+/// Unless `GBTHEFLASH_UPSCALER=off`: the title's FidelityFX upscaler is answered
+/// by DLSS or FSR (`gbtheflash_gpu::dlss`, `gbtheflash_gpu::fsr`): the four
 /// FidelityFX imports go to the layer and the title's upscaler pick is
 /// detoured to the FidelityFX path. Everything is checked first (the build's
 /// hooks, the imports, NGX and AMD's runtime on the host device); each of
@@ -454,7 +457,7 @@ fn dlss(hash: &str, image: &gbtheflash_loader::LoadedImage) -> Result<bool> {
         // Frame generation goes by the upscaler dispatch's inputs.
         crate::hooks::camera_source(hash, image.base());
         // Each generator's answer: DLSS's where Streamline is set up,
-        // AMD's where its runtime loads (`larp_hle::ffx::prepare`).
+        // AMD's where its runtime loads (`gbtheflash_hle::ffx::prepare`).
         for line in gbtheflash_hle::dlssfg::prepare() {
             println!("dlss           {line}");
         }
@@ -472,7 +475,7 @@ fn apply_denoiser_patches(hash: &str, base: usize, _rr_active: bool) {
     // when Ray Reconstruction is active: disabling the reflection spatial
     // filters causes car-window red/salmon reflection artifacts and up to
     // 16-34% reflective-scene GPU regressions (PR #930 A/B). Explicit opt-in
-    // remains available via `LARP_TITLE_DENOISERS=0` or `=reflections`.
+    // remains available via `GBTHEFLASH_TITLE_DENOISERS=0` or `=reflections`.
     let (why, lists): (&str, &[&[gbtheflash_game::CodePatch]]) = if setting == "0" {
         ("GBTHEFLASH_TITLE_DENOISERS=0", &[build.denoiser_filters, build.denoiser_histories])
     } else if setting.eq_ignore_ascii_case("reflections") {

@@ -136,7 +136,7 @@ pub(crate) fn start() {
     static START: OnceLock<()> = OnceLock::new();
     START.get_or_init(|| {
         STATE.get_or_init(|| Mutex::new(State::default()));
-        if let Err(error) = std::thread::Builder::new().name("gbtheflash-resource-monitor".into()).spawn(|| {
+        if let Err(error) = std::thread::Builder::new().name("portgb-resource-monitor".into()).spawn(|| {
             let cores = std::thread::available_parallelism().map_or(1, usize::from);
             let mut previous = process_time().map(|t| (Instant::now(), t));
             loop {

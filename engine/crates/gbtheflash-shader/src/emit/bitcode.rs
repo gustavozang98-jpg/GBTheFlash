@@ -339,13 +339,13 @@ pub(crate) struct Module {
     /// Pixel blocks where the lowerer proved the quad executes together.
     whole_quad: HashSet<usize>,
     /// A pixel program ([`Self::set_pixel_stage`]): what the passes of
-    /// `LARP_GFX_REG_OPT` are for.
+    /// `GBTHEFLASH_GFX_REG_OPT` are for.
     pixel_stage: bool,
-    /// `LARP_ABI_WIDE_LOADS` and `LARP_GFX_REG_OPT` as this module takes
+    /// `GBTHEFLASH_ABI_WIDE_LOADS` and `GBTHEFLASH_GFX_REG_OPT` as this module takes
     /// them (`None`: as the environment says); tests set both ways.
     abi_wide: Option<bool>,
     gfx_reg: Option<bool>,
-    /// `LARP_WAVE_UNIFORM_OPT` as this module takes it, and whether the
+    /// `GBTHEFLASH_WAVE_UNIFORM_OPT` as this module takes it, and whether the
     /// host is NVIDIA's for it (`None`: as the process says).
     wave_uniform: Option<(bool, bool)>,
     /// Legacy products made in their exact form (`0 x anything = 0`) only
@@ -1071,7 +1071,7 @@ impl Module {
     /// Protect both the strict dataflow cone and local operations that can
     /// produce or consume non-finite values from `fast` and `FMad` contraction.
     pub(super) fn strict_fp_insts(&self) -> Vec<bool> {
-        // Cone split adapted from Arkenoz's vodka PR #1141 (1dad346e).
+        // Cone split adapted from Arkenoz's gbtheflash PR #1141 (1dad346e).
         // The walk uses the strict bit as its visited marker. Setting it for
         // local guards first would stop the walk before their operands.
         let mut strict = self.strict_fp_cone();
@@ -1280,7 +1280,7 @@ impl Module {
         self.blocks.len()
     }
 
-    /// Instructions made so far (`LARP_F16_NATIVE`'s operation counts).
+    /// Instructions made so far (`GBTHEFLASH_F16_NATIVE`'s operation counts).
     pub fn inst_count(&self) -> usize {
         self.insts.len()
     }

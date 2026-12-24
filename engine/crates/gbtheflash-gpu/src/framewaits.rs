@@ -1,5 +1,5 @@
 //! Where the title's frame stands in the layer, with the card's time
-//! summed (`LARP_CARD_TIMES`; nothing otherwise): what the frame line
+//! summed (`GBTHEFLASH_CARD_TIMES`; nothing otherwise): what the frame line
 //! cannot say when no thread and not the card is at its limit.
 //!
 //! The title's frame is a chain of its own threads:

@@ -1,4 +1,4 @@
-//! Diagnostics, `LARP_WATCH_PICKS`: what the view-heap slots a program
+//! Diagnostics, `GBTHEFLASH_WATCH_PICKS`: what the view-heap slots a program
 //! picks by an index hold when its draws are recorded, said when it changes.
 //!
 //! A program that picks a texture by an index it reads from memory (a
@@ -14,7 +14,7 @@
 //! draw: a slot that waits for its texture's host copy is made at the
 //! submission.
 //!
-//! `LARP_WATCH_PICKS=<hash>:u<n>:s<slot>+<dword>:<offset>[,<offset>...][:s<slot>+<dword>@<byte>]`
+//! `GBTHEFLASH_WATCH_PICKS=<hash>:u<n>:s<slot>+<dword>:<offset>[,<offset>...][:s<slot>+<dword>@<byte>]`
 //! (numbers decimal):
 //! - `<hash>`: the program (a prefix of its hash);
 //! - `u<n>`: the user data whose value is the byte offset of the table of

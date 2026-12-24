@@ -708,6 +708,39 @@ fn classify_driver_seat(veh_type: Option<u32>) -> Seat {
     }
 }
 
+// Tag indices are shared by all vehicles, but the game can replace or grow
+// the registry. Validate the cached slot before using it, including when the
+// registry is modified in place. Misses are deliberately not cached.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct TagLookupKey {
+    base: usize,
+    table: u64,
+    hashes: u64,
+    count: u32,
+    tag: u32,
+}
+
+fn tag_index(
+    cache: &std::cell::Cell<Option<(TagLookupKey, u32)>>,
+    key: TagLookupKey,
+    mut read_hash: impl FnMut(u32) -> u32,
+) -> Option<u32> {
+    if let Some((old_key, bit)) = cache.get() {
+        if old_key == key && bit < key.count && read_hash(bit) == key.tag {
+            return Some(bit);
+        }
+    }
+    cache.set(None);
+    let bit = (0..key.count).find(|&i| read_hash(i) == key.tag)?;
+    cache.set(Some((key, bit)));
+    Some(bit)
+}
+
+thread_local! {
+    static VEH_TAG_INDEX: std::cell::Cell<Option<(TagLookupKey, u32)>> =
+        const { std::cell::Cell::new(None) };
+}
+
 unsafe fn veh_has_tag(base: usize, veh_handle: u32, tag_hash: u32) -> bool {
     if (veh_handle & 0x003e_0000) != 0x0004_0000 {
         return false;
@@ -739,9 +772,13 @@ unsafe fn veh_has_tag(base: usize, veh_handle: u32, tag_hash: u32) -> bool {
             return false;
         }
         let max_bits = (limit as u32).min(4096);
-        let Some(bit) = (0..count).find(|&i| {
-            ((hashes + u64::from(i) * 4) as *const u32).read_unaligned() == tag_hash
-        }) else {
+        let key = TagLookupKey { base, table, hashes, count, tag: tag_hash };
+        let bit = VEH_TAG_INDEX.with(|cache| {
+            tag_index(cache, key, |i| {
+                ((hashes + u64::from(i) * 4) as *const u32).read_unaligned()
+            })
+        });
+        let Some(bit) = bit else {
             return false;
         };
         if bit >= max_bits {
@@ -795,6 +832,26 @@ mod tests {
 
     fn write_u32(buf: &mut [u8], off: usize, val: u32) {
         buf[off..off + 4].copy_from_slice(&val.to_ne_bytes());
+    }
+
+    #[test]
+    fn tag_lookup_reuses_only_a_verified_slot() {
+        let cache = std::cell::Cell::new(None);
+        let key = TagLookupKey { base: 1, table: 2, hashes: 3, count: 4, tag: 9 };
+        let mut hashes = [1, 2, 9, 4];
+        let mut reads = 0;
+        assert_eq!(tag_index(&cache, key, |i| { reads += 1; hashes[i as usize] }), Some(2));
+        assert_eq!(reads, 3);
+        reads = 0;
+        assert_eq!(tag_index(&cache, key, |i| { reads += 1; hashes[i as usize] }), Some(2));
+        assert_eq!(reads, 1);
+        hashes[2] = 3;
+        hashes[3] = 9;
+        assert_eq!(tag_index(&cache, key, |i| hashes[i as usize]), Some(3));
+        hashes[3] = 4;
+        assert_eq!(tag_index(&cache, key, |i| hashes[i as usize]), None);
+        hashes[0] = 9;
+        assert_eq!(tag_index(&cache, key, |i| hashes[i as usize]), Some(0));
     }
 
     #[test]

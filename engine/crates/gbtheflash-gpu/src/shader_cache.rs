@@ -2,13 +2,13 @@
 //! cache folder, keyed by the container's content, by the translator
 //! that translated it (the BLAKE3 of its sources and settings, [`build`]),
 //! and by the rules by hash that apply to the container's program
-//! (`larp_shader::emit::rules_for`), so a changed translator never serves
+//! (`gbtheflash_shader::emit::rules_for`), so a changed translator never serves
 //! an old translation, one that did not change keeps its translations
 //! through a rebuild, and a rule by hash edited, added or removed translates
 //! again only the programs it applies to. The screen effects the screen effect
 //! options leave out of a program are part of its key too, and only of the
 //! keys of the programs they change ([`postfx_key`]). Entries go through
-//! `larp-pipeline`'s content-addressed cache, which writes them
+//! `gbtheflash-pipeline`'s content-addressed cache, which writes them
 //! atomically. An unreadable entry is translated again, and a failed
 //! write leaves the translation usable by its caller.
 //!
@@ -130,7 +130,7 @@ pub fn pipeline_host() -> Result<gbtheflash_shader::emit::host::Host, String> {
 }
 
 /// Translates `container` through the disk shader cache using the exact same
-/// cache key as `larp run`.
+/// cache key as `gbtheflash run`.
 pub fn warm_container(container: &[u8]) -> Result<HostShader, String> {
     let hex = blake3::hash(container).to_hex();
     if replacement_abi(container, &hex[..16], None) {
@@ -179,11 +179,11 @@ pub fn stats() -> (u64, u64) {
 }
 
 /// What identifies this translator: the BLAKE3 of its sources
-/// (`larp_shader::sources`: the rules by hash are not among them, each
+/// (`gbtheflash_shader::sources`: the rules by hash are not among them, each
 /// program's key takes its own, [`translation_key`]), of this file (the entries' encoding), of
 /// the package version, and of the translation settings it runs with (the loop limit, the view heap's null slot and the
 /// end of the title's slots there, the clean-up passes, and every
-/// `LARP_` switch a translation reads, `larp_shader::SWITCHES`).
+/// `GBTHEFLASH_` switch a translation reads, `gbtheflash_shader::SWITCHES`).
 /// Feeds a Rust source file into `hash` with comments (`//...`, `/*...*/`) and
 /// inconsequential whitespace stripped so comment-only edits never invalidate
 /// the translated shader cache.
@@ -279,7 +279,7 @@ fn hash_source_normalized(hash: &mut blake3::Hasher, source: &str) {
 
 // Shared by the translation cache and the warm pipeline manifest.
 // Include the *effective* kill policy, which varies by Radeon generation
-// even when the environment is identical (vodka-rdna 48f5910).
+// even when the environment is identical (gbtheflash-rdna 48f5910).
 pub(crate) fn hash_amd_settings(hash: &mut blake3::Hasher) {
     if gbtheflash_shader::emit::host_is_amd() {
         hash.update(b"amd");
@@ -324,7 +324,7 @@ fn build() -> &'static [u8; 32] {
         hash.update(&gbtheflash_shader::emit::host_float_bits().to_le_bytes());
         hash_amd_settings(&mut hash);
         // And whether the host is NVIDIA's, whose graphics stages read user
-        // data at rows the driver cannot know (`larp_shader::emit::USER_ZERO`).
+        // data at rows the driver cannot know (`gbtheflash_shader::emit::USER_ZERO`).
         hash.update(&[u8::from(gbtheflash_shader::emit::host_nvidia())]);
         // So are the switches a translation reads: without them here a
         // run with a translator switch set is served the translations an
@@ -350,8 +350,8 @@ pub(crate) fn host_shader(container: &[u8]) -> Result<HostShader, String> {
     translation(container, Variant::Base, translate)
 }
 
-/// Stock-interface translation (`LARP_PROMOTE_CBVS`, `LARP_PROMOTE_SRVS`, and
-/// `LARP_PACKED_SHIFTS` disabled) cached separately for hand-written HLSL
+/// Stock-interface translation (`GBTHEFLASH_PROMOTE_CBVS`, `GBTHEFLASH_PROMOTE_SRVS`, and
+/// `GBTHEFLASH_PACKED_SHIFTS` disabled) cached separately for hand-written HLSL
 /// replacements and 64-DWORD root-signature fallback pipelines.
 pub(crate) fn host_shader_unpromoted(container: &[u8]) -> Result<HostShader, String> {
     let translate = |c: &[u8]| {
@@ -362,7 +362,7 @@ pub(crate) fn host_shader_unpromoted(container: &[u8]) -> Result<HostShader, Str
 }
 
 /// The quad mask variant of a pixel program's translation
-/// (`larp_shader::emit::translate_quad_masked`), from the cache when there
+/// (`gbtheflash_shader::emit::translate_quad_masked`), from the cache when there
 /// is one: an entry of its own, beside the program's translation.
 pub(crate) fn host_shader_quad_masked(container: &[u8]) -> Result<HostShader, String> {
     let translate = |c: &[u8]| gbtheflash_shader::emit::translate_quad_masked(c).map_err(|e| e.to_string());
@@ -456,29 +456,29 @@ static KEEP_HEAT_HAZE: AtomicBool = AtomicBool::new(true);
 static ASKED: OnceLock<Strips> = OnceLock::new();
 
 /// Keeps the title's depth of field (`kept`) or leaves it out of the programs that work out a
-/// circle of confusion (the `F10` `depth_of_field` row, `LARP_DEPTH_OF_FIELD`). Given by
-/// `larp_hle::settings` when it loads, before the title runs: read once, at the first
+/// circle of confusion (the `F10` `depth_of_field` row, `GBTHEFLASH_DEPTH_OF_FIELD`). Given by
+/// `gbtheflash_hle::settings` when it loads, before the title runs: read once, at the first
 /// translation, so a later ask changes nothing until the next start.
 pub fn ask_depth_of_field(kept: bool) {
     ask(&KEEP_DEPTH_OF_FIELD, kept, "depth_of_field", |s| s.dof);
 }
 
 /// Keeps the vignette of the title's final composite (`kept`) or leaves it out (the `F10`
-/// `vignette` row, `LARP_VIGNETTE`); as [`ask_depth_of_field`].
+/// `vignette` row, `GBTHEFLASH_VIGNETTE`); as [`ask_depth_of_field`].
 pub fn ask_vignette(kept: bool) {
     ask(&KEEP_VIGNETTE, kept, "vignette", |s| s.vignette);
 }
 
 /// Keeps the screen gradient behind the dark screen edges (`kept`) or leaves it out of the
 /// composite and of the local-exposure grid together (the `F10` `dark_edges` row,
-/// `LARP_DARK_EDGES`); as [`ask_depth_of_field`].
+/// `GBTHEFLASH_DARK_EDGES`); as [`ask_depth_of_field`].
 pub fn ask_dark_edges(kept: bool) {
     ask(&KEEP_DARK_EDGES, kept, "dark_edges", |s| s.gradient);
 }
 
 /// Keeps the heat-haze shimmer distortion (`kept`) or takes the built-in zero-heat-haze skip
 /// path in `PS_EarlyComposite_HeatHaze_*` and `CS_*ApplyDiffusionInScattering_HeatHaze` (the
-/// `F10` `heat_haze` row, `LARP_HEAT_HAZE`); as [`ask_depth_of_field`].
+/// `F10` `heat_haze` row, `GBTHEFLASH_HEAT_HAZE`); as [`ask_depth_of_field`].
 pub fn ask_heat_haze(kept: bool) {
     ask(&KEEP_HEAT_HAZE, kept, "heat_haze", |s| s.heat_haze);
 }
@@ -509,7 +509,7 @@ fn strips_of(depth_of_field: bool, vignette: bool, dark_edges: bool, heat_haze: 
 /// The screen effects left out, read once at the first translation (the settings ask before
 /// the title runs, [`ask_depth_of_field`]) and said then when any is. Ported from Darner's
 /// `darner-gpu` `shader_cache` (GPL-3.0-or-later, release v2026.12.04.01). The translator reads
-/// none of them, so they are not in `larp_shader::SWITCHES`: only the programs they change get
+/// none of them, so they are not in `gbtheflash_shader::SWITCHES`: only the programs they change get
 /// keys of their own ([`postfx_key`]).
 pub(crate) fn postfx_asked() -> Strips {
     *ASKED.get_or_init(|| {
@@ -535,7 +535,7 @@ pub(crate) fn postfx_asked() -> Strips {
 }
 
 /// Which of the screen effects asked to be left out ([`postfx_asked`]) change the program of
-/// `container` (`larp_shader::emit::postfx_strips_for`: only a program of exactly the shape
+/// `container` (`gbtheflash_shader::emit::postfx_strips_for`: only a program of exactly the shape
 /// looked for); none when none is asked, without a look at the container.
 pub(crate) fn postfx_strips(container: &[u8]) -> Strips {
     let asked = postfx_asked();
@@ -545,7 +545,7 @@ pub(crate) fn postfx_strips(container: &[u8]) -> Strips {
     gbtheflash_shader::emit::postfx_strips_for(container, asked)
 }
 
-/// The key part of a program's rules by hash (`larp_shader::emit::rules_for`), with the screen
+/// The key part of a program's rules by hash (`gbtheflash_shader::emit::rules_for`), with the screen
 /// effects left out of it: `rules` unchanged when none is, so every other program keeps its
 /// entry, whatever the options; else a digest of its own for each set of them, so a
 /// translation is never served to a run that leaves out other effects.
@@ -584,10 +584,10 @@ fn stripped(container: &[u8], id: &'static str, strips: Strips, out: &Result<Hos
 
 /// `diagnostics`: whether this build's translation of the container is one a
 /// build without the diagnostics feature does not make
-/// (`larp_shader::emit::differs_by_diagnostics`). Only those entries are
+/// (`gbtheflash_shader::emit::differs_by_diagnostics`). Only those entries are
 /// kept apart: every other translation is the same in both builds, which
 /// share them. `rules`: the digest of the rules by hash that apply to the
-/// container's program (`larp_shader::emit::rules_for`).
+/// container's program (`gbtheflash_shader::emit::rules_for`).
 fn cache_key(
     id: &'static str,
     build: &[u8; 32],
@@ -682,7 +682,7 @@ impl ShaderCache {
 }
 
 /// The cache file format's name. `VSH5`: adds promoted root/table bindings,
-/// `raw_uav_shift_base`, and `packed_shifts` (with VODKA's BLAKE3 entry digest);
+/// `raw_uav_shift_base`, and `packed_shifts` (with GBTHEFLASH's BLAKE3 entry digest);
 /// older formats are ignored and translated again.
 const MAGIC: &[u8; 4] = b"VSH5";
 const STAGES: [HwStage; 8] = [

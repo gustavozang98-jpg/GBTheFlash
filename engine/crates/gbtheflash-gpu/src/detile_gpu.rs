@@ -270,7 +270,7 @@ fn make_pass_for(device: &ID3D12Device) -> windows::core::Result<Pass> {
     }
 }
 
-/// Whether GPU detiling is on: `LARP_GPU_DETILE=0` (or `off`) is the
+/// Whether GPU detiling is on: `GBTHEFLASH_GPU_DETILE=0` (or `off`) is the
 /// kill-switch and keeps every mip on the CPU detile path. Read once; the
 /// switch is runtime-only and never enters a shader-cache key (the shader
 /// here is an internal FXC `cs_5_1` helper, not a title pipeline).

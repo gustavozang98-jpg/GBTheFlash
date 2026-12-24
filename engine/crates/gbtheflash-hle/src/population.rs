@@ -1,4 +1,4 @@
-//! Live crowd/traffic population scaling (`larp_game::hooks::Population`) for
+//! Live crowd/traffic population scaling (`gbtheflash_game::hooks::Population`) for
 //! reducing dense-scene CPU and draw overhead.
 //!
 //! Population density getters in the title return a `f32` multiplier in `xmm0`.
@@ -15,12 +15,17 @@ struct HookTargets {
     crowd_cap: &'static AtomicU32,
     crowd: &'static AtomicU32,
     traffic: &'static AtomicU32,
+    parked: &'static AtomicU32,
 }
+
+// An unset parked override follows the road-traffic multiplier.
+const FOLLOW_TRAFFIC: u32 = u32::MAX;
 
 struct PopulationState {
     crowd_scale_bits: AtomicU32,
     crowd_cap_scale_bits: AtomicU32,
     traffic_scale_bits: AtomicU32,
+    parked_scale_bits: AtomicU32,
     crowd_hooked: AtomicBool,
     traffic_hooked: AtomicBool,
     targets: OnceLock<HookTargets>,
@@ -41,6 +46,7 @@ impl PopulationState {
             crowd_scale_bits: AtomicU32::new(1.0_f32.to_bits()),
             crowd_cap_scale_bits: AtomicU32::new(1.0_f32.to_bits()),
             traffic_scale_bits: AtomicU32::new(1.0_f32.to_bits()),
+            parked_scale_bits: AtomicU32::new(FOLLOW_TRAFFIC),
             crowd_hooked: AtomicBool::new(false),
             traffic_hooked: AtomicBool::new(false),
             targets: OnceLock::new(),
@@ -52,11 +58,13 @@ impl PopulationState {
         crowd_cap: &'static AtomicU32,
         crowd: &'static AtomicU32,
         traffic: &'static AtomicU32,
+        parked: &'static AtomicU32,
     ) {
         let _ = self.targets.set(HookTargets {
             crowd_cap,
             crowd,
             traffic,
+            parked,
         });
         self.sync_targets();
     }
@@ -72,6 +80,7 @@ impl PopulationState {
             t.crowd_cap.store(self.effective_crowd_cap().to_bits(), Ordering::Release);
             t.crowd.store(self.effective_crowd().to_bits(), Ordering::Release);
             t.traffic.store(self.effective_traffic().to_bits(), Ordering::Release);
+            t.parked.store(self.effective_parked().to_bits(), Ordering::Release);
         }
     }
 
@@ -134,6 +143,27 @@ impl PopulationState {
         }
     }
 
+    fn set_parked(&self, scale: Option<f32>) {
+        let bits = match scale {
+            Some(v) if v.is_finite() && v >= 0.0 => clamp_scale(Some(v)).to_bits(),
+            _ => FOLLOW_TRAFFIC,
+        };
+        self.parked_scale_bits.store(bits, Ordering::Release);
+        self.sync_targets();
+    }
+
+    fn effective_parked(&self) -> f32 {
+        if !self.is_traffic_hooked() {
+            return 1.0;
+        }
+        let bits = self.parked_scale_bits.load(Ordering::Acquire);
+        if bits == FOLLOW_TRAFFIC {
+            self.traffic()
+        } else {
+            f32::from_bits(bits)
+        }
+    }
+
     fn crowd_status(&self) -> String {
         if self.is_crowd_hooked() {
             String::new()
@@ -157,8 +187,9 @@ pub fn set_hook_targets(
     crowd_cap: &'static AtomicU32,
     crowd: &'static AtomicU32,
     traffic: &'static AtomicU32,
+    parked: &'static AtomicU32,
 ) {
-    STATE.set_hook_targets(crowd_cap, crowd, traffic);
+    STATE.set_hook_targets(crowd_cap, crowd, traffic, parked);
 }
 
 /// Marks whether crowd (`ped_desired_scale`, `ped_density`, `ped_scenario_density`)
@@ -184,7 +215,7 @@ pub fn crowd_cap() -> f32 {
     STATE.crowd_cap()
 }
 
-/// Sets the live road & parked traffic density multiplier (`0.0..=1.5`, `None` -> `1.0`).
+/// Sets the live road traffic density multiplier (`0.0..=1.5`, `None` -> `1.0`).
 pub fn set_traffic(scale: Option<f32>) {
     STATE.set_traffic(scale);
 }
@@ -192,6 +223,11 @@ pub fn set_traffic(scale: Option<f32>) {
 /// Current requested vehicle traffic density multiplier.
 pub fn traffic() -> f32 {
     STATE.traffic()
+}
+
+/// Sets the parked-vehicle multiplier, or follows road traffic when unset.
+pub fn set_parked(scale: Option<f32>) {
+    STATE.set_parked(scale);
 }
 
 /// Status string for F10 `crowd_density` diagnostics when crowd hooks are unavailable.
@@ -240,13 +276,14 @@ mod tests {
         static TEST_CROWD_CAP: AtomicU32 = AtomicU32::new(1.0_f32.to_bits());
         static TEST_CROWD: AtomicU32 = AtomicU32::new(1.0_f32.to_bits());
         static TEST_TRAFFIC: AtomicU32 = AtomicU32::new(1.0_f32.to_bits());
+        static TEST_PARKED: AtomicU32 = AtomicU32::new(1.0_f32.to_bits());
 
         let state = PopulationState::new();
         let bits = |a: &AtomicU32| f32::from_bits(a.load(Ordering::Acquire));
 
         state.set_crowd(Some(0.4));
         state.set_traffic(Some(0.6));
-        state.set_hook_targets(&TEST_CROWD_CAP, &TEST_CROWD, &TEST_TRAFFIC);
+        state.set_hook_targets(&TEST_CROWD_CAP, &TEST_CROWD, &TEST_TRAFFIC, &TEST_PARKED);
         assert_eq!(bits(&TEST_CROWD_CAP), 1.0);
         assert_eq!(bits(&TEST_CROWD), 1.0);
         assert_eq!(bits(&TEST_TRAFFIC), 1.0);
@@ -255,10 +292,22 @@ mod tests {
         assert_eq!(bits(&TEST_CROWD_CAP), 1.0);
         assert_eq!(bits(&TEST_CROWD), 1.0);
         assert!((bits(&TEST_TRAFFIC) - 0.6).abs() < 1e-6);
+        assert!((bits(&TEST_PARKED) - 0.6).abs() < 1e-6);
+
+        state.set_parked(Some(0.25));
+        state.set_traffic(Some(0.9));
+        assert!((bits(&TEST_PARKED) - 0.25).abs() < 1e-6);
+        assert!((bits(&TEST_TRAFFIC) - 0.9).abs() < 1e-6);
+        state.set_parked(Some(-1.0));
+        assert!((bits(&TEST_PARKED) - 0.9).abs() < 1e-6);
+        state.set_parked(Some(0.25));
+        state.mark_hooked(true, false);
+        assert_eq!(bits(&TEST_PARKED), 1.0);
 
         state.mark_hooked(true, true);
         assert!((bits(&TEST_CROWD_CAP) - 0.4).abs() < 1e-6);
         assert!((bits(&TEST_CROWD) - 0.4).abs() < 1e-6);
-        assert!((bits(&TEST_TRAFFIC) - 0.6).abs() < 1e-6);
+        assert!((bits(&TEST_TRAFFIC) - 0.9).abs() < 1e-6);
+        assert!((bits(&TEST_PARKED) - 0.25).abs() < 1e-6);
     }
 }

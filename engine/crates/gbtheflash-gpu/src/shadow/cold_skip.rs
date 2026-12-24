@@ -1,5 +1,5 @@
 //! Refreshes of host copies that pass over title memory nothing was written in
-//! (`LARP_COLD_SKIP=0` disables, `LARP_COLD_SKIP=alt` alternates; on by default).
+//! (`GBTHEFLASH_COLD_SKIP=0` disables, `GBTHEFLASH_COLD_SKIP=alt` alternates; on by default).
 //!
 //! A refresh walks every 64 KiB page of its range and compares the asking the
 //! copy last took the page at with the asking that last found it written
@@ -18,7 +18,7 @@ use std::ops::Range;
 /// Pages of a chunk: 2 MiB of 64 KiB pages.
 pub(crate) const CHUNK_PAGES: usize = 32;
 
-/// `LARP_COLD_SKIP`: 0 off, 1 on (default), 2 alternating (`alt`).
+/// `GBTHEFLASH_COLD_SKIP`: 0 off, 1 on (default), 2 alternating (`alt`).
 pub(crate) fn mode() -> u8 {
     static MODE: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
     *MODE.get_or_init(|| {
@@ -38,7 +38,7 @@ pub(crate) fn fresh(taken: u64, write: u64) -> bool {
 }
 
 /// A journal shard's written pages (`page -> asking`) together with per-2 MiB
-/// chunk write marks when `LARP_COLD_SKIP` is active.
+/// chunk write marks when `GBTHEFLASH_COLD_SKIP` is active.
 pub(crate) struct Written {
     pages: BTreeMap<usize, u64>,
     marks: BTreeMap<usize, u64>,

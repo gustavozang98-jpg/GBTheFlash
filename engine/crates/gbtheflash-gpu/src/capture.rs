@@ -1,9 +1,9 @@
 //! Presented frames written to PNG files, to see what reaches the screen:
-//! with `LARP_CAPTURE=<folder>`, every frame whose number is a power of
+//! with `GBTHEFLASH_CAPTURE=<folder>`, every frame whose number is a power of
 //! two (the frames the log reports) is saved as `frame-<n>.png`, at half
 //! size. The target dumps, the operations, cells and bytes are in builds
-//! with diagnostics only: for the frames `LARP_CAPTURE_FRAMES` lists with
-//! `LARP_DUMP_TARGETS` set, and for a frame asked for on demand
+//! with diagnostics only: for the frames `GBTHEFLASH_CAPTURE_FRAMES` lists with
+//! `GBTHEFLASH_DUMP_TARGETS` set, and for a frame asked for on demand
 //! ([`key`], F7; or a file named `now` in the folder).
 
 use std::path::PathBuf;
@@ -19,7 +19,7 @@ pub(crate) fn folder() -> Option<&'static PathBuf> {
         .as_ref()
 }
 
-/// With `LARP_CAPTURE_SCENE=1`, read back the rendered scene plane directly
+/// With `GBTHEFLASH_CAPTURE_SCENE=1`, read back the rendered scene plane directly
 /// instead of the swap-chain back buffer (avoids occluded swap-chain reads).
 pub(crate) fn scene_only() -> bool {
     static SCENE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -35,7 +35,7 @@ fn full_res() -> bool {
 static NOW: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(u64::MAX);
 
 /// Whether `frame` is one asked for on demand: the frame of [`NOW`] and,
-/// with `LARP_CAPTURE_FRAMES=<n>`, the `n - 1` after it. For an event
+/// with `GBTHEFLASH_CAPTURE_FRAMES=<n>`, the `n - 1` after it. For an event
 /// no key press can be timed to (the first frames after a screen closes):
 /// the key is pressed ahead of it and the event falls inside the run of
 /// frames.
@@ -48,7 +48,7 @@ fn on_demand(frame: u64) -> bool {
     now != u64::MAX && frame >= now && frame - now < frames
 }
 
-/// The capture key was pressed (`larp_hle`'s input: F7, in builds with
+/// The capture key was pressed (`gbtheflash_hle`'s input: F7, in builds with
 /// diagnostics): a frame is captured whole: its picture, its operations
 /// and every target it writes ([`dump_targets`]; some thousand files,
 /// during which the title stands).
@@ -82,7 +82,7 @@ fn recorded(window: u64) -> Option<u64> {
     }
 }
 
-/// Frames listed in `LARP_CAPTURE_FRAMES` (comma-separated): saved
+/// Frames listed in `GBTHEFLASH_CAPTURE_FRAMES` (comma-separated): saved
 /// too, and their draws traced at debug level.
 pub(crate) fn listed(n: u64) -> bool {
     static LIST: std::sync::OnceLock<Vec<u64>> = std::sync::OnceLock::new();
@@ -94,7 +94,7 @@ pub(crate) fn listed(n: u64) -> bool {
                 .collect()
         })
         .contains(&n);
-    // `LARP_CAPTURE_WORLD`: also the 2nd and the 6th frame after the first
+    // `GBTHEFLASH_CAPTURE_WORLD`: also the 2nd and the 6th frame after the first
     // one that ran 500 draws or more (a title's first 3D frames: their
     // numbers depend on how long the menus were shown), and the 30th and
     // the 80th (the title opens with a cutscene made in the
@@ -220,13 +220,13 @@ static RING: std::sync::Mutex<std::collections::VecDeque<String>> =
 #[cfg(feature = "diagnostics")]
 const RING_LINES: usize = 6000;
 
-/// Whether `LARP_CAPTURE_WORLD` is set.
+/// Whether `GBTHEFLASH_CAPTURE_WORLD` is set.
 fn world_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("GBTHEFLASH_CAPTURE_WORLD").is_some())
 }
 
-/// The first frame that ran 500 draws or more (`LARP_CAPTURE_WORLD`).
+/// The first frame that ran 500 draws or more (`GBTHEFLASH_CAPTURE_WORLD`).
 static WORLD: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(u64::MAX);
 
 /// At the present of `frame`: the draws run on the host so far.
@@ -250,13 +250,13 @@ pub(crate) fn frame_drew(frame: u64, drawn: u64) {
 
 /// Whether frame `n` is saved.
 pub(crate) fn wanted(n: u64) -> bool {
-    // Before the world, with `LARP_CAPTURE_WORLD`: every 16th frame too
+    // Before the world, with `GBTHEFLASH_CAPTURE_WORLD`: every 16th frame too
     // (small pictures of menus, loading screens and title cards).
     let before_world = world_on() && n.is_multiple_of(16) && WORLD.load(std::sync::atomic::Ordering::Relaxed) == u64::MAX;
     // In the world: every 8th frame's picture, a timeline of the opening
     // cutscene (its shots do not fall on the same frame numbers from run to
     // run, so single frames cannot be compared between runs).
-    // `LARP_CAPTURE_WORLD_EVERY=<n>`: every nth instead (a fault that
+    // `GBTHEFLASH_CAPTURE_WORLD_EVERY=<n>`: every nth instead (a fault that
     // shows for a few frames).
     static EVERY: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
     let every = *EVERY.get_or_init(|| {
@@ -465,7 +465,7 @@ static TARGETS: std::sync::Mutex<Vec<(usize, std::sync::Arc<crate::resource::Hos
 
 /// Whether the targets, cells and bytes of what is recorded now (`window`:
 /// the frame the next present shows) are dumped: a capture asked for on
-/// demand ([`key`], the file `now`), or with `LARP_DUMP_TARGETS` set
+/// demand ([`key`], the file `now`), or with `GBTHEFLASH_DUMP_TARGETS` set
 /// every captured frame ([`recorded`]).
 #[cfg(feature = "diagnostics")]
 fn dumped(window: u64) -> bool {
@@ -512,7 +512,7 @@ pub(crate) fn dump_targets(frame: u64) {
     dump_bytes(frame);
 }
 
-/// One entry of `LARP_DUMP_DRAW_BYTES`: a shader hash (a prefix of it)
+/// One entry of `GBTHEFLASH_DUMP_DRAW_BYTES`: a shader hash (a prefix of it)
 /// and the views to read at an offset another view's word gives.
 #[cfg(feature = "diagnostics")]
 pub(crate) struct BytesWanted {
@@ -573,7 +573,7 @@ pub(crate) struct Pick {
 #[cfg(feature = "diagnostics")]
 pub(crate) const FOLLOW_MOST: u64 = 1 << 20;
 
-/// `LARP_DUMP_DRAW_BYTES=<hash>[:<follow>...][,...]`, parsed once.
+/// `GBTHEFLASH_DUMP_DRAW_BYTES=<hash>[:<follow>...][,...]`, parsed once.
 #[cfg(feature = "diagnostics")]
 fn bytes_switch() -> &'static [BytesWanted] {
     static WANTED: std::sync::OnceLock<Vec<BytesWanted>> = std::sync::OnceLock::new();
@@ -681,7 +681,7 @@ fn bytes_switch() -> &'static [BytesWanted] {
     })
 }
 
-/// The entries of `LARP_DUMP_DRAW_BYTES`, in a frame whose targets are
+/// The entries of `GBTHEFLASH_DUMP_DRAW_BYTES`, in a frame whose targets are
 /// dumped; `None` otherwise (and always with the switch unset).
 #[cfg(feature = "diagnostics")]
 pub(crate) fn bytes_wanted() -> Option<&'static [BytesWanted]> {
@@ -739,7 +739,7 @@ struct Bytes {
 #[cfg(feature = "diagnostics")]
 static BYTE_READS: std::sync::Mutex<Option<Bytes>> = std::sync::Mutex::new(None);
 
-/// With `LARP_DUMP_DRAW_BYTES`, before a draw (line `op` of the frame's
+/// With `GBTHEFLASH_DUMP_DRAW_BYTES`, before a draw (line `op` of the frame's
 /// operations) of `stage`: reads each of `views` in title memory now, and
 /// records on `list` copies of the host's bytes into the readback buffer,
 /// for `frame-<n>-bytes.txt` ([`dump_bytes`]). `notes`: lines to print
@@ -980,7 +980,7 @@ struct Cells {
 #[cfg(feature = "diagnostics")]
 static CELL_READS: std::sync::Mutex<Option<Cells>> = std::sync::Mutex::new(None);
 
-/// With `LARP_DUMP_TARGETS`, in a listed frame: records copies of a grid
+/// With `GBTHEFLASH_DUMP_TARGETS`, in a listed frame: records copies of a grid
 /// of pixels of `texture` (a bound render target of 8-bit colour, level 0)
 /// into the readback buffer, and gives the grid's first slot. Called before
 /// and after a draw, the two say which of the grid's pixels the draw

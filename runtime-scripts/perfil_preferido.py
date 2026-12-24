@@ -16,7 +16,7 @@ BINDINGS_PROFILE = BIN / "perfil-preferido-bindings.ini"
 PICTURE = ROOT / "data/7952987A/settings.ini"
 FILES = {
     "picture": PICTURE,
-    "startup": ROOT / "portgb.ini",
+    "startup": ROOT / "gbtheflash.ini",
     "options": ROOT / "options.ini",
     "bindings": ROOT / "bindings.ini",
     "controls": ROOT / "controls.ini",

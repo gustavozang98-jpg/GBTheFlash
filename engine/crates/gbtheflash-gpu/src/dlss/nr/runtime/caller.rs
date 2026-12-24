@@ -1,4 +1,4 @@
-//! Adapted from @Git-Uzair and @morphberry, larpcity/larp#3157 (31cad6e).
+//! Adapted from @Git-Uzair and @morphberry, gbtheflashcity/gbtheflash#3157 (31cad6e).
 //! Only the verified openNR image sees the alias, only on the thread inside
 //! a direct call, and only for an explicit query about the host executable.
 use std::cell::Cell;

@@ -1,5 +1,5 @@
 //! Title memory by address, for translated shaders that read and write
-//! through raw 40-bit addresses (`larp_shader::emit::SLOT_MEMORY`: the
+//! through raw 40-bit addresses (`gbtheflash_shader::emit::SLOT_MEMORY`: the
 //! title's programs that walk the console's ray-tracing structures, the
 //! only ones whose translations do; the structures lie in plain title
 //! memory, in no buffer object, and nothing builds them).
@@ -638,14 +638,18 @@ pub(crate) fn ready(
         names.finish(frame, epoch, NAME_EPOCH.load(std::sync::atomic::Ordering::Relaxed), complete);
     }
     let key = std::ptr::from_ref(heap) as usize;
-    if !m.heaps.contains_key(&key) {
-        // Held for the heap's life: not given back with a list's slots.
-        let base = heap.dynamic(COPIES + 1)?;
-        heap.null_raw_uav_at(base);
-        m.heaps.insert(key, HeapRun { base, shown: Vec::new(), handed: 0 });
-    }
     let (handed, copies) = (m.handed, &m.copies);
-    let run = m.heaps.get_mut(&key)?;
+    // The heap is normally already present. Look it up once on the bind
+    // path; reserve the slots only on the first use of this heap.
+    let run = match m.heaps.entry(key) {
+        std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
+        std::collections::hash_map::Entry::Vacant(entry) => {
+            // Held for the heap's life: not given back with a list's slots.
+            let base = heap.dynamic(COPIES + 1)?;
+            heap.null_raw_uav_at(base);
+            entry.insert(HeapRun { base, shown: Vec::new(), handed: 0 })
+        }
+    };
     if run.handed != handed {
         // Slots of numbers handed out (or given back) since: the copy that
         // has the number now, or the null view.

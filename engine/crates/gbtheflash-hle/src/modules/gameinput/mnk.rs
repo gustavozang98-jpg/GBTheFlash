@@ -1,4 +1,4 @@
-//! Mouse and keyboard as a pad, from `bindings.ini` (`LARP_MNK_BINDINGS`,
+//! Mouse and keyboard as a pad, from `bindings.ini` (`GBTHEFLASH_MNK_BINDINGS`,
 //! the file's path; unset or a file that does not read: off). Ported from
 //! Darner's `mnk.rs` (v2026.12.04.01): keys and mouse buttons press the
 //! pad's buttons, triggers and left stick as the file binds them; the
@@ -1212,7 +1212,7 @@ struct LiveStore {
 }
 
 /// Resolves an existing `bindings.ini` (env override -> package root -> exe dir ->
-/// `%LOCALAPPDATA%\larp`), or picks where to auto-create one when none exists.
+/// `%LOCALAPPDATA%\gbtheflash`), or picks where to auto-create one when none exists.
 fn resolve_bindings_path(
     env_path: Option<PathBuf>,
     exe_dir: Option<&Path>,
@@ -1243,8 +1243,8 @@ fn resolve_bindings_path(
             return (cand.clone(), true);
         }
     }
-    // None exist yet: prefer package root if `vodka.exe` lives in `bin\` beside
-    // `options.ini` or `series-x.cmd`, else beside `vodka.exe`, else `%LOCALAPPDATA%\larp`.
+    // None exist yet: prefer package root if `gbtheflash.exe` lives in `bin\` beside
+    // `options.ini` or `series-x.cmd`, else beside `gbtheflash.exe`, else `%LOCALAPPDATA%\gbtheflash`.
     if let Some(root) = parent_root
         && (root.join("options.ini").is_file() || root.join("series-x.cmd").is_file())
     {
@@ -1509,7 +1509,7 @@ pub(crate) fn set_prompt_mode(mode: PromptMode) -> Result<PathBuf, String> {
 }
 
 /// Maps `bindings.ini` bindings to `PadControl` (first choice first) for
-/// `larp_game::prompts::use_bound_keys`. Right-stick directions are omitted
+/// `gbtheflash_game::prompts::use_bound_keys`. Right-stick directions are omitted
 /// so camera-look prompts keep the stick/mouse picture.
 pub fn bound_keys() -> Vec<(gbtheflash_core::pad::PadControl, Vec<u8>)> {
     let Some(b) = load_bindings() else {
@@ -1752,6 +1752,10 @@ pub(crate) fn format_binding(control_key: &str) -> String {
     let Some(b) = load_bindings() else {
         return "(off)".to_owned();
     };
+    format_binding_for(&b, control_key)
+}
+
+fn format_binding_for(b: &Bindings, control_key: &str) -> String {
     let fmt_list = |vks: &[u8]| -> String {
         if vks.is_empty() {
             "(unbound)".to_owned()
@@ -1820,8 +1824,54 @@ pub(crate) fn set_binding(control_key: &str, vk: Option<u8>) -> Result<PathBuf, 
     mutate_key(control_key, aliases, &val)
 }
 
+fn preferred_bindings_text() -> &'static str {
+    static PERSONAL: OnceLock<String> = OnceLock::new();
+    PERSONAL.get_or_init(|| {
+        let personal = std::env::current_exe().ok()
+            .and_then(|p| p.parent().map(|d| d.join("perfil-preferido-bindings.ini")))
+            .and_then(|p| std::fs::read_to_string(p).ok())
+            .filter(|text| !text.trim().is_empty() && parse(text).is_ok());
+        personal.unwrap_or_else(|| include_str!("portgb-padroes-bindings.ini").to_owned())
+    })
+}
+
+fn preferred_bindings() -> &'static Bindings {
+    static PERSONAL: OnceLock<Bindings> = OnceLock::new();
+    PERSONAL.get_or_init(|| {
+        parse(preferred_bindings_text()).unwrap_or_else(|_| {
+            parse(DEFAULT_BINDINGS_INI).expect("stock bindings")
+        })
+    })
+}
+
+pub(crate) fn preferred_binding_text(key: &str) -> String {
+    format_binding_for(preferred_bindings(), key)
+}
+
+pub(crate) fn preferred_control_text(key: &str) -> Option<String> {
+    let b = preferred_bindings();
+    let toggle = |v| if v { "on".to_owned() } else { "off".to_owned() };
+    Some(match key {
+        "AimSensitivity" => format!("{:.4}", b.aim.sensitivity.unwrap_or(DEFAULT_AIM_SENSITIVITY)),
+        "Sensitivity" => format!("{:.3}", b.sensitivity),
+        "InvertY" => toggle(b.aim.invert_y),
+        "SprintMode" => b.sprint_mode.as_str().to_owned(),
+        "KeyboardDriving" => toggle(b.vehicle.keyboard_driving),
+        "VehicleAutoCenter" => match b.vehicle.auto_center {
+            AutoCenterMode::Off => "off",
+            AutoCenterMode::Auto => "auto (1.5s)",
+            AutoCenterMode::On => "on",
+        }.to_owned(),
+        "NativeActions" => toggle(b.native_actions.enabled),
+        "WheelWeaponSwitch" => toggle(b.native_actions.wheel_weapon_switch),
+        "AutoPadLayout" => toggle(b.auto_pad_layout),
+        "Prompts" => b.prompts.as_str().to_owned(),
+        _ => return None,
+    })
+}
+
 pub(crate) fn reset_defaults() -> Result<PathBuf, String> {
-    save_edit(|_| Ok(DEFAULT_BINDINGS_INI.to_owned()))
+    save_edit(|_| Ok(preferred_bindings_text().to_owned()))
 }
 
 /// The cursor is hidden: mouse and keyboard on, F10 closed, not unlocked via F6,
@@ -1914,7 +1964,7 @@ impl AnalogTriggers {
         }
         let dt = self.last.replace(now).map_or(0.0, |t| now.duration_since(t).as_secs_f32().min(0.1));
         for i in 0..2 {
-            // As in larpcity/larp #1579, a complete sweep takes 800 ms.
+            // As in gbtheflashcity/gbtheflash #1579, a complete sweep takes 800 ms.
             // Always start at half, even if a trim key is already down.
             self.pressure[i] = trim[i].map(|dir| match self.pressure[i] {
                 None => 0.5,
@@ -2844,7 +2894,7 @@ pub(super) fn update_pad_cursor(pad: bool, keyboard: bool) {
     }
 }
 
-/// The windows' message handler (`larp_gpu::on_window_input`): mouse
+/// The windows' message handler (`gbtheflash_gpu::on_window_input`): mouse
 /// buttons and the wheel noted, the buttons forgotten with the focus, and
 /// the cursor hidden over the client area while the look holds it. Every
 /// message but a hidden cursor's goes on to the window as before.
@@ -5001,7 +5051,7 @@ mod tests {
             resolve_bindings_path(None, Some(&bin), Some(&lad)),
             (tmp.join("bindings.ini"), false)
         );
-        // Dropping bindings.ini beside bin\larp.exe (old v2026.12.05 habit) is found automatically.
+        // Dropping bindings.ini beside bin\gbtheflash.exe (old v2026.12.05 habit) is found automatically.
         std::fs::write(bin.join("bindings.ini"), "A = Shift\n").unwrap();
         assert_eq!(
             resolve_bindings_path(None, Some(&bin), Some(&lad)),

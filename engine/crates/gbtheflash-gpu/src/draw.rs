@@ -715,7 +715,7 @@ pub(crate) struct State {
     /// ([`State::quad_class`]), until the title sets a mask or a pipeline.
     quad_classed: Option<(usize, Quad)>,
     /// The pixels of the quad the draw being bound enables, for its pixel
-    /// stage's dword (`larp_shader::emit::USER_QUAD_MASK`).
+    /// stage's dword (`gbtheflash_shader::emit::USER_QUAD_MASK`).
     quad_bits: u32,
     /// Diagnostics: a quad sample mask not all enabled was set and no draw has
     /// used it yet.
@@ -825,7 +825,7 @@ pub(crate) struct State {
     /// the fed heap copy, avoiding redundant `Shadow::refresh` calls on
     /// subsequent `BYTES_IN_HEAP` / fed-heap constant entries in release builds.
     fed_held: (u64, usize),
-    /// `HostList::id` for which `kept_ptrs`, `noted_pipelines`, and `kept_unk` apply (`larpcity/larp#4234`).
+    /// `HostList::id` for which `kept_ptrs`, `noted_pipelines`, and `kept_unk` apply (`gbtheflashcity/gbtheflash#4234`).
     kept_list: u64,
     /// Raw COM pointers already kept on `kept_list`.
     kept_ptrs: crate::host::FastSet<usize>,
@@ -3048,7 +3048,7 @@ fn program_of(pipeline: usize, t: &crate::pipeline::Translated) -> String {
         .map_or_else(|| "?".to_owned(), |s| s.shader.hash.to_string())
 }
 
-/// Cache-line-padded per-thread counter shards so concurrent `larp-list-*`
+/// Cache-line-padded per-thread counter shards so concurrent `gbtheflash-list-*`
 /// worker threads never ping-pong a shared cache line on every draw/dispatch.
 const DRAW_COUNTER_SHARDS: usize = 16;
 
@@ -5074,7 +5074,7 @@ impl State {
     }
 
     /// A user-data dword the host computes for a translated shader
-    /// (`larp_shader::emit::USER_MEMORY_BASE`, `USER_VIEW_ADDRESS`).
+    /// (`gbtheflash_shader::emit::USER_MEMORY_BASE`, `USER_VIEW_ADDRESS`).
     fn host_word(
         &self,
         compute: bool,
@@ -5650,7 +5650,7 @@ impl State {
             }
             // A program that reads title memory by address and traces no host structure walks
             // the console's structures, which nothing builds: the dispatch is dropped
-            // (`LARP_DROP_UNBUILT_RT=0` runs it).
+            // (`GBTHEFLASH_DROP_UNBUILT_RT=0` runs it).
             if plan.memory && !plan.structures && !crate::rt::walks_unbuilt(&stage.shader.hash) {
                 return false;
             }
@@ -6271,7 +6271,7 @@ impl State {
                     let offset = s.offset(a);
                     // Raw views start on 16 bytes: from the 16 bytes
                     // below, and the shader adds the rest to its offsets
-                    // (`larp_shader::emit::USER_VIEW_BIAS`).
+                    // (`gbtheflash_shader::emit::USER_VIEW_BIAS`).
                     let bias = offset & 15;
                     let len = s.left(a);
                     host.raw_uav_at(index, &s.buffer, offset - bias, len + bias);
@@ -6298,7 +6298,7 @@ impl State {
     /// no copy of title memory, nothing to bring up to date), or in the
     /// title buffer's host copy, brought up to date and held by the list
     /// ([`refresh_root_srv`]); from the 16 bytes below for a shader that
-    /// adds the rest (`larp_shader::emit::USER_VIEW_BIAS`). None, for
+    /// adds the rest (`gbtheflash_shader::emit::USER_VIEW_BIAS`). None, for
     /// zeros: a null address, no host copy, or an address not on 16 bytes
     /// of a shader that adds nothing (its every read would be shifted).
     ///
@@ -6353,7 +6353,7 @@ impl State {
 
     /// For a shader that reads buffers through descriptors from tables or
     /// the view heap: the GPU address of the bound view heap's table of raw
-    /// view shifts by host slot (`larp_shader::emit::SLOT_SHIFTS`), held
+    /// view shifts by host slot (`gbtheflash_shader::emit::SLOT_SHIFTS`), held
     /// by `list`.
     fn view_shifts(&mut self, list: &HostList) -> Option<u64> {
         let heap = self
@@ -6421,7 +6421,7 @@ impl State {
         // of one frame is seen a frame late.
         // Publish the frame stamp only after all descriptor updates and refresh
         // requests are recorded so concurrent list recorders on the same frame
-        // never skip the pass before refreshes are queued (larp #5504).
+        // never skip the pass before refreshes are queued (gbtheflash #5504).
         struct HeapPass<'a> {
             completed: &'a AtomicU64,
             stamp: u64,
@@ -7007,7 +7007,7 @@ impl State {
         CELLS_READ.with(|c| c.set((std::ptr::from_ref(list) as usize, target, after)));
     }
 
-    /// With `LARP_DUMP_DRAW_BYTES`, in a frame whose targets are dumped,
+    /// With `GBTHEFLASH_DUMP_DRAW_BYTES`, in a frame whose targets are dumped,
     /// after the draw's line in the frame's operations and before the draw:
     /// for each stage whose hash the switch names, the views its program
     /// reads, with where the host holds each one's bytes, to
@@ -7431,7 +7431,7 @@ impl State {
         text
     }
 
-    /// `LARP_WATCH_PICKS` (`crate::pickwatch`): for a stage of `p` that
+    /// `GBTHEFLASH_WATCH_PICKS` (`crate::pickwatch`): for a stage of `p` that
     /// is the watched program, the slots it picks by the indices in its
     /// table, each with what the host heap holds there now, and the four
     /// floats of its constants.
@@ -7487,7 +7487,7 @@ impl State {
     }
 
     /// The heap of the element stride table of the bound view heap
-    /// ([`larp_shader::emit::SLOT_STRIDES`]; diagnostics).
+    /// ([`gbtheflash_shader::emit::SLOT_STRIDES`]; diagnostics).
     #[cfg(feature = "diagnostics")]
     fn strides_heap(&self) -> Option<String> {
         let heap = self
@@ -9667,7 +9667,19 @@ impl State {
             let (mut carried, mut next_bytes) = (0u64, 0);
             let mut lasts_mask = 0u8;
             built.found.clear();
+            #[cfg(target_arch = "x86_64")]
+            let prefetch = {
+                static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                staged_here && captured.is_some() && *ON.get_or_init(|| opt_flag("GBTHEFLASH_STAND_PREFETCH"))
+            };
             for i in 0..built.entries.len() {
+                #[cfg(target_arch = "x86_64")]
+                if prefetch
+                    && let Some(words) = captured.and_then(|records| i.checked_add(3).and_then(|j| records.get(j)))
+                    && let Some(DecodedRecord::Staged(record)) = crate::descriptor::record_from_words(*words)
+                {
+                    crate::descriptor::stage::prefetch_entry(&record);
+                }
                 let e = built.entries[i];
                 let k = e & tablefill::INDEX;
                 let title = title(k);
@@ -10341,7 +10353,7 @@ impl State {
                 constants(index)
             }
             // A constant view: where its constants lie, for the shader's
-            // raw loads (`larp_shader::emit::SLOT_TABLES`).
+            // raw loads (`gbtheflash_shader::emit::SLOT_TABLES`).
             Some(View::Constant(address, size)) => match table_constants(list, host, &mut self.memo, &mut self.fed_held, address, size) {
                 Err(UploadUnavailable) => Entry::unavailable(read, host.title_null()),
                 Ok(Some(Constants::InHeap(units))) => {
@@ -11486,7 +11498,7 @@ fn entry_kind(entry: u32) -> ResourceType {
 
 /// The word of the table entry at `handle` if its record carries bytes of
 /// the fed heap (`crate::descriptor::stage::carried_bytes`): their place in
-/// the heap view (`larp_shader::emit::BYTES_IN_HEAP`), and the list's
+/// the heap view (`gbtheflash_shader::emit::BYTES_IN_HEAP`), and the list's
 /// read of them noted, as for a table's constants ([`table_constants`]):
 /// they are complete before the list is closed, and its submission goes
 /// behind their copies. No view is made and nothing is held; the word

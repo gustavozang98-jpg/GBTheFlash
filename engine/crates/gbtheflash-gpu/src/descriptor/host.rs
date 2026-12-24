@@ -75,19 +75,19 @@ pub(crate) struct HostHeap {
     too_long: std::sync::atomic::AtomicU32,
     /// View heaps: the bytes per element of the buffer view at each title
     /// slot, for shaders that pick a buffer by an index they compute
-    /// (`larp_shader::emit::SLOT_STRIDES`): an upload buffer of
+    /// (`gbtheflash_shader::emit::SLOT_STRIDES`): an upload buffer of
     /// `SLOT_STRIDES_COUNT` dwords, its GPU address and its mapping.
     strides: Option<(ID3D12Resource, u64, usize)>,
     /// View heaps: the bytes (0, 4, 8 or 12) by which the raw buffer view
     /// at each host slot begins before the console's view it was made from
-    /// (`larp_shader::emit::SLOT_SHIFTS`; 0 for any other view), written
+    /// (`gbtheflash_shader::emit::SLOT_SHIFTS`; 0 for any other view), written
     /// with the slot's descriptor ([`HostHeap::set_shift`]): as the
     /// stride table, `SLOT_STRIDES_COUNT` dwords, its GPU address and its
     /// mapping ([`Shifts`], which owns the backing buffer so clones such as
-    /// `stage::REGION` never outlive its mapping; larp #5488). Every slot of
+    /// `stage::REGION` never outlive its mapping; gbtheflash #5488). Every slot of
     /// the heap lies below that count.
     shifts: Option<(u64, std::sync::Arc<Shifts>)>,
-    /// Title slots holding buffer views (lock-free atomic bitset, `larpcity/larp#888`).
+    /// Title slots holding buffer views (lock-free atomic bitset, `gbtheflashcity/gbtheflash#888`).
     /// Such a view gets its host slot (and its memory a host copy) only when
     /// something reads it: a draw through a table, or [`HostHeap::buffer_slots`]
     /// for shaders that pick buffers from the whole heap.
@@ -125,7 +125,7 @@ pub(crate) enum By {
 }
 
 /// An empty record on Radeon can still have a live descriptor while
-/// slotfree holds the slot (lemonteaau's larp-amd#209 via vodka-rdna
+/// slotfree holds the slot (lemonteaau's gbtheflash-amd#209 via gbtheflash-rdna
 /// 1d86ea3). Only the heap pass needs to distinguish this from removal.
 pub(crate) enum Mirrored {
     Held,
@@ -328,8 +328,8 @@ impl AtomicChangeSet {
 /// `buffer` names the maker of a live buffer, or is None for a removal.
 /// The heap pass updates this very pick from the view it just made. Skip
 /// only its own insertion: a title write may already have queued the same
-/// slot since the pass took the changes. Adapted from iceboerg00/larp-amd
-/// 9fc9808c (larp-amd-refined d7f9d664, GPL-3.0), scoped to the producer.
+/// slot since the pass took the changes. Adapted from iceboerg00/gbtheflash-amd
+/// 9fc9808c (gbtheflash-amd-refined d7f9d664, GPL-3.0), scoped to the producer.
 fn queue_buffer_change(changed: &AtomicChangeSet, index: u32, buffer: Option<By>) {
     if buffer != Some(By::HeapPass) {
         changed.insert(index);
@@ -471,8 +471,8 @@ fn view_stride(view: &View) -> Option<u32> {
     })
 }
 
-// t255 layout adapted from lemonteaau's iceboerg00/larp-amd#209 via
-// VGLALALA/vodka-rdna 1d86ea3. Keep the original flags and slot tracking:
+// t255 layout adapted from lemonteaau's iceboerg00/gbtheflash-amd#209 via
+// VGLALALA/gbtheflash-rdna 1d86ea3. Keep the original flags and slot tracking:
 // a CBV has a discriminator on AMD, but never a raw buffer's element stride.
 fn stride_word(stride: Option<u32>, kind: u32, constant: bool, amd: bool) -> u32 {
     match stride {
@@ -568,7 +568,7 @@ pub(crate) fn probe_view_limit() {
         };
         // The replacement lighting shaders use the portable heap's fixed slots.
         // On Radeon, translating for the larger heap also crashes amdxc64
-        // on RT resolves (vodka-rdna 1e96b93). Other drivers keep the probe.
+        // on RT resolves (gbtheflash-rdna 1e96b93). Other drivers keep the probe.
         let probe = probe_large_heap(
             crate::host::on_wine(),
             gbtheflash_shader::emit::host_is_amd(),
@@ -609,7 +609,7 @@ const STAGED: u32 = 1 << 18;
 /// Where the title's slots end in a host view heap of
 /// `size` slots whose last one is null. The slot there is null too, what
 /// an index a shader computes into the heap past the title's reads
-/// (`larp_shader::emit::set_view_title_limit`); the single slots and
+/// (`gbtheflash_shader::emit::set_view_title_limit`); the single slots and
 /// the staged views follow it.
 pub(super) fn title_end(size: u32) -> u32 {
     size.saturating_sub(2 + SINGLES + STAGED)
@@ -671,7 +671,7 @@ impl HostHeap {
         let (heap, count, size) = if sampler {
             // A sampler heap of the most a host takes, whatever the title's
             // count: shaders that pick a sampler by an index they compute
-            // clamp it to 2,047 (`larp_shader::emit::Shader::heap_handle`),
+            // clamp it to 2,047 (`gbtheflash_shader::emit::Shader::heap_handle`),
             // and an index past a smaller heap read what the host had after
             // it. Under vkd3d-proton that stopped the card (an MMU fault in
             // the draw of PS_DecorationBlend, whose title heap has 128
@@ -1539,13 +1539,13 @@ impl HostHeap {
     /// Where the `size` bytes at title address `address` (a table's
     /// constant view's constants, a buffer view's bytes) lie in the heap
     /// view, in units of 16 bytes, if they lie in it on 16 bytes: what a
-    /// list's dword names with `larp_shader::emit::CONSTANTS_IN_HEAP`
+    /// list's dword names with `gbtheflash_shader::emit::CONSTANTS_IN_HEAP`
     /// or `BYTES_IN_HEAP`.
     ///
     /// The heap view is a raw view of the title's graphics heap fed in the
     /// card's memory (`crate::heapfeed`: its card buffer, from the heap's
     /// title buffer's start), at the first dynamic slot of a view heap
-    /// (`larp_shader::emit::heap_view_slot`, the same number in every
+    /// (`gbtheflash_shader::emit::heap_view_slot`, the same number in every
     /// translated shader). It is made once, at the first ask after the card
     /// buffer is made, and never made again or let go: an offset a list
     /// names stands for the run. Memory outside it has no offset (none),
@@ -2560,7 +2560,7 @@ impl HostHeap {
             }
             return Mirrored::Resolved(None);
         }
-        // Original VODKA lock-free fast path for already-published draw slots:
+        // Original GBTHEFLASH lock-free fast path for already-published draw slots:
         // avoids serializing all translator threads on `self.made` mutex when
         // the slot is unchanged (`for_draw && !again`).
         #[cfg(not(feature = "diagnostics"))]
@@ -2950,7 +2950,7 @@ impl HostHeap {
     }
 
     /// What a shader that picks title slot `index` of this view heap reads
-    /// there, in a line (diagnostics, `LARP_DUMP_DRAW_BYTES` `slot@`):
+    /// there, in a line (diagnostics, `GBTHEFLASH_DUMP_DRAW_BYTES` `slot@`):
     /// whether the host slot is null (it holds no resource: a null view,
     /// which reads zeros), else the resource it views (dimension, size,
     /// levels, format); the view it was made from, and whether that is the
@@ -3000,7 +3000,7 @@ impl HostHeap {
             return "a sampler heap".to_owned();
         }
         // A computed index is clamped to the end of the host's title slots
-        // (`larp_shader::emit::view_title_limit`), a null slot.
+        // (`gbtheflash_shader::emit::view_title_limit`), a null slot.
         let end = gbtheflash_shader::emit::view_title_limit();
         if end != 0 && index >= end {
             return format!(
@@ -3268,7 +3268,7 @@ pub(super) type Kept = Option<ID3D12Resource>;
 /// view begins
 /// on the 16 bytes at or below the view's start, with as many more dwords,
 /// and the shader adds that shift to every byte offset through the slot and
-/// takes it from the sizes it reports (`larp_shader::emit::SLOT_SHIFTS`,
+/// takes it from the sizes it reports (`gbtheflash_shader::emit::SLOT_SHIFTS`,
 /// [`HostHeap::set_shift`]): it reads the view's own bytes, and the ones
 /// before them are outside it. `None` where the bytes do not start on 4 or
 /// are not whole dwords. A view of no elements has no dwords (and is
@@ -3300,7 +3300,7 @@ fn raw_window(offset: u64, first: u64, count: u32, element: u32) -> Option<(u64,
 /// never read back.
 pub(crate) struct Shifts<B = ID3D12Resource> {
     /// Backing resource owning the mapped memory at `card`, kept alive for as
-    /// long as any `Arc<Shifts>` (including `stage::REGION`) exists (larp #5488).
+    /// long as any `Arc<Shifts>` (including `stage::REGION`) exists (gbtheflash #5488).
     buffer: B,
     card: *mut u32,
     /// The shift each dword holds (0, 4, 8 or 12: `raw_window`).
@@ -3621,7 +3621,7 @@ fn buffer_view_ok(
 /// view with no element inside keeps its count (and is refused).
 /// Bytes a typed buffer view reaches past the last element the title gave
 /// it, within its host copy ([`elements_inside`] still bounds it there; owned
-/// copies are whole 64 KiB; larp #5522 — fixes stale fog/cloud tiles in open sky).
+/// copies are whole 64 KiB; gbtheflash #5522 — fixes stale fog/cloud tiles in open sky).
 const VIEW_SLACK: u64 = 4096;
 
 /// `count` elements of `element` bytes, and [`VIEW_SLACK`] bytes more.
@@ -3766,7 +3766,7 @@ fn refusal(format: DXGI_FORMAT, first: u64, count: u32, raw: bool, unit: u64, wi
 /// for the typeless formats of 32-bit channels (R32G32B32A32, R32G32B32,
 /// R32G32, R32): its float one. The host takes no typeless typed view;
 /// translated shaders declare every typed buffer they read with float
-/// channels (`larp-shader` `emit/lower.rs`, `buffer_load_format_*`),
+/// channels (`gbtheflash-shader` `emit/lower.rs`, `buffer_load_format_*`),
 /// and a load of 32-bit channels converts nothing whatever the number
 /// format, so the float format gives the shader the title's bits as any
 /// of the family would. Narrower typeless formats (whose number format
@@ -3826,7 +3826,7 @@ pub(super) enum NotFed {
 /// buffer, registered over all of it, holds the view's buffer. So the bytes
 /// such a view reads are that copy's, at their place in it, whatever the
 /// title registers or releases meanwhile: a list names them by their place
-/// in the heap view (`larp_shader::emit::BYTES_IN_HEAP`, `crate::draw`)
+/// in the heap view (`gbtheflash_shader::emit::BYTES_IN_HEAP`, `crate::draw`)
 /// with no view made and no lookup, and no change can meet them.
 ///
 /// Typed views are left to [`make`]: a shader reads them through a typed

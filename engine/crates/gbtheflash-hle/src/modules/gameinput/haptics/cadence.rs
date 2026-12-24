@@ -1,4 +1,4 @@
-//! LARP_MIXER_CADENCE=1 observes the first live group with an output object
+//! GBTHEFLASH_MIXER_CADENCE=1 observes the first live group with an output object
 //! through the existing haptics hook. It never requests a hook or a player.
 //! The title can skip inactive groups. Even a long gap between visits to this
 //! group says nothing by itself about spatial render passes or underruns.

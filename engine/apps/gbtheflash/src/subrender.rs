@@ -1,12 +1,12 @@
 //! More recording threads than the title's build has: six to eight, or what
-//! `LARP_SUBRENDER_WORKERS` asks (6 to 8; 5 leaves the title as it is), plus
+//! `GBTHEFLASH_SUBRENDER_WORKERS` asks (6 to 8; 5 leaves the title as it is), plus
 //! a Dynamic LPT render-phase scheduler, 4-way Lighting phase split, phase 11
 //! split, and critical-path thread priority boost (Lighting & RT phase 78) on
 //! byte-verified retail `1.0.2.1`.
 //!
 //! Dynamic LPT scheduling, ready-aware worker pop, 4-way Lighting split,
-//! phase 11 split, and RT phase 78 boost are adapted from `larp-more-better` /
-//! `cuddlyblanket/larp-frontier` (GPL-3.0-or-later).
+//! phase 11 split, and RT phase 78 boost are adapted from `gbtheflash-more-better` /
+//! `cuddlyblanket/gbtheflash-frontier` (GPL-3.0-or-later).
 //!
 //! The title records its parallel render phases on five threads, a count
 //! compiled into it: its per-thread data are static arrays of five (by the
@@ -18,14 +18,14 @@
 //!
 //! 1. Every such array is moved to memory near the image with room behind
 //!    it, and every instruction that addresses it is aimed there
-//!    (`larp_loader::move_data`, which finds them itself and refuses on
+//!    (`gbtheflash_loader::move_data`, which finds them itself and refuses on
 //!    a count the build's table does not give). The first elements stay as
 //!    they are laid out, so the title's code for its own five is unchanged.
 //! 2. An added thread gets an index byte the build never used
-//!    (`larp_game::subrender`, `added`), so its elements lie in that
+//!    (`gbtheflash_game::subrender`, `added`), so its elements lie in that
 //!    room, and the title's indexed code serves it as written.
 //! 3. The setters that change "all six" are detoured to a thunk that runs
-//!    each again for every added element (`larp_loader`, `replay`), from
+//!    each again for every added element (`gbtheflash_loader`, `replay`), from
 //!    the first start of the recording threads on.
 //! 4. What the title counts or encodes by thread: the count itself, the
 //!    index byte a thread is given, the waiter's tag in a task's budget
@@ -39,7 +39,7 @@
 //!    longer and the added elements lie behind its end, or the array is
 //!    used at its end. Where the title builds or rewrites an array element
 //!    by element, with code written out for five, the added elements are
-//!    done right after its last (`larp_loader::call_after`): the same
+//!    done right after its last (`gbtheflash_loader::call_after`): the same
 //!    call, or a copy of the last element where the title makes them alike.
 //!
 //! Async compute is turned off by the title's own switch: each recording
@@ -303,6 +303,58 @@ mod tests {
     }
 
     #[test]
+    fn bounded_wave_selection_matches_stable_reference() {
+        for count in [0usize, 1, 6, 32, 127, 128] {
+            let tasks: Vec<_> = (0..count)
+                .map(|i| (1000 + i, ((i * 7919 + i / 3) % 17) as u32 * 400, i as u8))
+                .collect();
+            for mode in [LptMode::Off, LptMode::TopN(4), LptMode::Dynamic, LptMode::All] {
+                for limit in [0, 1, 4, 6, 128] {
+                    let threshold = match mode {
+                        LptMode::Off => u32::MAX,
+                        LptMode::TopN(_) => 1,
+                        _ => LPT_HEAVY_US,
+                    };
+                    let mut ranked: Vec<_> = (0..count).filter(|&i| tasks[i].1 >= threshold).collect();
+                    ranked.sort_by_key(|&i| (std::cmp::Reverse(tasks[i].1), i));
+                    ranked.truncate(limit);
+                    let mut expected: Vec<_> = ranked.iter().map(|&i| tasks[i].0).collect();
+                    expected.extend((0..count).filter(|i| !ranked.contains(i)).map(|i| tasks[i].0));
+                    let mut actual = [0usize; 128];
+                    assert_eq!(lpt_schedule_wave(&tasks, mode, limit, &mut actual), ranked.len());
+                    assert_eq!(&actual[..count], expected.as_slice());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn deferred_wakes_are_consumed_once() {
+        let (pending, deferred) = (AtomicUsize::new(0), AtomicUsize::new(0));
+        let events: [AtomicUsize; 16] = [const { AtomicUsize::new(0) }; 16];
+        for (slot, event) in events.iter().zip([10, 20, 0, 40]) {
+            slot.store(event, Ordering::Relaxed);
+        }
+        pending.store(4, Ordering::Relaxed);
+        assert_eq!(defer_wakes(&pending, &deferred), 4);
+        let mut woken = Vec::new();
+        assert_eq!(take_wakes(&pending, &events, |e| woken.push(e)), 0);
+        assert_eq!(take_wakes(&deferred, &events, |e| woken.push(e)), 4);
+        assert_eq!(woken, [10, 20, 40]);
+        assert_eq!(take_wakes(&deferred, &events, |e| woken.push(e)), 0);
+    }
+
+    #[test]
+    fn wake_deferral_requires_a_consistent_ring_with_room() {
+        assert!(may_defer_wake(6, 6, 40, 10, 50));
+        assert!(may_defer_wake(6, 6, 122, 100, 94));
+        assert!(!may_defer_wake(6, 6, 123, 100, 95));
+        assert!(!may_defer_wake(6, 6, 40, 10, 51));
+        assert!(!may_defer_wake(5, 6, 40, 10, 50));
+        assert!(!may_defer_wake(0, 0, 40, 10, 50));
+    }
+
+    #[test]
     fn default_recording_workers_scale_without_oversubscribing_six_core_cpus() {
         // <= 12T (4C/8T, 6C/12T, 6P+8E bound) -> 6 recording threads; 16T+ -> 8.
         assert_eq!(default_workers(8, 8), Some(6));
@@ -312,7 +364,7 @@ mod tests {
         assert_eq!(default_workers(8, 32), Some(8));
         assert_eq!(default_workers(5, 16), None);
 
-        // Explicit LARP_SUBRENDER_WORKERS always overrides the default scaling.
+        // Explicit GBTHEFLASH_SUBRENDER_WORKERS always overrides the default scaling.
         assert_eq!(resolve_workers(Some("8"), 8, 12), Some(8));
         assert_eq!(resolve_workers(Some("7"), 8, 12), Some(7));
         assert_eq!(resolve_workers(Some("5"), 8, 16), None);
@@ -711,7 +763,7 @@ mod tests {
         let mut image = vec![0xCCu8; 0x80];
         image[0x10..0x16].copy_from_slice(check.prefix);
         image[0x16..0x1F].copy_from_slice(&original);
-        // Valid `larp_loader::tls::thunks` entry for `rcx` (index = 2 -> disp = 16) at offset 0x40.
+        // Valid `gbtheflash_loader::tls::thunks` entry for `rcx` (index = 2 -> disp = 16) at offset 0x40.
         let mut rcx_thunk = [0u8; TLS_RCX_THUNK_LEN];
         rcx_thunk[..TLS_LOAD_LEN].copy_from_slice(&TLS_RCX_LOAD);
         rcx_thunk[TLS_LOAD_LEN..TLS_LOAD_LEN + 3].copy_from_slice(&TLS_RCX_THUNK_LEA);
@@ -724,7 +776,7 @@ mod tests {
         // SAFETY: `image` covers offsets 0..0x80 in every call below.
         assert!(unsafe { verify_tls_load_check(at(&image), &check) }.is_ok());
 
-        // Relocated exactly as `larp_loader::tls::patch` rewrites it: `call thunks[rcx]; nop4`.
+        // Relocated exactly as `gbtheflash_loader::tls::patch` rewrites it: `call thunks[rcx]; nop4`.
         let rel = ((0x40isize - (0x16isize + 5)) as i32).to_le_bytes();
         image[0x16] = 0xE8;
         image[0x17..0x1B].copy_from_slice(&rel);
@@ -977,7 +1029,7 @@ mod tests {
         P11_IN_FLIGHT.store(0, Ordering::Release);
     }
 
-    // Stands in for a title function whose `call larp_light_at_5120_target`
+    // Stands in for a title function whose `call gbtheflash_light_at_5120_target`
     // was replaced by a `jmp` to the split stub (`SiteHook::Jump`): the stub
     // must make the call itself, with the arguments and stack of the call
     // site, and come back to the instruction after it with the result.
@@ -1066,7 +1118,7 @@ mod tests {
             (7u64, 11u64, 0x1000_0100, 0xCAFE_BABE_0000_0001),
             (0xDEAD_BEEF, 42, 0x2000_0000, 0x0),
         ] {
-            // SAFETY: `TLS_LIGHT_ROLE == 0`, so `larp_light_at_3f` takes the passthrough path.
+            // SAFETY: `TLS_LIGHT_ROLE == 0`, so `gbtheflash_light_at_3f` takes the passthrough path.
             assert_eq!(unsafe { gbtheflash_test_site_3f(a, b, rbx_v, rdi_v) }, a.wrapping_mul(3) ^ b);
         }
     }
@@ -1140,7 +1192,7 @@ unsafe extern "C" {
 
 // One routine for each of the six instructions (`track_slots`), called in
 // its place: the instruction itself for a slot below five, else the same
-// on the cell `track_cell` gives. `larp_track_cell` takes the record,
+// on the cell `track_cell` gives. `gbtheflash_track_cell` takes the record,
 // the slot and the kind on the stack, returns the cell in rax and keeps
 // every other register and the flags; the two that clear keep the flags
 // themselves, the others stand before a `test` or a `cmp`.
@@ -1427,6 +1479,7 @@ extern "system" fn run_phases(list: usize, b: usize, c: usize, d: usize) -> u64 
     // (`LIGHT_IN_FLIGHT` / `P11_IN_FLIGHT`); the flags only weigh the
     // scheduling of this frame's waves.
     lpt_flush_pending_wakes();
+    lpt_flush_deferred_wakes();
     SPLIT_ACTIVE_THIS_FRAME.store(false, Ordering::Release);
     SPLIT_3WAY_ACTIVE_THIS_FRAME.store(false, Ordering::Release);
     SPLIT_4WAY_ACTIVE_THIS_FRAME.store(false, Ordering::Release);
@@ -1436,11 +1489,11 @@ extern "system" fn run_phases(list: usize, b: usize, c: usize, d: usize) -> u64 
 
 // ============================================================================
 // Dynamic LPT Scheduler, 4-Way Lighting Split, P11 Split & RT P78 Boost
-// Adapted from `larp-more-better` / `cuddlyblanket/larp-frontier`
+// Adapted from `gbtheflash-more-better` / `cuddlyblanket/gbtheflash-frontier`
 // (GPL-3.0-or-later), strictly gated and byte-verified against retail 1.0.2.1.
 // ============================================================================
 
-/// Retail `1.0.2.1` executable BLAKE3 digest (`larp_game::hooks`).
+/// Retail `1.0.2.1` executable BLAKE3 digest (`gbtheflash_game::hooks`).
 const RETAIL_1_0_2_1_BLAKE3: &str = "b99f876b74d4a77f03af5f878223b27bd647b5c35a79d5decd9f716504239e93";
 const RETAIL_RUN_PHASES_RVA: usize = 0x43C_38A0;
 
@@ -1556,6 +1609,67 @@ unsafe fn verify_call_sites(base: usize, sites: &[CallSitePatch]) -> Result<(), 
 // Retail 1.0.2.1 byte-verified call sites and target prologues.
 const SITE_LOCK: CallSitePatch = CallSitePatch { name: "lpt_lock_and_wake", rva: 0x43C_3B41, expected: [0xE8, 0xFA, 0x7A, 0xAD, 0x00] };
 const SITE_WAKE: CallSitePatch = CallSitePatch { name: "lpt_defer_wake", rva: 0x43C_407A, expected: [0xE8, 0xB1, 0x18, 0xC4, 0xFB] };
+// Adapted from GBTHEFLASH v0.9.0 (GPL-3.0-or-later).
+const SITE_WAVE_WAIT: CallSitePatch = CallSitePatch { name: "lpt_wave_wait", rva: 0x43C_3D58, expected: [0xE8, 0x73, 0x47, 0xDB, 0xFB] };
+/// `mov edx, INFINITE; jmp [WaitForSingleObject]`.
+const WAVE_WAIT_RVA: usize = 0x0017_84D0;
+/// The workers the title woke for the wave in flight: its sentinel loop's bound.
+const WAVE_WORKERS_RVA: usize = 0x09C3_D7DC;
+/// The entries of the workers' task ring.
+const QUEUE_RING_LEN: usize = 128;
+const DEFER_WAKE_CHECKS: [ByteCheck; 5] = [
+    // cmp dword [workers], 0; movabs rdi, 1 << 32; je 0x43c3d3b;
+    // xor r14d, r14d; mov rcx, rbx (then `SITE_LOCK`)
+    ByteCheck {
+        name: "sentinel loop entry",
+        rva: 0x043C_3B24,
+        expected: &[
+            0x83, 0x3D, 0xB1, 0x9C, 0x87, 0x05, 0x00, 0x48, 0xBF, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
+            0x0F, 0x84, 0x00, 0x02, 0x00, 0x00, 0x45, 0x31, 0xF6, 0x48, 0x89, 0xD9,
+        ],
+    },
+    // mov eax, [count]; cmp eax, 0x80; je 0x43c3c05; mov eax, [write];
+    // inc eax; mov [write], eax; cmp eax, 0x80; je 0x43c3bf6;
+    // mov eax, [write]; lea rcx, [ring]; cdqe; mov qword [rcx + rax*8], 0;
+    // mov rcx, rbx; mov eax, [write]; inc dword [count]; call 0x4e9b630
+    ByteCheck {
+        name: "sentinel push",
+        rva: 0x043C_3B46,
+        expected: &[
+            0x8B, 0x05, 0x04, 0x83, 0x87, 0x05, 0x3D, 0x80, 0x00, 0x00, 0x00, 0x0F, 0x84, 0xAE, 0x00, 0x00, 0x00,
+            0x8B, 0x05, 0xEB, 0x82, 0x87, 0x05, 0xFF, 0xC0, 0x89, 0x05, 0xE3, 0x82, 0x87, 0x05, 0x3D, 0x80, 0x00,
+            0x00, 0x00, 0x0F, 0x84, 0x86, 0x00, 0x00, 0x00, 0x8B, 0x05, 0xD2, 0x82, 0x87, 0x05, 0x48, 0x8D, 0x0D,
+            0xB3, 0x7E, 0x87, 0x05, 0x48, 0x98, 0x48, 0xC7, 0x04, 0xC1, 0x00, 0x00, 0x00, 0x00, 0x48, 0x89, 0xD9,
+            0x8B, 0x05, 0xB8, 0x82, 0x87, 0x05, 0xFF, 0x05, 0xBA, 0x82, 0x87, 0x05, 0xE8, 0x95, 0x7A, 0xAD, 0x00,
+        ],
+    },
+    // inc r14d; cmp r14d, [workers]; jb 0x43c3b3e; jmp 0x43c3d3b
+    ByteCheck {
+        name: "sentinel loop end",
+        rva: 0x043C_3BE1,
+        expected: &[
+            0x41, 0xFF, 0xC6, 0x44, 0x3B, 0x35, 0xF1, 0x9B, 0x87, 0x05, 0x0F, 0x82, 0x4D, 0xFF, 0xFF, 0xFF, 0xE9,
+            0x45, 0x01, 0x00, 0x00,
+        ],
+    },
+    // mov rdi, rbp; mov r12d, r12d; lea r14, [tasks + 0x28]; mov rcx, r14;
+    // lea rbp, [r14 - 0x28]; call 0x55acf10; mov rcx, [r14 - 0x10]
+    // (then `SITE_WAVE_WAIT`)
+    ByteCheck {
+        name: "wave completion wait",
+        rva: 0x043C_3D3B,
+        expected: &[
+            0x48, 0x89, 0xEF, 0x45, 0x89, 0xE4, 0x4C, 0x8D, 0x35, 0x40, 0x81, 0x87, 0x05, 0x4C, 0x89, 0xF1, 0x49,
+            0x8D, 0x6E, 0xD8, 0xE8, 0xBC, 0x91, 0x1E, 0x01, 0x49, 0x8B, 0x4E, 0xF0,
+        ],
+    },
+    ByteCheck {
+        name: "wait wrapper",
+        rva: WAVE_WAIT_RVA,
+        expected: &[0xBA, 0xFF, 0xFF, 0xFF, 0xFF, 0x48, 0xFF, 0x25, 0x44, 0xB6, 0x61, 0x06],
+    },
+];
+
 const SITE_POP_LOCK: CallSitePatch = CallSitePatch { name: "lpt_worker_lock_and_pick", rva: 0x43C_42AC, expected: [0xE8, 0x8F, 0x73, 0xAD, 0x00] };
 const SITE_EXEC: CallSitePatch = CallSitePatch { name: "lpt_exec_task", rva: 0x43C_430F, expected: [0xE8, 0x5C, 0x00, 0x00, 0x00] };
 
@@ -1585,7 +1699,7 @@ const LIGHT_2WAY_TARGET_CHECKS: [ByteCheck; 2] = [
     ByteCheck { name: "lighting epilog", rva: 0x015B_6D84, expected: &[0xE8, 0xF7, 0x65, 0xA7, 0x00, 0xE8, 0xD2, 0xD3, 0xA4, 0x03] },
 ];
 /// `0x15b5c3c`: `mov eax, [rip + 0x5852eea]` (strict), then the title's TLS
-/// array load at `0x15b5c42`, which `larp_loader::tls` rewrites when the
+/// array load at `0x15b5c42`, which `gbtheflash_loader::tls` rewrites when the
 /// image's TLS index is not 0.
 const LIGHT_49_TARGET_CHECK: TlsLoadCheck =
     TlsLoadCheck { name: "lighting 0x49 target", rva: 0x015B_5C3C, prefix: &[0x8B, 0x05, 0xEA, 0x2E, 0x85, 0x05] };
@@ -1602,9 +1716,9 @@ struct TlsLoadCheck {
 const TLS_LOAD_LEN: usize = 9;
 /// Exact retail `mov rcx, gs:[0x58]` at `0x15b5c42`.
 const TLS_RCX_LOAD: [u8; TLS_LOAD_LEN] = [0x65, 0x48, 0x8B, 0x0C, 0x25, 0x58, 0x00, 0x00, 0x00];
-/// What `larp_loader::tls::patch` leaves after its `call thunks[1]` (`nop4`).
+/// What `gbtheflash_loader::tls::patch` leaves after its `call thunks[1]` (`nop4`).
 const TLS_LOAD_RELOCATED_TAIL: [u8; 4] = [0x0F, 0x1F, 0x40, 0x00];
-/// `lea rcx, [rcx + disp32]` emitted by `larp_loader::tls::thunks` for `rcx` (`reg = 1`).
+/// `lea rcx, [rcx + disp32]` emitted by `gbtheflash_loader::tls::thunks` for `rcx` (`reg = 1`).
 const TLS_RCX_THUNK_LEA: [u8; 3] = [0x48, 0x8D, 0x89];
 /// Exact length of the `rcx` thunk: `mov rcx, gs:[0x58]` (9) + `lea rcx, [rcx + disp32]` (7) + `ret` (1).
 const TLS_RCX_THUNK_LEN: usize = 17;
@@ -1648,7 +1762,7 @@ fn is_readable_range(_addr: usize, _len: usize) -> bool {
     false
 }
 
-/// True when `bytes` is the exact `rcx` thunk generated by `larp_loader::tls::thunks`:
+/// True when `bytes` is the exact `rcx` thunk generated by `gbtheflash_loader::tls::thunks`:
 /// `mov rcx, gs:[0x58]; lea rcx, [rcx + index*8]; ret` (`index >= 1`).
 fn is_tls_rcx_thunk(bytes: &[u8]) -> bool {
     let Ok(bytes) = <&[u8; TLS_RCX_THUNK_LEN]>::try_from(bytes) else {
@@ -1662,7 +1776,7 @@ fn is_tls_rcx_thunk(bytes: &[u8]) -> bool {
         && bytes[16] == 0xC3
 }
 
-/// True for the exact retail `mov rcx, gs:[0x58]` or for `larp_loader::tls::patch`'s
+/// True for the exact retail `mov rcx, gs:[0x58]` or for `gbtheflash_loader::tls::patch`'s
 /// `call thunks[rcx]; nop4` pointing to a validated `rcx` TLS thunk.
 fn is_tls_rcx_load_at(load_addr: usize, bytes: &[u8]) -> bool {
     let Ok(bytes) = <&[u8; TLS_LOAD_LEN]>::try_from(bytes) else {
@@ -1750,7 +1864,7 @@ const P11_TARGET_CHECKS: [ByteCheck; 4] = [
     },
 ];
 
-/// Subrender worker-queue scheduling mode (`LARP_SUBRENDER_LPT`):
+/// Subrender worker-queue scheduling mode (`GBTHEFLASH_SUBRENDER_LPT`):
 /// - `Off`: passthrough FIFO (baseline).
 /// - `TopN(n)`: hoist the `n` heaviest ready phases to the front of the
 ///   parallel batch while keeping remaining tasks in original FIFO order.
@@ -1791,7 +1905,7 @@ fn lpt_mode() -> LptMode {
     *MODE.get_or_init(|| parse_lpt_mode(std::env::var("GBTHEFLASH_SUBRENDER_LPT").ok().as_deref()))
 }
 
-/// Parses `LARP_LPT_HOIST_DEP`:
+/// Parses `GBTHEFLASH_LPT_HOIST_DEP`:
 /// - `"0"` / `"off"` -> never hoist `dep_sem != 0` phases
 /// - `"cap5"` / `"cap6"` (default) / `"cap7"` -> hoist ready `dep_sem != 0`
 ///   phases up to the hoist cap (further bounded by `workers - 2` so at least
@@ -1809,7 +1923,7 @@ fn parse_hoist_dep_mode(val: Option<&str>) -> (bool, usize, &'static str) {
     }
 }
 
-/// `LARP_LPT_HOIST_DEP` as parsed once, shared by the wave reorder
+/// `GBTHEFLASH_LPT_HOIST_DEP` as parsed once, shared by the wave reorder
 /// (`lpt_lock_and_wake`) and the dynamic worker pop (`lpt_worker_lock_and_pick`).
 fn hoist_dep_cfg() -> (bool, usize, &'static str) {
     static DEP_CFG: OnceLock<(bool, usize, &'static str)> = OnceLock::new();
@@ -1826,9 +1940,14 @@ fn dep_hoistable(ready: bool, has_dep_sem: bool, allow_dep: bool) -> bool {
 static LPT_BASE: AtomicUsize = AtomicUsize::new(0);
 static LPT_PENDING_LEN: AtomicUsize = AtomicUsize::new(0);
 static LPT_PENDING_EVENTS: [AtomicUsize; 16] = [const { AtomicUsize::new(0) }; 16];
+// Events held until the verified end of the sentinel loop.
+static LPT_DEFERRED_LEN: AtomicUsize = AtomicUsize::new(0);
+static DEFER_WAKE_READY: AtomicBool = AtomicBool::new(false);
+static DEFERRED_WAVES: AtomicU64 = AtomicU64::new(0);
+static DEFER_WAKE_FALLBACKS: AtomicU64 = AtomicU64::new(0);
 
 /// Lock-free EMA duration table (microseconds) for dynamic full-wave LPT.
-/// Slots `0..499` = mixed `(pid, fn_rva)` (or `pid & 0x7F` when `LARP_LPT_DYNAMIC_POP=0`);
+/// Slots `0..499` = mixed `(pid, fn_rva)` (or `pid & 0x7F` when `GBTHEFLASH_LPT_DYNAMIC_POP=0`);
 /// `500..506` = split sub-phases.
 const EMA_LIGHT_A: usize = 500;
 const EMA_LIGHT_A2: usize = 501;
@@ -2029,66 +2148,52 @@ fn segment_prefix_bound(cached: u64, wave: u64, head: usize) -> Option<u32> {
 fn lpt_schedule_wave(tasks: &[(usize, u32, u8)], mode: LptMode, limit: usize, out: &mut [usize]) -> usize {
     let count = tasks.len();
     debug_assert!(count <= 128 && out.len() >= count);
-    match mode {
+    let threshold = match mode {
         LptMode::Off => {
-            for j in 0..count {
-                out[j] = tasks[j].0;
+            for (dst, task) in out.iter_mut().zip(tasks) {
+                *dst = task.0;
             }
-            0
+            return 0;
         }
-        LptMode::Dynamic | LptMode::All => {
-            let mut heavy: [(usize, u32, u8); 128] = [(0, 0, 0); 128];
-            let mut heavy_n = 0usize;
-            for j in 0..count {
-                if tasks[j].1 >= LPT_HEAVY_US {
-                    heavy[heavy_n] = tasks[j];
-                    heavy_n += 1;
-                }
-            }
-            heavy[..heavy_n].sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.2.cmp(&b.2)));
-            let take_n = heavy_n.min(limit);
-            let mut chosen = [false; 128];
-            let mut out_len = 0usize;
-            for j in 0..take_n {
-                chosen[heavy[j].2 as usize] = true;
-                out[out_len] = heavy[j].0;
-                out_len += 1;
-            }
-            for j in 0..count {
-                if !chosen[j] {
-                    out[out_len] = tasks[j].0;
-                    out_len += 1;
-                }
-            }
-            take_n
+        LptMode::TopN(_) => 1,
+        LptMode::Dynamic | LptMode::All => LPT_HEAVY_US,
+    };
+    // Keep only the best credits while scanning. The queue lock is held here.
+    let limit = limit.min(count);
+    let mut selected = 0;
+    for (j, &(_, weight, fifo)) in tasks.iter().enumerate() {
+        if weight < threshold {
+            continue;
         }
-        LptMode::TopN(_) => {
-            let mut chosen = [false; 128];
-            let mut out_len = 0usize;
-            for _ in 0..limit.min(count) {
-                let mut best_j: Option<usize> = None;
-                let mut best_w = 0u32;
-                for j in 0..count {
-                    if !chosen[j] && tasks[j].1 > best_w {
-                        best_w = tasks[j].1;
-                        best_j = Some(j);
-                    }
-                }
-                let Some(bj) = best_j else { break };
-                chosen[bj] = true;
-                out[out_len] = tasks[bj].0;
-                out_len += 1;
+        let mut pos = selected;
+        while pos > 0 {
+            let previous = tasks[out[pos - 1]];
+            let earlier = matches!(mode, LptMode::Dynamic | LptMode::All) && fifo < previous.2;
+            if weight > previous.1 || (weight == previous.1 && earlier) {
+                pos -= 1;
+            } else {
+                break;
             }
-            let initial = out_len;
-            for j in 0..count {
-                if !chosen[j] {
-                    out[out_len] = tasks[j].0;
-                    out_len += 1;
-                }
-            }
-            initial
+        }
+        if pos < limit {
+            selected = (selected + 1).min(limit);
+            out.copy_within(pos..selected - 1, pos + 1);
+            out[pos] = j;
         }
     }
+    let mut chosen = 0u128;
+    for index in &mut out[..selected] {
+        chosen |= 1u128 << *index;
+        *index = tasks[*index].0;
+    }
+    let mut next = selected;
+    for (j, task) in tasks.iter().enumerate() {
+        if chosen & (1u128 << j) == 0 {
+            out[next] = task.0;
+            next += 1;
+        }
+    }
+    selected
 }
 
 thread_local! {
@@ -2255,27 +2360,116 @@ fn phase_seed_kind(phase: usize) -> PhaseSeedKind {
     }
 }
 
-#[inline]
-fn lpt_flush_pending_wakes() {
-    let n = LPT_PENDING_LEN.swap(0, Ordering::AcqRel);
-    if n == 0 {
-        return;
-    }
-    let base = LPT_BASE.load(Ordering::Acquire);
-    if base == 0 {
-        return;
-    }
-    // SAFETY: `base + 0x5930` is the title's `SetEvent` wrapper; only written
-    // and flushed on the Render thread inside `run_phases`.
-    unsafe {
-        let set_event: extern "system" fn(usize) -> usize = std::mem::transmute(base + 0x5930);
-        for slot in &LPT_PENDING_EVENTS[..n.min(16)] {
-            let ev = slot.swap(0, Ordering::Relaxed);
-            if ev != 0 {
-                set_event(ev);
-            }
+fn take_wakes(len: &AtomicUsize, events: &[AtomicUsize], mut wake: impl FnMut(usize)) -> usize {
+    // Only Render consumes this prefix. Resetting the length already
+    // retired it, and the next push overwrites the slot.
+    let n = len.swap(0, Ordering::AcqRel).min(events.len());
+    for slot in &events[..n] {
+        let ev = slot.load(Ordering::Relaxed);
+        if ev != 0 {
+            wake(ev);
         }
     }
+    n
+}
+
+/// Holds a wave's buffered wakes back: they are no longer pending, and
+/// stay buffered until `deferred` is taken.
+fn defer_wakes(pending: &AtomicUsize, deferred: &AtomicUsize) -> usize {
+    let n = pending.swap(0, Ordering::AcqRel);
+    deferred.store(n, Ordering::Release);
+    n
+}
+
+/// Whether a wave's wakes can be held until its sentinels are queued: one
+/// buffered wake for each worker the title woke, a consistent ring, and
+/// room in it for a sentinel for every one of them (the workers sleep until
+/// then, so nothing is popped meanwhile and the loop never finds it full).
+fn may_defer_wake(pending: usize, workers: usize, count: usize, read_idx: usize, write_idx: usize) -> bool {
+    pending != 0
+        && pending <= LPT_PENDING_EVENTS.len()
+        && pending == workers
+        && read_idx < QUEUE_RING_LEN
+        && write_idx < QUEUE_RING_LEN
+        && count + workers <= QUEUE_RING_LEN
+        && (read_idx + count) % QUEUE_RING_LEN == write_idx
+}
+
+fn lpt_flush_wakes(len: &AtomicUsize) -> usize {
+    let base = LPT_BASE.load(Ordering::Acquire);
+    take_wakes(len, &LPT_PENDING_EVENTS, |event| {
+        if base != 0 {
+            // SAFETY: `base + 0x5930` is the title's `SetEvent` wrapper; only
+            // written and flushed on the Render thread inside `run_phases`.
+            let set_event: extern "system" fn(usize) -> usize = unsafe { std::mem::transmute(base + 0x5930) };
+            set_event(event);
+        }
+    })
+}
+
+#[inline]
+fn lpt_flush_pending_wakes() {
+    lpt_flush_wakes(&LPT_PENDING_LEN);
+}
+
+/// Makes the wakes `lpt_wake_wave` held back, if any.
+#[inline]
+fn lpt_flush_deferred_wakes() {
+    if LPT_DEFERRED_LEN.load(Ordering::Relaxed) == 0 || lpt_flush_wakes(&LPT_DEFERRED_LEN) == 0 {
+        return;
+    }
+    let n = DEFERRED_WAVES.fetch_add(1, Ordering::Relaxed) + 1;
+    if n == 1 || (n >= 4096 && n.is_power_of_two()) {
+        tracing::info!(
+            "subrender wake: workers woken after the wave's sentinels (waves={n} fallbacks={})",
+            DEFER_WAKE_FALLBACKS.load(Ordering::Relaxed),
+        );
+    }
+}
+
+/// Wakes the wave's workers. As the title's wave was hooked so far, that is
+/// here, inside the queue mutex the sentinel loop has just taken for its
+/// first sentinel: every worker wakes into that mutex, and the render
+/// thread takes it again against them for each further sentinel. With
+/// `GBTHEFLASH_SUBRENDER_DEFER_WAKE` the wakes are held until the loop has queued
+/// its last sentinel and left the mutex (`lpt_wave_wait`), when the queue
+/// is seen to take them all ([`may_defer_wake`]); any other wave wakes here.
+fn lpt_wake_wave(base: usize, pending: usize) {
+    if DEFER_WAKE_READY.load(Ordering::Relaxed) {
+        // SAFETY: the title's queue words, read under its queue mutex; the
+        // workers' count is the render thread's own.
+        let (workers, count, read_idx, write_idx) = unsafe {
+            (
+                ((base + WAVE_WORKERS_RVA) as *const u32).read_volatile() as usize,
+                ((base + 0x9C3_BE50) as *const u32).read_volatile() as usize,
+                ((base + 0x9C3_BE4C) as *const u32).read_volatile() as usize,
+                ((base + 0x9C3_BE48) as *const u32).read_volatile() as usize,
+            )
+        };
+        if may_defer_wake(pending, workers, count, read_idx, write_idx) {
+            defer_wakes(&LPT_PENDING_LEN, &LPT_DEFERRED_LEN);
+            return;
+        }
+        let n = DEFER_WAKE_FALLBACKS.fetch_add(1, Ordering::Relaxed) + 1;
+        if n == 1 || (n >= 64 && n.is_power_of_two()) {
+            tracing::warn!(
+                "subrender wake: not deferred, woken under the queue lock (pending={pending} workers={workers} count={count} read={read_idx} write={write_idx} fallbacks={n})"
+            );
+        }
+    }
+    lpt_flush_pending_wakes();
+}
+
+/// Replaces `0x43c3d58: call 0x1784d0`, the render thread's wait for the
+/// done event of a wave's task: the first thing it waits for after the
+/// sentinel loop, whose every path ends here with the queue mutex left.
+/// Makes the wakes `lpt_wake_wave` held back, then waits as the title does.
+extern "system" fn lpt_wave_wait(event: usize) -> usize {
+    lpt_flush_deferred_wakes();
+    let base = LPT_BASE.load(Ordering::Relaxed);
+    // SAFETY: `base + 0x1784d0` is the byte-verified wait the call named.
+    let wait: extern "system" fn(usize) -> usize = unsafe { std::mem::transmute(base + WAVE_WAIT_RVA) };
+    wait(event)
 }
 
 /// Replaces `0x43c407a: call 0x5930` (`SetEvent(worker[i].start_event)` on the
@@ -2288,6 +2482,7 @@ extern "system" fn lpt_defer_wake(event: usize) -> usize {
         let set_event: extern "system" fn(usize) -> usize = unsafe { std::mem::transmute(base + 0x5930) };
         return set_event(event);
     }
+    lpt_flush_deferred_wakes();
     let idx = LPT_PENDING_LEN.load(Ordering::Relaxed);
     if idx < 16 {
         LPT_PENDING_EVENTS[idx].store(event, Ordering::Relaxed);
@@ -2315,7 +2510,9 @@ extern "system" fn lpt_lock_and_wake(mutex: usize) -> usize {
     if pending == 0 || base == 0 {
         return res;
     }
-    let previous_pops = LPT_WAVE_POPS.swap(0, Ordering::AcqRel);
+    // Both the reset and worker pops are serialized by the queue mutex.
+    let previous_pops = LPT_WAVE_POPS.load(Ordering::Relaxed);
+    LPT_WAVE_POPS.store(0, Ordering::Relaxed);
     let credit_tracking = CREDIT_HOOKS_READY.load(Ordering::Relaxed);
     let fast = fast_pop_enabled() && lpt_dynamic_pop_enabled();
     let workers = wave_workers(pending, LPT_THREADS.load(Ordering::Relaxed));
@@ -2439,17 +2636,19 @@ extern "system" fn lpt_lock_and_wake(mutex: usize) -> usize {
                 grant_initial_credits(&ACTIVE_DYN_HOISTED, &INITIAL_HOISTS, initial as u32, credit_tracking);
 
                 for j in 0..count {
-                    ring.add((read_idx + 1 + j) % 128).write(out[j]);
+                    if tasks[j].0 != out[j] {
+                        ring.add((read_idx + 1 + j) % 128).write(out[j]);
+                    }
                 }
             }
         }
     }
 
-    lpt_flush_pending_wakes();
+    lpt_wake_wave(base, pending);
     res
 }
 
-/// Computes the ready status, whether it may be hoisted (`LARP_LPT_HOIST_DEP`
+/// Computes the ready status, whether it may be hoisted (`GBTHEFLASH_LPT_HOIST_DEP`
 /// honored: with `off` a phase with a dependency semaphore is never hoisted),
 /// and the EMA/seed weight (microseconds) for a queued phase object.
 ///
@@ -2650,6 +2849,16 @@ fn lighting_split_enabled() -> bool {
     }
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| parse_split_opt_in(std::env::var("GBTHEFLASH_LIGHTING_SPLIT").ok().as_deref()))
+}
+
+/// Defers wakeups only when the complete wait path was verified and installed.
+fn subrender_defer_wake_enabled() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        !std::env::var("GBTHEFLASH_SUBRENDER_DEFER_WAKE").ok().is_some_and(|v| {
+            matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false" | "no")
+        })
+    })
 }
 
 fn lighting_split_3way_enabled() -> bool {
@@ -2912,7 +3121,7 @@ static P11_58_RESUME: AtomicUsize = AtomicUsize::new(0);
 #[unsafe(no_mangle)]
 static P11_6D_RESUME: AtomicUsize = AtomicUsize::new(0);
 
-// Lightweight optional profiler counters (`LARP_LIGHTING_PROF=1`)
+// Lightweight optional profiler counters (`GBTHEFLASH_LIGHTING_PROF=1`)
 static LIGHT_PROF_FRAMES: AtomicU64 = AtomicU64::new(0);
 static LIGHT_PROF_A_US: AtomicU64 = AtomicU64::new(0);
 static LIGHT_PROF_A2_US: AtomicU64 = AtomicU64::new(0);
@@ -3098,7 +3307,7 @@ static P11_B_CALLS: AtomicU64 = AtomicU64::new(0);
 
 /// Entry point of the injected Part A2 `RagePhase` (4-way lighting): invokes
 /// `0x15b4ab0` directly so Prolog runs on Part A2's worker thread and
-/// `larp_light_at_3f` redirects to `0x15b5120` (after depth copy + `UnlockRT`).
+/// `gbtheflash_light_at_3f` redirects to `0x15b5120` (after depth copy + `UnlockRT`).
 #[inline(never)]
 extern "system" fn lighting_part_a2_entry(this_ptr: usize, arg_u32: u32) -> u64 {
     PART_A2_CALLS.fetch_add(1, Ordering::Relaxed);
@@ -3109,7 +3318,7 @@ extern "system" fn lighting_part_a2_entry(this_ptr: usize, arg_u32: u32) -> u64 
 }
 
 /// Entry point of the injected Part B `RagePhase`: invokes `0x15b4ab0` directly
-/// so Prolog runs on Part B's worker thread and `larp_light_at_3f` redirects to
+/// so Prolog runs on Part B's worker thread and `gbtheflash_light_at_3f` redirects to
 /// `0x15b5c3c` (`Marker 0x49`). Distinct static counter prevents `/OPT:ICF`
 /// folding with `lighting_part_c_entry`.
 #[inline(never)]
@@ -3122,7 +3331,7 @@ extern "system" fn lighting_part_b_entry(this_ptr: usize, arg_u32: u32) -> u64 {
 }
 
 /// Entry point of the injected Part C `RagePhase`: invokes `0x15b4ab0` directly
-/// so Prolog runs on Part C's worker thread and `larp_light_at_3f` redirects to
+/// so Prolog runs on Part C's worker thread and `gbtheflash_light_at_3f` redirects to
 /// `0x15b63ab` (`LockRT(1)` + `Marker 0x4e..0x53`).
 #[inline(never)]
 extern "system" fn lighting_part_c_entry(this_ptr: usize, arg_u32: u32) -> u64 {
@@ -3134,7 +3343,7 @@ extern "system" fn lighting_part_c_entry(this_ptr: usize, arg_u32: u32) -> u64 {
 }
 
 /// Entry point of the injected `phase=11` Part B `RagePhase`: invokes `0x1258ae0`
-/// directly so Prolog runs on Part B's worker thread and `larp_p11_at_58`
+/// directly so Prolog runs on Part B's worker thread and `gbtheflash_p11_at_58`
 /// redirects to `0x12590b2` (`Marker 0x6d..0x6f` + Epilog).
 #[inline(never)]
 extern "system" fn p11_part_b_entry(this_ptr: usize, arg_u32: u32) -> u64 {
@@ -3161,7 +3370,7 @@ extern "system" fn safe_free_phase(mgr: usize, phase: usize) -> u64 {
         }
         return 0;
     }
-    // SAFETY: original trampoline stored by `larp_loader::detour`.
+    // SAFETY: original trampoline stored by `gbtheflash_loader::detour`.
     let orig: extern "system" fn(usize, usize) -> u64 = unsafe { std::mem::transmute(ORIG_FREE_PHASE.load(Ordering::Acquire)) };
     orig(mgr, phase)
 }
@@ -3439,7 +3648,7 @@ unsafe fn clear_p11_rt_active_flag(gctx: usize) {
     }
 }
 
-/// Called by `larp_light_at_3f` (`0x15b4b71`). For Part A2 (`role == 4`),
+/// Called by `gbtheflash_light_at_3f` (`0x15b4b71`). For Part A2 (`role == 4`),
 /// Part B (`role == 2`), or Part C (`role == 3`), binds the pure per-thread
 /// `gctx` deferred lighting globals (zero draws), writes the exact `rdi`
 /// value the target block expects to `out_rdi`, and returns the target jump address.
@@ -3499,7 +3708,7 @@ extern "C" fn on_light_at_3f(this_ptr: usize, out_rdi: *mut usize) -> usize {
     }
 }
 
-/// Called by `larp_light_at_5120` (`0x15b5120: call 0x50ccb70`, right after
+/// Called by `gbtheflash_light_at_5120` (`0x15b5120: call 0x50ccb70`, right after
 /// depth copy + `UnlockRT(0x4fa7ab0)`, at exact RT-depth=0, crossing=0).
 /// In 4-way split mode, Part A1 (`role == 1`) jumps directly to Epilog.
 extern "C" fn on_light_at_5120() -> usize {
@@ -3512,7 +3721,7 @@ extern "C" fn on_light_at_5120() -> usize {
     0
 }
 
-/// Called by `larp_light_at_49` (`0x15b5c66`). For Part A (`role == 1` in 2/3-way)
+/// Called by `gbtheflash_light_at_49` (`0x15b5c66`). For Part A (`role == 1` in 2/3-way)
 /// or Part A2 (`role == 4` in 4-way), signals `PART_A_DONE` and returns Epilog.
 extern "C" fn on_light_at_49() -> usize {
     let role = TLS_LIGHT_ROLE.with(Cell::get);
@@ -3523,7 +3732,7 @@ extern "C" fn on_light_at_49() -> usize {
     LPT_BASE.load(Ordering::Relaxed) + 0x015B_6D84
 }
 
-/// Called by `larp_p11_at_58` (`0x1258b62: call 0x369a50`, Marker `0x58`).
+/// Called by `gbtheflash_p11_at_58` (`0x1258b62: call 0x369a50`, Marker `0x58`).
 /// For P11 Part B (`role == 2`), binds the per-worker viewport (`0x5003ee0`)
 /// and depth/color global (`0x50cc3c0(0)`), then jumps to `0x12590b2` (`0x6d`).
 extern "C" fn on_p11_at_58(this_ptr: usize) -> usize {
@@ -3561,7 +3770,7 @@ extern "C" fn on_p11_at_58(this_ptr: usize) -> usize {
     base + 0x0125_90B2
 }
 
-/// Called by `larp_p11_at_6d` (`0x12590ba: call 0x369a50`, Marker `0x6d`).
+/// Called by `gbtheflash_p11_at_6d` (`0x12590ba: call 0x369a50`, Marker `0x6d`).
 /// For P11 Part A (`role == 1`), closes the render-target active flag set at
 /// `0x1258f70` (`EndRenderTargets`, `0x4addf0`) and returns Epilog (`0x1259375`).
 extern "C" fn on_p11_at_6d() -> usize {
@@ -3577,7 +3786,7 @@ extern "C" fn on_p11_at_6d() -> usize {
     0
 }
 
-/// Called by `larp_light_at_63b4` (`0x15b63b4: call 0x52d22e0`, right before
+/// Called by `gbtheflash_light_at_63b4` (`0x15b63b4: call 0x52d22e0`, right before
 /// `LockRT(1)` + `Marker 0x4e..0x53`, at exact RT-depth=0).
 /// - In 3/4-way split mode, Part B (`role == 2`) signals `PART_B_DONE` and jumps
 ///   directly to Epilog (`0x15b6d84`).
@@ -3634,7 +3843,7 @@ extern "system" fn light_at_49b(a: usize, b: usize, c: usize, d: usize) -> u64 {
 
 /// Replaces `0x15b644a: call 0x369a50` (`Marker 0x4e`). In 2-way mode, Part B
 /// waits for `PART_A_DONE`; in 3/4-way mode, Part C syncs at `0x15b63b4` via
-/// `LARP_LIGHTING_3WAY_SYNC` (default `past46`).
+/// `GBTHEFLASH_LIGHTING_3WAY_SYNC` (default `past46`).
 extern "system" fn light_at_4e(ctx: usize, marker_id: u32) -> u64 {
     let role = TLS_LIGHT_ROLE.with(Cell::get);
     if role == 2 || role == 3 {
@@ -3859,7 +4068,7 @@ gbtheflash_p11_at_6d:
     resume_p11_6d = sym P11_6D_RESUME,
 );
 
-/// Parses `LARP_SUBRENDER_BOOST_PRIORITY`, the priority critical-path phases
+/// Parses `GBTHEFLASH_SUBRENDER_BOOST_PRIORITY`, the priority critical-path phases
 /// (lighting parts, RT `phase=78`) run at. Defaults to `above` (+1) so
 /// critical recording stays ahead of background work while staying strictly
 /// below Opus/DSP audio workers (`HIGHEST`, +2) and XMA/mixer (`TIME_CRITICAL`,
@@ -4239,6 +4448,19 @@ fn install_lpt_scheduler(blake3_hex: &str, s: &Subrender, base: usize, threads: 
             }
         }
 
+        // Hold wakeups only when the complete sentinel and wait path matches.
+        if lpt_wave_ok && subrender_defer_wake_enabled() {
+            let placed = verify_byte_checks(base, &DEFER_WAKE_CHECKS)
+                .and_then(|()| install_sites(base, &[(SITE_WAVE_WAIT, call(lpt_wave_wait as *const () as usize))]));
+            match placed {
+                Ok(()) => {
+                    DEFER_WAKE_READY.store(true, Ordering::Release);
+                    tracing::info!("subrender wake: workers wake after sentinels");
+                }
+                Err(e) => tracing::warn!("subrender wake: using immediate wakeups: {e}"),
+            }
+        }
+
         // 3. Phase splitting prerequisites: `run_phases` detour, `lpt_exec_task`
         //    hook, known title TLS index, and byte-verified `safe_free_phase`.
         let splits_eligible = exec_ok && tls_ok && RUN_PHASES.load(Ordering::Acquire) != 0;
@@ -4613,7 +4835,7 @@ fn tag_stub(s: &Subrender) -> Vec<u8> {
     stub
 }
 
-/// Default recording-thread count when `LARP_SUBRENDER_WORKERS` is unset.
+/// Default recording-thread count when `GBTHEFLASH_SUBRENDER_WORKERS` is unset.
 ///
 /// Scales with half the effective title/frame logical processors (`6` on 6C/12T
 /// or 6P+8E bound pools, `7` on 14T, `8` on 8C/16T+): avoids oversubscribing
@@ -4628,7 +4850,7 @@ fn default_workers(most: usize, logical_frame_threads: usize) -> Option<usize> {
     Some((logical_frame_threads / 2).clamp(BUILT + 1, most))
 }
 
-/// Parses `LARP_SUBRENDER_WORKERS` if set, otherwise returns [`default_workers`].
+/// Parses `GBTHEFLASH_SUBRENDER_WORKERS` if set, otherwise returns [`default_workers`].
 fn resolve_workers(asked: Option<&str>, most: usize, logical_frame_threads: usize) -> Option<usize> {
     let Some(text) = asked else {
         return default_workers(most, logical_frame_threads);
@@ -4655,7 +4877,7 @@ fn resolve_workers(asked: Option<&str>, most: usize, logical_frame_threads: usiz
 }
 
 /// The recording threads to run, if more than the build's: what
-/// `LARP_SUBRENDER_WORKERS` asks for, else [`default_workers`] for the
+/// `GBTHEFLASH_SUBRENDER_WORKERS` asks for, else [`default_workers`] for the
 /// effective title/frame processor pool.
 fn asked(most: usize) -> Option<usize> {
     let logical = gbtheflash_hle::modules::placement::effective_frame_threads();

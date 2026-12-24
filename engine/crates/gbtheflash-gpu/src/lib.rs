@@ -94,6 +94,7 @@ mod drivercache;
 pub mod dxgi;
 pub mod fence;
 pub mod frame;
+mod outputrate;
 pub mod hdr;
 mod finals;
 pub mod cardzones;
@@ -101,7 +102,6 @@ mod fillclose;
 mod formatviews;
 mod halves;
 mod host;
-pub use host::ask_presentation_size;
 mod indirect;
 pub mod list;
 #[cfg(feature = "diagnostics")]
@@ -165,7 +165,7 @@ pub use host::{
 };
 pub use hostmem::title_wc_heap;
 pub use titleviews::title_memory_view;
-/// For the runtime's changes of mapping (`larp-hle` xmem): `f`, a call
+/// For the runtime's changes of mapping (`gbtheflash-hle` xmem): `f`, a call
 /// that maps (`unmap` false) or takes away (true) a view of title memory,
 /// timed with our own memory-map calls in diagnostics builds.
 pub fn mapping_call<T>(unmap: bool, f: impl FnOnce() -> T) -> T {

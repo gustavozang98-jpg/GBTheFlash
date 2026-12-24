@@ -1,6 +1,6 @@
 //! Developer-only replay of the layout decoder, without a game, GPU or title
-//! addresses. Set LARP_TABLE_REPLAY_CAPTURE to a fresh absolute .vkt path.
-//! LARP_TABLE_REPLAY_AFTER skips that many successful calls (default 0).
+//! addresses. Set GBTHEFLASH_TABLE_REPLAY_CAPTURE to a fresh absolute .vkt path.
+//! GBTHEFLASH_TABLE_REPLAY_AFTER skips that many successful calls (default 0).
 //! Wait for "table replay capture saved" before closing the isolated run.
 //! Capture serializes recording briefly. Never use the capture run for timing.
 

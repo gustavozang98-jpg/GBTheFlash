@@ -163,7 +163,7 @@ pub(crate) fn element(format: u32) -> Option<(u64, u64)> {
 }
 
 /// A texture's layout in console memory, as the console's layout library
-/// gives it (`larp-hle`'s `xg` serves the same): the description's
+/// gives it (`gbtheflash-hle`'s `xg` serves the same): the description's
 /// layout field is `0x100 | swizzle mode`, 1 linear, 0 the library's pick.
 pub(crate) fn texture_layout(desc: &ResourceDesc) -> Option<texture::Texture> {
     shared_texture_layout(desc).map(|t| (*t).clone())
@@ -2442,7 +2442,7 @@ fn host_texture(
     let in_pool = if at != 0 { crate::poolheap::texture(at, &plain) } else { None };
     // A read-only texture (no target, depth or unordered flag) is created
     // not resident and handed to the paging queue, the host queues waiting
-    // for it (`crate::residency`, `LARP_ASYNC_RESIDENT`): its creation then
+    // for it (`crate::residency`, `GBTHEFLASH_ASYNC_RESIDENT`): its creation then
     // does not wait for the paging on the title's thread.
     let heap_flags = std::cell::Cell::new(if d.flags & (TARGET | DEPTH | UNORDERED) == 0 {
         crate::residency::texture_heap_flag(&host.device)

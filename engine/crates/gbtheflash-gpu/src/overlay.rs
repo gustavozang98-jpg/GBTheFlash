@@ -1,5 +1,5 @@
 //! Panels of text the layer draws over the frame it presents: the settings
-//! menu (`larp_hle::settings`) in the middle, the performance panel
+//! menu (`gbtheflash_hle::settings`) in the middle, the performance panel
 //! ([`perf`]) in the top left corner, and the pipelines' progress
 //! (`crate::pipeline`) in the middle of the top, each shown and hidden on
 //! its own.
@@ -238,8 +238,8 @@ impl Look {
 }
 
 /// Theme palette for all in-game overlays (F9 performance HUD, F10 settings
-/// menu, and pipeline compilation banner). Defaults to the gbtheflash red palette.
-/// An explicit `LARP_OVERLAY_THEME` may select another palette or override
+/// menu, and pipeline compilation banner). Defaults to the PortGB red palette.
+/// An explicit `GBTHEFLASH_OVERLAY_THEME` may select another palette or override
 /// individual colours.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct OverlayPalette {
@@ -274,7 +274,7 @@ fn parse_hex_rgb(value: &str) -> Option<[u8; 3]> {
 }
 
 impl OverlayPalette {
-    const GBTHEFLASH: Self = Self {
+    const PORTGB: Self = Self {
         bg: [0x16, 0x06, 0x06],
         bg_elevated: [0x28, 0x08, 0x08],
         surface: [0x36, 0x0b, 0x0b],
@@ -405,7 +405,7 @@ impl OverlayPalette {
         match name.trim().to_ascii_lowercase().as_str() {
             "blue" => Some(Self::BLUE),
             "ember" => Some(Self::EMBER),
-            "gbtheflash" | "red" | "vermelho" => Some(Self::GBTHEFLASH),
+            "portgb" | "red" | "vermelho" => Some(Self::PORTGB),
             "obsidian" => Some(Self::OBSIDIAN),
             "paper" => Some(Self::PAPER),
             "zinc" => Some(Self::ZINC),
@@ -416,7 +416,7 @@ impl OverlayPalette {
     }
 
     fn parse(spec: &str) -> Self {
-        let mut p = Self::GBTHEFLASH;
+        let mut p = Self::PORTGB;
         for part in spec.split(';').map(str::trim).filter(|s| !s.is_empty()) {
             if let Some((key, val)) = part.split_once('=') {
                 if key.eq_ignore_ascii_case("preset") {
@@ -465,7 +465,7 @@ fn palette() -> &'static OverlayPalette {
             .ok()
             .filter(|s| !s.trim().is_empty())
             .map(|s| OverlayPalette::parse(&s))
-            .unwrap_or(OverlayPalette::GBTHEFLASH)
+            .unwrap_or(OverlayPalette::PORTGB)
     })
 }
 
@@ -1256,9 +1256,9 @@ mod theme_tests {
         assert_eq!(OverlayPalette::parse("ember"), OverlayPalette::EMBER);
         assert_eq!(OverlayPalette::parse("paper"), OverlayPalette::PAPER);
         assert_eq!(OverlayPalette::parse("ink"), OverlayPalette::INK);
-        assert_eq!(OverlayPalette::parse("unknown"), OverlayPalette::GBTHEFLASH);
-        assert_eq!(OverlayPalette::parse("").accent, OverlayPalette::GBTHEFLASH.accent);
-        assert_eq!(OverlayPalette::parse("accent=#123456").bg, OverlayPalette::GBTHEFLASH.bg);
+        assert_eq!(OverlayPalette::parse("unknown"), OverlayPalette::PORTGB);
+        assert_eq!(OverlayPalette::parse("").accent, OverlayPalette::PORTGB.accent);
+        assert_eq!(OverlayPalette::parse("accent=#123456").bg, OverlayPalette::PORTGB.bg);
         assert_eq!(parse_hex_rgb("açbcd"), None);
         assert_eq!(parse_hex_rgb("#55a8ff"), Some(OverlayPalette::BLUE.accent));
         assert!(OverlayPalette::BLUE.accent[2] > OverlayPalette::BLUE.accent[0]);

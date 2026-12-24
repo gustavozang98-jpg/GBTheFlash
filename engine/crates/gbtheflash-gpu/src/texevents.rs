@@ -313,7 +313,7 @@ pub(crate) fn handle_shape(key: &[u32; 14], first: u32) -> Option<Arc<Shape>> {
 fn union(mut all: Vec<(u64, u64)>) -> Vec<(u64, u64)> {
     all.sort_unstable();
     // Merge in place to avoid a second allocation for every upload batch.
-    // Adapted from VODKA v0.9.0-rc.4 (GPL-3.0-or-later).
+    // Adapted from GBTHEFLASH v0.9.0-rc.4 (GPL-3.0-or-later).
     all.dedup_by(|next, previous| {
         if previous.0 + previous.1 < next.0 {
             return false;
@@ -497,11 +497,11 @@ pub(crate) struct Hosted {
     rest: D3D12_RESOURCE_STATES,
     /// The heap of the layer's pools its texture was placed in
     /// (`crate::texheap::heap_of`), once made; 0: none of them (a heap of
-    /// its own, or not made yet). (LarpCity PR #5691.)
+    /// its own, or not made yet). (GBTheFlashCity PR #5691.)
     heap: AtomicU64,
     /// The first title level from which every level's bytes were there at
     /// its last read that went into a copy (`NEVER_READ`,
-    /// `NONE_THERE`): its views start there (`LARP_FILLED_LEVELS`, [`find`]);
+    /// `NONE_THERE`): its views start there (`GBTHEFLASH_FILLED_LEVELS`, [`find`]);
     /// for `crate::texlevels` too.
     present: std::sync::atomic::AtomicU32,
 }
@@ -757,7 +757,7 @@ impl Hosted {
     /// state): the same description and resting state, made already, never
     /// drained. `crate::mips` copies every level into it and shows it in
     /// this one's place.
-    /// (LarpCity PR #5691: heap compaction.)
+    /// (GBTheFlashCity PR #5691: heap compaction.)
     pub(crate) fn moved(&self, texture: ID3D12Resource, bytes: u64) -> Arc<Hosted> {
         let heap = crate::texheap::heap_of(&texture).unwrap_or(0);
         ALIVE[0].fetch_add(1, Relaxed);
@@ -787,14 +787,14 @@ impl Hosted {
     }
 
     /// The heap of the layer's pools its texture lies in; 0: none.
-    /// (LarpCity PR #5691: heap compaction.)
+    /// (GBTheFlashCity PR #5691: heap compaction.)
     pub(crate) fn heap(&self) -> u64 {
         self.heap.load(Relaxed)
     }
 
     /// Its first drain's copy is behind every list: what is in it now is
     /// on the card for any copy out of it.
-    /// (LarpCity PR #5691: heap compaction.)
+    /// (GBTheFlashCity PR #5691: heap compaction.)
     pub(crate) fn settled(&self) -> bool {
         self.copied_before_any_reader() && self.queued.load(Relaxed) == 0
     }
@@ -896,7 +896,7 @@ impl Hosted {
         MADE[self.kind].fetch_add(1, Relaxed);
         MADE_BY[by as usize].fetch_add(1, Relaxed);
         // For the heaps' compaction (`crate::mips` `compact`).
-        // (LarpCity PR #5691.)
+        // (GBTheFlashCity PR #5691.)
         self.heap.store(crate::texheap::heap_of(&texture).unwrap_or(0), Relaxed);
         Some((texture, bytes))
     }
@@ -1409,7 +1409,7 @@ struct Queue {
     /// Title slots the events wrote, to make at the drain.
     mirrors: Vec<u64>,
     /// Title slots showing a texture whose levels with bytes changed, made
-    /// again at the drain after its copy (`LARP_FILLED_LEVELS`).
+    /// again at the drain after its copy (`GBTHEFLASH_FILLED_LEVELS`).
     remakes: Vec<u64>,
     /// Title slots to make null at the drain if their host slot still shows
     /// that texture (its memory was released).
@@ -1418,7 +1418,7 @@ struct Queue {
     bytes: u64,
     arena: Option<Arena>,
     /// Arenas made and not cut from yet, for the next that is short of room
-    /// (`LARP_UPLOAD_ARENA_SHARED`, [`upload_then`]).
+    /// (`GBTHEFLASH_UPLOAD_ARENA_SHARED`, [`upload_then`]).
     spares: Vec<Arena>,
     /// A thread (or the arena thread, [`make_ahead`]) is making an arena:
     /// a cut short of room waits for it rather than making one of its own.
@@ -1797,7 +1797,7 @@ fn complete_from(address: u64, shape: &Shape) -> u32 {
         .unwrap_or(NONE_THERE)
 }
 
-/// `LARP_FILLED_LEVELS` (on; `=0` or `=off` disables it), ported from DILIH's
+/// `GBTHEFLASH_FILLED_LEVELS` (on; `=0` or `=off` disables it), ported from DILIH's
 /// `DILIH_FILLED_LEVELS` and `DILIH_FILLED_WATCH`: a placed texture whose read
 /// found pages of its finer levels not there (zeros, black) is shown from the
 /// first level whose bytes were all there ([`find`], [`shown_from`]); its slots
@@ -3275,7 +3275,7 @@ pub(crate) fn handle_shows(handle: u64, key: [u32; 14], first: u32, shape: Arc<S
 
 /// Publish a drain's completed exchanges in queue order. Each handle
 /// advances only through the matching texture. Notify watchers outside
-/// the registry lock (larpcity/larp#5698).
+/// the registry lock (gbtheflashcity/gbtheflash#5698).
 pub(crate) fn handles_sent(sent: &[(u64, Arc<Hosted>)]) {
     if sent.is_empty() {
         return;
@@ -3331,7 +3331,7 @@ fn handle_sent_in(r: &mut Registry, handle: u64, hosted: &Arc<Hosted>) -> bool {
 
 /// Collects every distinct title slot showing a texture at any of `addresses`,
 /// preserving first-seen order without repeating duplicate addresses or slots
-/// (larpcity/larp#5399).
+/// (gbtheflashcity/gbtheflash#5399).
 fn collect_slots_showing<T>(
     addresses: &[u64],
     by_address: &BTreeMap<u64, Vec<(u64, T)>>,
@@ -3356,7 +3356,7 @@ fn collect_slots_showing<T>(
 
 /// All distinct title slots whose host slot shows a texture at any of
 /// `addresses` (a mip handle's, `crate::mips`), gathered under one registry
-/// lock (larpcity/larp#5399).
+/// lock (gbtheflashcity/gbtheflash#5399).
 pub(crate) fn slots_showing_batch(addresses: &[u64]) -> Vec<u64> {
     if addresses.is_empty() {
         return Vec::new();
@@ -3607,7 +3607,7 @@ const READ_LOCK: u8 = 1;
 
 thread_local! {
     /// The mode of the lock `tex_unlock` is closing on this thread (0:
-    /// none): the detour in `apps/larp` `hooks.rs` leaves it for the
+    /// none): the detour in `apps/gbtheflash` `hooks.rs` leaves it for the
     /// Unmap the function makes.
     static UNLOCKING: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
 }
@@ -4432,7 +4432,7 @@ pub(crate) struct Drained {
     pub(crate) unbind: Vec<(u64, Arc<Hosted>)>,
     pub(crate) uploads: Vec<Upload>,
     pub(crate) mirrors: Vec<u64>,
-    /// Slots made again whatever their record (`LARP_FILLED_LEVELS`).
+    /// Slots made again whatever their record (`GBTHEFLASH_FILLED_LEVELS`).
     pub(crate) remakes: Vec<u64>,
 }
 
@@ -5287,7 +5287,7 @@ pub(crate) fn report(frames: f64) {
 }
 
 /// Diagnostics: mip streaming followed per mip slot, and the title's
-/// stream-memory state, from the detours in `apps/larp` `hooks.rs`
+/// stream-memory state, from the detours in `apps/gbtheflash` `hooks.rs`
 /// (`mip_counts`). A mip slot is named by the title's index (the u16 at
 /// texinfo+6, an index into `g_tex_mip_slots`). Read in the title's code.
 /// A level here is a
@@ -6442,7 +6442,7 @@ mod slots_showing_batch_tests {
 
         // Duplicate address 0x1000 and shared slot 12 are each emitted once,
         // preserving first-seen order; missing address 0x9999 is ignored.
-        // (larpcity/larp#5399)
+        // (gbtheflashcity/gbtheflash#5399)
         let slots = collect_slots_showing(&[0x1000, 0x9999, 0x2000, 0x1000], &by_address);
         assert_eq!(slots, vec![11, 12, 13]);
         assert!(collect_slots_showing(&[], &by_address).is_empty());

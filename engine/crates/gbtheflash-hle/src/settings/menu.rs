@@ -3,7 +3,7 @@
 //! arrows, Enter, Escape, Tab and the page keys (`crate::modules::gameinput`
 //! gives the buttons held at each of its polls). The menu takes the input
 //! while open and through release of the closing press. Other held inputs
-//! can delay handoff only briefly. Drawn by `larp_gpu::overlay`.
+//! can delay handoff only briefly. Drawn by `gbtheflash_gpu::overlay`.
 
 mod fov;
 
@@ -61,17 +61,18 @@ const EFFECT_ROWS: usize = 2;
 // These tabs are views of the existing settings and preserve their INI keys.
 const UPSCALING_PAGE: usize = 2;
 const NVIDIA_PAGE: usize = 3;
-const WORLD_PAGE: usize = 4;
+const NEURAL_PAGE: usize = 4;
 const CAMERA_PAGE: usize = 5;
-const CONTROLS_PAGE: usize = 6;
-const PAGE_COUNT: usize = 7;
+const WORLD_PAGE: usize = 6;
+const CONTROLS_PAGE: usize = 7;
+const PAGE_COUNT: usize = 8;
 #[cfg(test)]
 const TEST_PAGE: usize = PAGE_COUNT;
 
 fn upscaling_group(key: &str) -> Option<u8> {
     if key.starts_with("taau_") {
         Some(3)
-    } else if key.starts_with("dlss_") || matches!(key, "ray_reconstruction" | "rr_preset" | "upscaler_sharpening" | "upscaler_sharpener") {
+    } else if key.starts_with("dlss_") || matches!(key, "upscaler" | "upscaler_mode" | "upscaler_sharpening" | "upscaler_sharpener") {
         Some(0)
     } else if key.starts_with("xess_") {
         Some(1)
@@ -84,8 +85,7 @@ fn upscaling_group(key: &str) -> Option<u8> {
 
 fn in_nvidia_tab(key: &str) -> bool {
     key.starts_with("dlss_") || key.starts_with("fsr_") || key.starts_with("xess_") || key.starts_with("taau_")
-        || key.starts_with("neural_")
-        || matches!(key, "upscaler" | "upscaler_mode" | "upscaler_sharpening" | "xess_sharpening" | "ray_reconstruction" | "rr_preset" | "upscaler_sharpener" | "frame_generation"
+        || matches!(key, "mfg_unlocker" | "upscaler" | "upscaler_mode" | "upscaler_sharpening" | "xess_sharpening" | "ray_reconstruction" | "rr_preset" | "upscaler_sharpener" | "frame_generation"
             | "frame_generator" | "frame_camera" | "reflex" | "frame_warp" | "frame_warp_reach")
 }
 
@@ -98,6 +98,7 @@ fn setting_on_tab(page: usize, def: &gbtheflash_game::settings::Setting) -> bool
     if page >= CONTROLS_PAGE || def.at_launch() || def.ini_only() {
         return false;
     }
+    if matches!(def.target, Target::PortMod(_)) { return false; }
     if matches!(def.target, Target::Fov(_) | Target::FirstPerson) {
         return page == CAMERA_PAGE;
     }
@@ -106,11 +107,13 @@ fn setting_on_tab(page: usize, def: &gbtheflash_game::settings::Setting) -> bool
     }
     let category = if upscaling_group(def.key).is_some() {
         UPSCALING_PAGE
+    } else if def.key.starts_with("neural_") {
+        NEURAL_PAGE
     } else if in_nvidia_tab(def.key) {
         NVIDIA_PAGE
-    } else if matches!(def.key, "resolution" | "presentation_resolution" | "display_mode" | "hdr" | "hdr_paper_white" | "hdr_peak_nits" | "frame_rate" | "sync_interval" | "panel_scale") {
+    } else if matches!(def.key, "resolution" | "display_mode" | "hdr" | "hdr_paper_white" | "hdr_peak_nits" | "frame_rate" | "sync_interval" | "panel_scale") {
         0
-    } else if matches!(def.key, "texture_detail" | "draw_scale" | "crowd_density" | "traffic_density") {
+    } else if matches!(def.key, "texture_detail" | "vehicle_max_texture_quality" | "vehicle_lod_bias" | "vehicle_hd_count" | "draw_scale" | "crowd_density" | "interior_scenario_ped_density" | "traffic_density" | "parked_vehicle_density" | "random_weather") {
         WORLD_PAGE
     } else {
         1
@@ -252,6 +255,12 @@ fn pick(index: usize) -> Pick {
 /// Hide Native when the active profile, output or backend cannot use it.
 /// Recheck on confirmation too, in case the backend changed while editing.
 fn hidden(def: &gbtheflash_game::settings::Setting, index: usize) -> bool {
+    // O índice zero representa o valor herdado. Quando existe uma escolha
+    // concreta, ela permanece na posição original da lista.
+    if index == 0 {
+        return super::display_preferred(def).is_some()
+            || matches!(def.target, Target::RainFix | Target::RandomWeather);
+    }
     let native = pick(index).is_some_and(|i| def.choices[i].value == 1.0);
     native && match def.target {
         Target::UpscalerScale => !gbtheflash_gpu::dlss::native_available(),
@@ -283,6 +292,23 @@ pub fn input(held: u32, anything: bool) -> bool {
 /// Returns true if the title is to get no input from this poll.
 pub fn input_with_keys(held: u32, anything: bool, raw_vks: &[u8]) -> bool {
     input_with_pad_ids(held, anything, raw_vks, [0; BACK_PADS]).0
+}
+
+/// The camera shortcut uses the same setting and save path as the F10 row.
+pub(crate) fn first_person_hotkey(keys: &[u8], captured: bool) -> Option<u8> {
+    let (consumed, pressed) = crate::firstperson::key_edge(keys, captured);
+    if pressed {
+        let mut guard = super::state();
+        if let Some(s) = guard.as_mut() {
+            if let Some(i) = s.opts.iter().position(|o| o.def.target == Target::FirstPerson) {
+                let value = if crate::firstperson::on() { "off" } else { "on" };
+                if let Some(to) = super::parse(s.opts[i].def, value) {
+                    change(s, i, to);
+                }
+            }
+        }
+    }
+    consumed
 }
 
 /// Return full capture and the individual closing presses still hidden
@@ -724,11 +750,15 @@ fn act_on(s: &mut State, act: u32) {
             }
             None => {
                 let opt = &s.opts[o];
-                let current = index(opt.wanted);
+                let current = index(opt.wanted.or_else(|| super::display_preferred(opt.def)));
                 // A saved Native may have come from a different profile.
                 // Open on the effective choice without overwriting the file.
-                s.menu.edit = Some(if hidden(opt.def, current) {
-                    index(opt.def.choices.iter().position(|c| c.text == "quality"))
+                s.menu.edit = Some(if opt.def.target == Target::RandomWeather && current == 0 {
+                    if super::RANDOM_WEATHER_STATE.load(std::sync::atomic::Ordering::Relaxed) == 2 { 2 } else { 1 }
+                } else if opt.def.target == Target::RainFix && current == 0 {
+                    2
+                } else if hidden(opt.def, current) {
+                    step_choice(opt.def, current, 1, opt.def.choices.len() + 1)
                 } else {
                     current
                 });
@@ -767,6 +797,8 @@ fn effective_when(s: &State, opt: &super::Opt) -> When {
 /// The file's value of option `o` becomes `to`: written to the file at
 /// once, and given to the title at once or at the next start.
 fn change(s: &mut State, o: usize, to: Pick) {
+    // A opção Padrão restaura a escolha PortGB quando há um valor distribuído.
+    let to = to.or_else(|| super::preferred(s.opts[o].def));
     let target = s.opts[o].def.target;
     let opt = &mut s.opts[o];
     if opt.wanted == to {
@@ -783,6 +815,16 @@ fn change(s: &mut State, o: usize, to: Pick) {
         s.menu.note = Some("Não foi possível salvar settings.ini. Confira o acesso ao arquivo e tente novamente.".into());
         tracing::warn!(path = %s.path.display(), %e, "settings: menu choice not saved");
         return;
+    }
+    if def.target == Target::RandomWeather {
+        if let Some(pick) = to {
+            if let Err(error) = super::set_random_weather(pick == 1) {
+                let previous = opt.wanted.map_or("default", |i| def.choices[i].text);
+                let _ = save_choice(&s.path, &mut s.file, def, previous);
+                s.menu.note = Some(format!("Clima aleatório: {error}"));
+                return;
+            }
+        }
     }
     // A deliberate in-game choice supersedes the value inherited at launch.
     opt.env = None;
@@ -880,6 +922,21 @@ fn when_text(when: When) -> (&'static str, Tone) {
 }
 
 // Keep the stored values unchanged. Only localize their presentation.
+fn picture_value(target: Target, text: String) -> String {
+    let n = text.trim_end_matches('%').parse::<f32>().ok();
+    let experimental = match (target, n) {
+        (Target::NeuralRenderingScale, Some(v)) => v > 100.0,
+        (Target::NeuralTuning(1), Some(v)) => v > 3.0,
+        (Target::NeuralTuning(2), Some(v)) => v > 5.0,
+        (Target::NeuralTuning(4), Some(v)) => v > 2.0,
+        (Target::NeuralTuning(3), Some(v)) => !(-1.0..=2.0).contains(&v),
+        (Target::NeuralTuning(10), Some(v)) => v > 1.0,
+        _ => false,
+    };
+    let value = display_value(text);
+    if experimental { format!("{value} (experimental)") } else { value }
+}
+
 fn display_value(text: String) -> String {
     match text.as_str() {
         "on" => "ligado".into(),
@@ -972,17 +1029,16 @@ fn effect_text(when: When) -> String {
 }
 
 fn title_bar(page: usize) -> Row {
-    // Navigation occupies the whole title band. Starting at column 42
-    // clipped the last tabs on narrow overlays.
+    // Show two groups of tabs so the full launcher names fit on narrow overlays.
+    let names = ["Tela", "Imagem", "Reconstrução", "NVIDIA e quadros", "Neural",
+        "Câmera", "Mundo", "Controles"];
+    let range = if page < CAMERA_PAGE { 0..CAMERA_PAGE } else { CAMERA_PAGE..PAGE_COUNT };
     let mut title = Vec::new();
     let mut column = 1;
-    for (i, name) in ["Tela", "Imagem", "TAAU/DLSS/XeSS/FSR", "NVIDIA", "Mundo", "Câmera", "Controles"].iter().enumerate() {
+    for i in range {
+        let name = names[i];
         let tone = if i == page { Tone::Value } else { Tone::Dim };
-        let text = if i == page {
-            format!("[{name}]")
-        } else {
-            (*name).to_owned()
-        };
+        let text = if i == page { format!("[{name}]") } else { name.to_owned() };
         let width = text.chars().count() as u16 + 1;
         title.push(span(column, text, tone));
         column += width;
@@ -1076,6 +1132,29 @@ fn control_row_view(r: ControlRow) -> (&'static str, String, &'static str, &'sta
     }
 }
 
+fn control_display(row: ControlRow, value: String) -> String {
+    let preferred = match row {
+        ControlRow::AimSensitivity => mnk::preferred_control_text("AimSensitivity"),
+        ControlRow::StickSensitivity => mnk::preferred_control_text("Sensitivity"),
+        ControlRow::InvertY => mnk::preferred_control_text("InvertY"),
+        ControlRow::SprintMode => mnk::preferred_control_text("SprintMode"),
+        ControlRow::KeyboardDriving => mnk::preferred_control_text("KeyboardDriving"),
+        ControlRow::VehicleAutoCenter => mnk::preferred_control_text("VehicleAutoCenter"),
+        ControlRow::NativeActions => mnk::preferred_control_text("NativeActions"),
+        ControlRow::WheelWeaponSwitch => mnk::preferred_control_text("WheelWeaponSwitch"),
+        ControlRow::AutoPadLayout => mnk::preferred_control_text("AutoPadLayout"),
+        ControlRow::PromptStyle => mnk::preferred_control_text("Prompts"),
+        ControlRow::Bind(i) => Some(mnk::preferred_binding_text(mnk::CONTROLS[i].key)),
+        ControlRow::PerformancePanel | ControlRow::ResetDefaults => None,
+    };
+    let label = display_value(value.clone());
+    if preferred.as_deref() == Some(value.as_str()) {
+        format!("Padrão ({label})")
+    } else {
+        label
+    }
+}
+
 fn show_controls(s: &State) {
     let list = control_rows();
     let at = s.menu.cursor[CONTROLS_PAGE].min(list.len().saturating_sub(1));
@@ -1109,10 +1188,10 @@ fn show_controls(s: &State) {
             spans.push(span(VALUE_AT, "[ Pressione uma tecla ]", Tone::Later));
             spans.push(span(WHEN_AT, "aguardando", Tone::Later));
         } else if let Some(e) = s.menu.edit.filter(|_| selected) {
-            spans.push(span(VALUE_AT, format!("< {} >", display_value(control_choice_text(item, e))), Tone::Value));
+            spans.push(span(VALUE_AT, format!("< {} >", control_display(item, control_choice_text(item, e))), Tone::Value));
             spans.push(span(WHEN_AT, when, when_tone));
         } else {
-            spans.push(span(VALUE_AT, display_value(value), Tone::Value));
+            spans.push(span(VALUE_AT, control_display(item, value), Tone::Value));
             spans.push(span(WHEN_AT, when, when_tone));
         }
         rows.push(row(if selected { Band::Selected } else { Band::Plain }, spans));
@@ -1131,7 +1210,7 @@ fn show_controls(s: &State) {
     let effect_text = if s.menu.rebind.is_some() {
         "Pressione uma tecla ou botão do mouse para atribuir. Esc cancela. Delete limpa.".to_owned()
     } else if let Some(ControlRow::Bind(i)) = list.get(at).copied() {
-        format!("Padrão {}. Aplica imediatamente e salva em bindings.ini.", display_value(mnk::CONTROLS[i].default_text.to_owned()))
+        format!("Padrão {}. Aplica imediatamente e salva em bindings.ini.", display_value(mnk::preferred_binding_text(mnk::CONTROLS[i].key)))
     } else {
         "As alterações de controles são salvas em bindings.ini. Confira acima quando cada opção se aplica.".to_owned()
     };
@@ -1193,7 +1272,7 @@ fn show(s: &mut State) {
         CAMERA_PAGE =>
             "FOV por visão. Ajuste em graus horizontais a 16:9. Padrão usa a câmera do jogo.".to_owned(),
         UPSCALING_PAGE => "Escala, perfil e nitidez de DLSS, XeSS e FSR, nessa ordem.".to_owned(),
-        NVIDIA_PAGE => {
+        NEURAL_PAGE => {
             let status = gbtheflash_gpu::dlss::nr::status();
             if status.is_empty() {
                 "Reconstrução, nitidez, raios e geração de quadros.".to_owned()
@@ -1207,6 +1286,7 @@ fn show(s: &mut State) {
                 }
             }
         }
+        NVIDIA_PAGE => "Raios, reflexos e geração de quadros.".to_owned(),
         0 => "Tela, HDR, limite de quadros e sincronização.".to_owned(),
         WORLD_PAGE => "Densidade, distância e detalhe dos recursos do mundo.".to_owned(),
         _ => "Exposição, nitidez e efeitos de imagem. Veja a ajuda da opção selecionada.".to_owned(),
@@ -1242,14 +1322,14 @@ fn show(s: &mut State) {
             (None, Some(e)) => {
                 spans.push(span(
                     VALUE_AT,
-                    format!("< {} >", display_value(opt.text(pick(e)))),
+                    format!("< {} >", picture_value(opt.def.target, opt.text(pick(e)))),
                     Tone::Value,
                 ));
                 let (w, t) = when_text(effective_when(s, opt));
                 spans.push(span(WHEN_AT, w, t));
             }
             (None, None) => {
-                spans.push(span(VALUE_AT, display_value(opt.text(opt.wanted)), Tone::Value));
+                spans.push(span(VALUE_AT, picture_value(opt.def.target, opt.text(opt.wanted)), Tone::Value));
                 let (w, t) = when_text(effective_when(s, opt));
                 spans.push(span(WHEN_AT, w, t));
             }
@@ -1370,8 +1450,11 @@ mod tests {
     fn every_setting_fits_the_panel_and_has_one_page() {
         use gbtheflash_game::settings::SETTINGS;
         for def in SETTINGS.iter() {
+            if matches!(def.target, Target::PortMod(_)) {
+                continue;
+            }
             assert!(def.label.chars().count() <= usize::from(VALUE_AT - LABEL_AT - 1), "{}: {}", def.key, def.label);
-            let expected = usize::from(def.page == Page::Picture && !def.at_launch() && !def.ini_only());
+            let expected = usize::from(def.page == Page::Picture && !def.at_launch() && !def.ini_only() && !matches!(def.target, Target::PortMod(_)));
             assert_eq!((0..CONTROLS_PAGE).filter(|&page| setting_on_tab(page, def)).count(), expected, "{}", def.key);
             let detail = super::super::nvidia_help::detail(def.key).unwrap_or(def.about);
             let lines = wrap(detail, usize::from(COLUMNS - 2));
@@ -1435,21 +1518,38 @@ mod tests {
     }
 
     #[test]
+    fn every_neural_option_is_in_the_neural_tab_only() {
+        use gbtheflash_game::settings::SETTINGS;
+        let neural: Vec<_> = SETTINGS.iter().filter(|s| s.key.starts_with("neural_")).collect();
+        assert!(!neural.is_empty());
+        for def in neural {
+            assert_eq!(def.page, Page::Picture, "{}", def.key);
+            assert!(setting_on_tab(NEURAL_PAGE, def), "{}", def.key);
+            assert!(!setting_on_tab(NVIDIA_PAGE, def), "{}", def.key);
+            assert_eq!((0..PAGE_COUNT).filter(|&page| setting_on_tab(page, def)).count(), 1, "{}", def.key);
+        }
+    }
+
+    #[test]
     fn nvidia_tab_partitions_picture_settings_without_changing_ini_keys() {
         use gbtheflash_game::settings::SETTINGS;
-        for def in SETTINGS.iter().filter(|s| s.page == Page::Picture && !s.at_launch() && !s.ini_only()) {
+        for def in SETTINGS.iter().filter(|s| s.page == Page::Picture && !s.at_launch() && !s.ini_only() && !matches!(s.target, Target::PortMod(_))) {
             assert_eq!((0..CONTROLS_PAGE).filter(|&page| setting_on_tab(page, def)).count(), 1, "{}", def.key);
         }
         for key in ["neural_rendering", "neural_rendering_backend",
-            "neural_rendering_model", "neural_rendering_scale", "frame_generation", "frame_generator", "reflex"] {
+            "neural_rendering_model", "neural_rendering_scale"] {
             let def = SETTINGS.iter().find(|s| s.key == key).unwrap();
-            assert!(setting_on_tab(NVIDIA_PAGE, def), "{key}");
+            assert!(setting_on_tab(NEURAL_PAGE, def), "{key}");
             assert_eq!(def.page, Page::Picture);
         }
-        for key in ["dlss_preset", "ray_reconstruction", "upscaler_sharpening", "rr_preset", "fsr_sharpening",
+        for key in ["dlss_preset", "upscaler_sharpening", "fsr_sharpening",
             "xess_sharpening", "xess_preset", "xess_sharpener"] {
             let def = SETTINGS.iter().find(|s| s.key == key).unwrap();
             assert!(setting_on_tab(UPSCALING_PAGE, def), "{key}");
+        }
+        for key in ["ray_reconstruction", "rr_preset", "frame_generation", "frame_generator", "reflex"] {
+            let def = SETTINGS.iter().find(|s| s.key == key).unwrap();
+            assert!(setting_on_tab(NVIDIA_PAGE, def), "{key}");
         }
         assert_eq!([upscaling_group("dlss_preset"), upscaling_group("xess_preset"), upscaling_group("fsr_sharpening")], [Some(0), Some(1), Some(2)]);
         assert_eq!(PAGE_COUNT, CONTROLS_PAGE + 1);
@@ -1853,7 +1953,7 @@ mod tests {
     }
 
     #[test]
-    fn rain_fix_changes_live_and_reset_restores_the_launcher_default() {
+    fn rain_fix_has_two_states_and_defaults_to_on() {
         let mut s = open_menu();
         s.path = std::env::temp_dir().join(format!("gbtheflash-rain-menu-{}.ini", std::process::id()));
         let contents = "[picture]\nrain_fix = default\n; keep\n";
@@ -1863,8 +1963,10 @@ mod tests {
         let i = s.opts.iter().position(|o| o.def.target == Target::RainFix).unwrap();
         assert!(on_page(&s, 1).contains(&i));
         assert_eq!(s.opts[i].when(false), When::Now);
-        assert_eq!(s.opts[i].written(), None);
-        for (pick, expected) in [(Some(1), Some(true)), (Some(0), Some(false)), (None, None)] {
+        assert_eq!(s.opts[i].written(), Some(1.0));
+        assert!(hidden(s.opts[i].def, 0));
+        assert!(!hidden(s.opts[i].def, 1) && !hidden(s.opts[i].def, 2));
+        for (pick, expected) in [(Some(0), Some(false)), (Some(1), Some(true))] {
             change(&mut s, i, pick);
             assert_eq!(crate::settings::rain_fix(), expected);
             let saved = std::fs::read_to_string(&s.path).unwrap();
@@ -1892,7 +1994,7 @@ mod tests {
         let scale = find(Target::NeuralRenderingScale);
         for index in [on, scale] {
             let opt = &s.opts[index];
-            assert!(on_page(&s, NVIDIA_PAGE).contains(&index));
+            assert!(on_page(&s, NEURAL_PAGE).contains(&index));
             assert!(wrap(opt.def.about, (COLUMNS - 2) as usize).len() <= ABOUT_ROWS);
             assert!(opt.def.label.chars().count() < usize::from(VALUE_AT - LABEL_AT));
             assert_eq!(opt.when(false), When::Now);
@@ -1913,8 +2015,13 @@ mod tests {
         assert_eq!(reread[scale].written(), Some(0.5));
         change(&mut s, on, None);
         change(&mut s, scale, None);
-        assert!(!nr::asked());
-        assert_eq!(nr::scale(), 1.0);
+        // Padrão restaura a preferência distribuída pelo PortGB, quando definida.
+        let preferred_on = super::super::preferred(s.opts[on].def)
+            .map(|i| s.opts[on].def.choices[i].value);
+        let preferred_scale = super::super::preferred(s.opts[scale].def)
+            .map(|i| s.opts[scale].def.choices[i].value as f32).unwrap_or(1.0);
+        assert_eq!(nr::asked(), preferred_on == Some(1.0));
+        assert_eq!(nr::scale(), preferred_scale);
         std::fs::remove_file(s.path).unwrap();
     }
 

@@ -14,7 +14,7 @@
 //! 3. map the DLLs the title ships beside it the same way
 //!    (`load_title_dlls`);
 //! 4. bind every import ourselves through an [`ImportResolver`], our
-//!    runtime (`larp-hle`), the host or the title's DLLs, and route
+//!    runtime (`gbtheflash-hle`), the host or the title's DLLs, and route
 //!    anything unresolved to a generated stub that reports exactly what
 //!    was called;
 //! 5. initialise the title's DLLs, then run TLS callbacks and the entry
@@ -24,6 +24,7 @@
 pub mod callhook;
 mod console_insn;
 mod crash;
+mod frame_batch_take;
 mod parachute_guard;
 mod detour;
 pub mod ps5_rumble;
@@ -47,6 +48,7 @@ pub use crash::{
     report_unhandled_crashes,
 };
 pub use parachute_guard::enable_parachute_guard;
+pub use frame_batch_take::enable_frame_batch_take;
 pub use after::call_after;
 pub use detour::{DetourError, call_site, call_stub, detour, near_data, patch, replace};
 pub use prepare::{PrepareError, PreparedImage, prepare};

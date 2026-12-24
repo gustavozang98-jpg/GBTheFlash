@@ -500,8 +500,8 @@ impl Layout {
         };
         let padded_depth = d.depth.next_multiple_of(block[2]);
         let slices = padded_depth / block[2];
-        // Each thick slab repeats the whole chain (oVolkra, VODKA #991,
-        // larpcity/larp#4123). Thin layouts have one depth slice per slab.
+        // Each thick slab repeats the whole chain (oVolkra, GBTHEFLASH #991,
+        // gbtheflashcity/gbtheflash#4123). Thin layouts have one depth slice per slab.
         let slab_depth = u64::from(block[2]);
         let three_d = d.dimension == Dimension::Tex3d;
         // Mip depths placed by a thick layout (thin ones store depth as
@@ -927,7 +927,7 @@ impl Layout {
             }
         };
 
-        // Multi-threaded row-band detile for large (>= 16 MiB) mips (`larpcity/larp#3635`).
+        // Multi-threaded row-band detile for large (>= 16 MiB) mips (`gbtheflashcity/gbtheflash#3635`).
         const PARALLEL_MIN_BYTES: usize = 16 << 20;
         let units = depth as usize * tile_rows;
         let unit_at = |u: usize| (u / tile_rows) * depth_pitch + (u % tile_rows) * bh * row_pitch;
@@ -1989,7 +1989,7 @@ mod tests {
 
     #[test]
     fn thick_3d_full_chain_matches_gfx10_slab_addresses() {
-        // larpcity/larp#3845. Per 16-slice slab, addrlib places one 64 KiB
+        // gbtheflashcity/gbtheflash#3845. Per 16-slice slab, addrlib places one 64 KiB
         // tail block, one block of mip 1 and four blocks of mip 0.
         let tex = Texture::new(&texture(Dimension::Tex3d, [64, 64, 32], 0, 28)).unwrap();
         let layout = &tex.planes[0].layout;
@@ -2051,7 +2051,7 @@ mod tests {
 
     #[test]
     fn thick_3d_bc_blocks_match_gfx10_at_the_far_corner() {
-        // Altroo's compiled addrlib case on larpcity/larp#4123. Coordinates
+        // Altroo's compiled addrlib case on gbtheflashcity/gbtheflash#4123. Coordinates
         // are in 16-byte blocks, including the partial blocks at both edges.
         let d = desc(Dimension::Tex3d, [61, 53, 31], 6, 16, 4, Swizzle::SW_64KB_S);
         let layout = Layout::new(&d).unwrap();

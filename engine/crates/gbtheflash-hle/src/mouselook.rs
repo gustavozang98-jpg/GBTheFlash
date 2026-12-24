@@ -5,7 +5,7 @@
 //! `look_pull` (`0x140e4e3d0`) fills the `LookInputBlock` both cameras read
 //! (`camOrbitAimRigNode::Update`, `camFirstPersonOrFreeCam::Update`) with
 //! their heading and pitch deltas in radians. Its entry is hooked
-//! (`larp_loader::callhook`) to take its return; when it returns, the raw
+//! (`gbtheflash_loader::callhook`) to take its return; when it returns, the raw
 //! mouse counts gathered since (`WM_INPUT`) are scaled by the sensitivity
 //! and the camera's own zoom scale (`+0x30`, `+0x34`) and added to its
 //! heading (`+0x00`) and pitch (`+0x04`).
@@ -1924,7 +1924,7 @@ mod tests {
         }
     }
 
-    /// End to end: the real `vodka-raw-mouse` thread notices a later
+    /// End to end: the real `gbtheflash-raw-mouse` thread notices a later
     /// registration of the mouse and clears `RAW_THREAD_ACTIVE` so the game
     /// window path can take over.
     #[test]

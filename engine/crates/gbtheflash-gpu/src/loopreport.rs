@@ -1,11 +1,11 @@
-//! The loop report (diagnostics builds, `LARP_LOOP_REPORT=1`): which
+//! The loop report (diagnostics builds, `GBTHEFLASH_LOOP_REPORT=1`): which
 //! translated loops end at the translator's iteration limit and not by
-//! their own test (`larp_shader::emit::loop_report`).
+//! their own test (`gbtheflash_shader::emit::loop_report`).
 //!
 //! A translation made with the switch stores, where the limit stops a
 //! lane, its program's hash and the loop header's console offset into a
 //! buffer every view heap shows at one slot
-//! (`larp_shader::emit::loop_report_slot`, [`show`]). The buffer lies in
+//! (`gbtheflash_shader::emit::loop_report_slot`, [`show`]). The buffer lies in
 //! memory the CPU maps: [`report`], with the diagnostics report, says each
 //! loop the first time its entry is found, and clears what it read, so an
 //! entry two loops share shows both in turn.

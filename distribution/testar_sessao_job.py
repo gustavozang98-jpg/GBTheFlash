@@ -45,19 +45,14 @@ def test_launcher_closed():
                           creationflags=subprocess.CREATE_NO_WINDOW) as launcher:
         try:
             with SessionJob(ROOT) as job:
-                # O handle representa o launcher criado por este teste.
-                if job.parent:
-                    job.k.CloseHandle(job.parent)
-                job.parent = job.k.OpenProcess(0x00100000, False, launcher.pid)
-                if not job.parent:
-                    raise ctypes.WinError(ctypes.get_last_error())
-                with subprocess.Popen([sys.executable, '-I', '-c', 'import time; time.sleep(60)'],
+                with subprocess.Popen([sys.executable, '-I', '-c', 'import time; time.sleep(2)'],
                                       creationflags=subprocess.CREATE_NO_WINDOW) as child:
                     try:
                         job.attach(child)
                         launcher.terminate()
                         launcher.wait(timeout=10)
-                        assert job.wait(child) != 0
+                        assert child.poll() is None
+                        assert job.wait(child) == 0
                     finally:
                         job.stop()
                         if child.poll() is None:

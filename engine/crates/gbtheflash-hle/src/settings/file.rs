@@ -73,6 +73,14 @@ impl File {
     /// not have goes at the end of its section, a section it does not have
     /// at the end of the file.
     pub(super) fn set(&mut self, key: &str, value: &str, page: Page) {
+        // Move the vehicle texture setting to its current section. Older
+        // profiles may contain either spelling in the experimental section.
+        self.lines.retain(|line| {
+            !entry(line).is_some_and(|(old, _)| {
+                (old != key && gbtheflash_game::settings::canonical_key(old) == key)
+                    || (matches!(key, "vehicle_max_texture_quality" | "vehicle_lod_bias" | "vehicle_hd_count") && old == key)
+            })
+        });
         let line = format!("{key} = {value}");
         if let Some(i) = self
             .lines
@@ -148,15 +156,14 @@ pub(super) fn when(when: When) -> String {
     }
 }
 
-/// The file as it is written when there is none: every option at its
-/// default, which leaves the title's own values.
+/// O arquivo inicial usa os padrões distribuídos pelo PortGB.
 pub(super) fn default_text() -> String {
     let mut out = String::from(
         "; The compatibility layer's settings for this title: the title's graphics settings, which the
 ; console build has no menu for, and the layer's own options.
 ;
-; `default` leaves the title's own value (the layer's, for one of the layer's options): with every key at
-; default this file changes nothing. The menu over the game (F10) shows the same options and writes
+; `default` uses the PortGB preset where available, or the title's own value otherwise.
+; The menu over the game (F10) shows the same options and writes
 ; each change here at once, keeping these comments. An environment variable that sets the same thing
 ; (each option's comment names it) wins over this file. Unknown keys and values not listed are
 ; reported in the log and ignored.
@@ -180,7 +187,8 @@ pub(super) fn default_text() -> String {
                 tail.push_str(&format!(" {var} wins over it."));
             }
             out.push_str(&format!("; {tail}\n"));
-            out.push_str(&format!("{} = default\n", s.key));
+        let value = super::preferred(s).map_or("default", |i| s.choices[i].text);
+        out.push_str(&format!("{} = {value}\n", s.key));
         }
     }
     out

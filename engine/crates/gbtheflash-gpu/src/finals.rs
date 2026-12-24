@@ -989,8 +989,8 @@ pub(crate) mod counts {
     }
 }
 
-/// The class's check switch (`LARP_STREAMED_FINAL_CHECK=1`,
-/// `LARP_WCHEAP_FINAL_CHECK=1`): whether the title's bytes of final
+/// The class's check switch (`GBTHEFLASH_STREAMED_FINAL_CHECK=1`,
+/// `GBTHEFLASH_WCHEAP_FINAL_CHECK=1`): whether the title's bytes of final
 /// ranges stay what their first copy took.
 #[cfg(feature = "diagnostics")]
 pub(crate) mod check {

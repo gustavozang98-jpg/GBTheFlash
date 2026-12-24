@@ -2,7 +2,7 @@
 //!
 //! View selection uses the title's actual camera selector and ECS seat state.
 //! The caller adjusts a private viewport-frame copy, so the title's camera and
-//! its zoom history remain untouched. Adapted from LarpCity PR #3929
+//! its zoom history remain untouched. Adapted from GBTheFlashCity PR #3929
 //! (PsyX84, GPL-3.0-or-later, commit 4f0b724d297be49fc3e581a52ee7771ea082a8ea).
 
 use std::cell::Cell;

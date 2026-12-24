@@ -1,5 +1,5 @@
-//! Dedicated Opus and convolution workers. LARP_AUDIO_LOGICAL_CAP limits
-//! only pool sizing. LARP_AUDIO_TIMING=1 instruments the two queues without
+//! Dedicated Opus and convolution workers. GBTHEFLASH_AUDIO_LOGICAL_CAP limits
+//! only pool sizing. GBTHEFLASH_AUDIO_TIMING=1 instruments the two queues without
 //! changing the normal job layout or reading clocks on the normal path.
 
 use std::sync::mpsc::{Sender, SyncSender, channel, sync_channel};

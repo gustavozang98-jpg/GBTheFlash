@@ -54,7 +54,7 @@ function header() {
     <button class="win-btn" data-window="maximize" title="Maximizar" aria-label="Maximizar">□</button>
     <button class="win-btn close" data-window="close" title="Fechar" aria-label="Fechar">×</button>
   </div></div>
-  <header class="top" data-tauri-drag-region>
+  <header class="top">
     <button class="brand brand-home" data-home="true" aria-label="GBTheFlash — voltar para Jogar"><span class="brand-mark flash-mark"><img src="/brand/gbtheflash-animado.gif" alt="" /></span></button>
     <nav class="nav" aria-label="Navegação"><span class="slab"></span>
       ${pages.map(p => `<button class="nv" data-page="${p}" aria-current="${page === p ? 'page' : 'false'}" aria-selected="${page === p}">${p}</button>`).join('')}

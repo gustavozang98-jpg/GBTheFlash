@@ -15,7 +15,7 @@ use memchr::memmem;
 use super::MAX_FILE;
 
 const BLOCK: usize = 1 << 20;
-// Match larp-shader/src/dxbc.rs. Reject impossible tables before a large
+// Match gbtheflash-shader/src/dxbc.rs. Reject impossible tables before a large
 // body can coalesce every other valid candidate into a single read.
 const MAX_DXBC_PARTS: usize = 256;
 

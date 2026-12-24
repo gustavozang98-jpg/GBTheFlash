@@ -251,7 +251,7 @@ impl Made {
     }
 }
 
-// Adapted from VODKA v0.9.0-rc.2 (GPL-3.0-or-later). Never block the
+// Adapted from GBTHEFLASH v0.9.0-rc.2 (GPL-3.0-or-later). Never block the
 // title's recording thread on shader compilation or driver PSO creation.
 struct Behind<T> {
     asked: AtomicBool,
@@ -268,7 +268,7 @@ impl<T: Send + Sync + 'static> Behind<T> {
             return Some(made);
         }
         if !self.asked.swap(true, Ordering::Relaxed)
-            && let Err(e) = crate::pipeline::worker_builder().name("gbtheflash-rr-convert".into()).spawn(move || {
+            && let Err(e) = crate::pipeline::worker_builder().name("portgb-rr-convert".into()).spawn(move || {
                 let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(make));
                 let _ = self.made.set(result.unwrap_or_else(|_| Err("panicked while being made".into())));
             })

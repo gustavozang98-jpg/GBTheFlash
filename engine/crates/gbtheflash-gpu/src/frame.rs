@@ -10,13 +10,14 @@
 //! the clock to presentation if a title paces by them.
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
 
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::object::{HRESULT, S_FALSE, S_OK, This};
 
 pub mod mip_limits;
+mod framepace;
 #[cfg(windows)]
 mod waitable;
 
@@ -87,6 +88,7 @@ struct FrameClock {
     configured_fps: Option<u32>,
     live: Option<(Duration, u64)>,
     mip_sample: Option<mip_limits::Sample>,
+    pacer: Option<Arc<Mutex<framepace::Pacer>>>,
 }
 
 static CLOCK: Mutex<FrameClock> = Mutex::new(FrameClock {
@@ -94,8 +96,25 @@ static CLOCK: Mutex<FrameClock> = Mutex::new(FrameClock {
     configured_fps: None,
     live: None,
     mip_sample: None,
+    pacer: None,
 });
 static FRAME: AtomicU64 = AtomicU64::new(0);
+static VBLANK_HOLD_NS: AtomicU64 = AtomicU64::new(0);
+
+const FLIP: u32 = 2;
+
+pub(crate) fn hold_to_vblanks(hold: Option<Duration>) {
+    let ns = hold.map_or(0, |d| u64::try_from(d.as_nanos()).unwrap_or(u64::MAX));
+    VBLANK_HOLD_NS.store(ns, Ordering::Relaxed);
+}
+
+pub(crate) fn adaptive_holding() -> bool {
+    framepace::ADAPTIVE_HOLDING.load(Ordering::Relaxed)
+}
+
+pub(crate) fn interval_us() -> u32 {
+    clock().timer.as_ref().map_or(0, |clocks| clocks[0].interval.as_micros().min(u128::from(u32::MAX)) as u32)
+}
 
 /// Remember the effective setting at boot without starting the title's clock.
 pub fn configure_fps(fps: Option<u32>) {
@@ -138,6 +157,9 @@ impl FrameClock {
         // A new interval starts from now, after the last tick handed out.
         let first = LAST.iter().map(|t| t.load(Ordering::Relaxed)).max().unwrap_or(0);
         self.timer = Some([Clock { start: Instant::now(), interval, first }; 3]);
+        self.pacer = None;
+        framepace::ADAPTIVE_HOLDING.store(false, Ordering::Relaxed);
+        hold_to_vblanks(None);
     }
 
     fn effective_interval_us(&self, asked_us: u32, frame: u64) -> Duration {
@@ -284,18 +306,53 @@ fn plan_tick(
     (tick, wait)
 }
 
-fn next_tick(kind: u32, limit: Duration, replay: bool) -> (u64, Duration, Duration) {
+fn next_tick(
+    kind: u32, limit: Duration, replay: bool,
+) -> (u64, Duration, Duration, Option<(Arc<Mutex<framepace::Pacer>>, u32)>) {
     let mut clock = clock();
     if clock.configured_fps == Some(1000) {
-        return (last(kind).load(Ordering::Relaxed).saturating_add(1), Duration::ZERO, Duration::ZERO);
+        return (last(kind).load(Ordering::Relaxed).saturating_add(1), Duration::ZERO, Duration::ZERO, None);
     }
     let now = Instant::now();
+    let generating = kind == FLIP && (crate::dlssfg::dlss_wanted()
+        || crate::dlssfg::running().is_some() || crate::xefg::presents() || crate::framewarp::active());
+    if generating {
+        clock.pacer = None;
+        framepace::ADAPTIVE_HOLDING.store(false, Ordering::Relaxed);
+    }
+    let previous = last(kind).load(Ordering::Relaxed);
     let clocks = clock.timer.get_or_insert_with(|| [Clock { start: now, interval: SIXTIETH, first: 0 }; 3]);
+    let title_interval = clocks[0].interval;
     let index = (kind as usize).min(clocks.len() - 1);
     let c = &mut clocks[index];
+    if kind == FLIP {
+        let hold = VBLANK_HOLD_NS.load(Ordering::Relaxed);
+        let period = if hold == 0 || generating || adaptive_holding() {
+            title_interval
+        } else {
+            title_interval.min(Duration::from_nanos(hold))
+        };
+        if period != c.interval {
+            // Keep the last completed tick at its old time when changing periods.
+            let steps = previous.saturating_sub(c.first).saturating_sub(1);
+            let at = u32::try_from(steps).ok()
+                .and_then(|n| c.interval.checked_mul(n))
+                .and_then(|span| c.start.checked_add(span)).unwrap_or(now);
+            c.start = at;
+            c.first = previous.saturating_sub(1);
+            c.interval = period;
+        }
+    }
     let interval = c.interval;
-    let (tick, wait) = plan_tick(c, now, last(kind).load(Ordering::Relaxed), limit, flip_rebase(), catch_up(), replay);
-    (tick, wait, interval)
+    let (tick, wait) = plan_tick(c, now, previous, limit, flip_rebase(), catch_up(), replay);
+    let pacer = if kind == FLIP && !generating && !replay && framepace::enabled()
+        && limit >= interval && wait <= limit && !title_interval.is_zero()
+    {
+        Some((Arc::clone(clock.pacer.get_or_insert_with(Default::default)), title_interval.as_micros().min(u128::from(u32::MAX)) as u32))
+    } else {
+        None
+    };
+    (tick, wait, interval, pacer)
 }
 
 /// Device method: blocks until the next tick (or the time-out); an origin
@@ -318,7 +375,21 @@ pub(crate) extern "system" fn wait(
     let replay = unpaced();
     #[cfg(not(feature = "replay"))]
     let replay = false;
-    let (tick, wait, interval) = next_tick(kind, limit, replay);
+    let (tick, wait, interval, pacer) = next_tick(kind, limit, replay);
+    // A controller belongs to one cap generation. Never wait for another caller
+    // holding it, and never publish a release into a replacement controller.
+    let mut sample = pacer.as_ref().and_then(|(owner, _)| owner.try_lock().ok());
+    let extra = match (&mut sample, &pacer) {
+        (Some(controller), Some((_, title_us))) => controller.arrived(Instant::now(), *title_us),
+        _ => None,
+    };
+    if let (Some(controller), Some((owner, _))) = (&sample, &pacer) {
+        let clock = clock();
+        if clock.pacer.as_ref().is_some_and(|current| Arc::ptr_eq(current, owner)) {
+            framepace::ADAPTIVE_HOLDING.store(controller.holding(), Ordering::Relaxed);
+        }
+    }
+    let wait = if wait <= limit { wait.max(extra.unwrap_or_default().min(limit)) } else { wait };
     // A poll: its time is up before the clock's next tick can come.
     let poll = limit < interval;
     let _timed = crate::framewaits::call(if poll {
@@ -328,8 +399,7 @@ pub(crate) extern "system" fn wait(
     });
     #[cfg(feature = "replay")]
     let wait = diagnostic_wait(replay, !poll, wait);
-    // Account for the actual wait, including timer overshoot and preemption.
-    // Zero-duration polls do not need a clock read.
+    // Record actual blocking, including timer overshoot and preemption.
     let began = (!wait.min(limit).is_zero()).then(Instant::now);
     let hr = if wait > limit {
         sleep_then_spin(limit);
@@ -340,6 +410,11 @@ pub(crate) extern "system" fn wait(
         S_OK
     };
     let wait_us = began.map_or(0, |start| start.elapsed().as_micros() as u64);
+    if hr == S_OK {
+        if let Some(controller) = &mut sample {
+            controller.released(Instant::now());
+        }
+    }
     crate::framewaits::slept(wait_us);
     if wait_us != 0 {
         crate::host::note_hitch_us(crate::host::HITCH_FRAME_WAIT, wait_us);

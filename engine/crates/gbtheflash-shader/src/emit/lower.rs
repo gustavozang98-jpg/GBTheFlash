@@ -30,7 +30,7 @@ mod rayquery;
 /// Typed buffer accesses that move 16-bit halves, a child module likewise.
 #[path = "halves.rs"]
 mod halves;
-/// A mesh program's own counts (`LARP_MESH_EXACT`, [`super::meshexact`]), a child module likewise.
+/// A mesh program's own counts (`GBTHEFLASH_MESH_EXACT`, [`super::meshexact`]), a child module likewise.
 #[path = "meshcounts.rs"]
 mod meshcounts;
 use super::meshexact::MeshExact;
@@ -45,7 +45,7 @@ fn water_ray_accepted(s: &mut Shader, c: usize, id: V) -> V {
 }
 
 /// Raw-load predicate and scalar CBV discriminator for a masked t255 word.
-/// Adapted from lemonteaau's iceboerg00/larp-amd#209 via vodka-rdna 1d86ea3.
+/// Adapted from lemonteaau's iceboerg00/gbtheflash-amd#209 via gbtheflash-rdna 1d86ea3.
 /// Reading an image descriptor as a buffer can fault on Radeon. Preserve
 /// the original zero-stride CBV fallback on other adapters.
 fn heap_load_kind(s: &mut Shader, c: usize, stride: V, amd: bool) -> (V, V) {
@@ -338,7 +338,7 @@ thread_local! {
 }
 
 /// Master kill switch for promoted direct root-signature bindings
-/// (`LARP_PROMOTE_BINDINGS`, default ON; `0`/`off`/`false` disables all
+/// (`GBTHEFLASH_PROMOTE_BINDINGS`, default ON; `0`/`off`/`false` disables all
 /// promoted CBVs, SRVs, table SRVs, samplers, table UAVs, and packed shifts).
 pub fn promote_bindings_enabled() -> bool {
     if PROMOTE_CBVS_DISABLED.with(|c| c.get()) {
@@ -348,7 +348,7 @@ pub fn promote_bindings_enabled() -> bool {
     *ON.get_or_init(|| env_switch_on("GBTHEFLASH_PROMOTE_BINDINGS"))
 }
 
-/// `LARP_ROOT_BUDGET_GUARD` (default on; `0`/`off` disables): a stage whose
+/// `GBTHEFLASH_ROOT_BUDGET_GUARD` (default on; `0`/`off` disables): a stage whose
 /// root parameters come out past its cap with promoted bindings is lowered
 /// again with a smaller promotion budget, then with none.
 pub fn root_budget_guard() -> bool {
@@ -490,11 +490,11 @@ pub(crate) struct Lowered {
     pub samplers: Vec<[u32; 4]>,
     /// The wave size the shader requires of the host, if any.
     pub wave_size: Option<u32>,
-    /// A mesh program with `LARP_MESH_EXACT` active: `exact`, or why it keeps the maxima.
+    /// A mesh program with `GBTHEFLASH_MESH_EXACT` active: `exact`, or why it keeps the maxima.
     pub mesh_class: Option<&'static str>,
-    /// A mesh program with `LARP_MESH_EXACT=verify`: what verify compares between the forms.
+    /// A mesh program with `GBTHEFLASH_MESH_EXACT=verify`: what verify compares between the forms.
     pub mesh_shape: Option<super::meshexact::Shape>,
-    /// `LARP_F16_NATIVE` active: the 16-bit float narrowings, by producing operation.
+    /// `GBTHEFLASH_F16_NATIVE` active: the 16-bit float narrowings, by producing operation.
     pub f16_sites: super::f16native::Sites,
 }
 
@@ -545,7 +545,7 @@ enum Stop {
 /// subset of its enabled rows (e.g. the mask enables rows 0 and 2 but only
 /// `mrt0` is written) deliberately keeps the direct mapping: such slots fit
 /// either numbering, and the direct one is what every program used before,
-/// so an ambiguous program translates as it always did. (larp #3260, #3259)
+/// so an ambiguous program translates as it always did. (gbtheflash #3260, #3259)
 fn color_outputs(stage: &StageIo, outputs: &[SigElement], exports: &[Export]) -> [Option<usize>; 8] {
     let mut direct = [None; 8];
     let StageIo::Ps { cb_shader_mask, .. } = stage else {
@@ -1489,7 +1489,7 @@ struct Lower<'a> {
     /// being loaded ([`Self::user_at`]).
     user_zero: Option<V>,
     user_zero_loading: bool,
-    /// `LARP_MESH_EXACT` for this lowering (off for every other stage).
+    /// `GBTHEFLASH_MESH_EXACT` for this lowering (off for every other stage).
     mesh_mode: MeshExact,
     linked_vertices: Vec<(u32, u8)>,
     /// Mesh: where the program's own counts are ([`super::meshexact::plan`]), while it holds.
@@ -1500,7 +1500,7 @@ struct Lower<'a> {
     mesh_shape: super::meshexact::Shape,
     mesh_call: Option<usize>,
     mesh_writes: Vec<usize>,
-    /// `LARP_F16_NATIVE` active: the 16-bit float narrowings emitted ([`Self::f16_bits`]).
+    /// `GBTHEFLASH_F16_NATIVE` active: the 16-bit float narrowings emitted ([`Self::f16_bits`]).
     f16_sites: super::f16native::Sites,
     /// Whether this shader explicitly classifies NaN/Inf (`v_cmp*_class_f32/f16`),
     /// requiring exact `0 * anything = 0` legacy multiplication semantics.
@@ -3051,7 +3051,7 @@ static HOST_NVIDIA: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBoo
 static HOST_IS_AMD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Tells the translator whether the host GPU is AMD's (`VendorId == 0x1002`):
-/// the AMD-only forms below are on then. From larpcity/larp's AMD builds.
+/// the AMD-only forms below are on then. From gbtheflashcity/gbtheflash's AMD builds.
 pub fn set_host_amd(on: bool) {
     HOST_IS_AMD.store(on, std::sync::atomic::Ordering::Relaxed);
 }
@@ -3065,7 +3065,7 @@ static HOST_RDNA2: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool
 
 /// Tells the translator whether the host GPU is an RX 6000 card (RDNA 2,
 /// [`super::rdna2_device`]): the AMD-only forms not yet run there are off by default then
-/// (`LARP_KILLS_GO_ON`).
+/// (`GBTHEFLASH_KILLS_GO_ON`).
 pub fn set_host_rdna2(on: bool) {
     HOST_RDNA2.store(on, std::sync::atomic::Ordering::Relaxed);
 }
@@ -3084,31 +3084,31 @@ fn amd_switch(name: &str) -> bool {
     }
 }
 
-/// `LARP_PLAIN_INTS`: bit fields, 24-bit multiply-adds and high products as shifts, masks and
-/// 64-bit multiplies (as larp writes them), not as `Ubfe`, `Ibfe`, `UMad`, `IMad`, `UMul`
+/// `GBTHEFLASH_PLAIN_INTS`: bit fields, 24-bit multiply-adds and high products as shifts, masks and
+/// 64-bit multiplies (as gbtheflash writes them), not as `Ubfe`, `Ibfe`, `UMad`, `IMad`, `UMul`
 /// and `IMul`: with those, `amdxc64` crashed compiling the ray tracing resolve programs
 /// (`+0xe8f875`, a write to `0x2000000c`; RX 7900 XTX).
 pub fn plain_ints_enabled() -> bool {
     amd_switch("GBTHEFLASH_PLAIN_INTS")
 }
 
-/// `LARP_COHERENT_VIEWS` (larp #1119): the UAVs of a compute program that hands data between
+/// `GBTHEFLASH_COHERENT_VIEWS` (gbtheflash #1119): the UAVs of a compute program that hands data between
 /// its threads over group barriers are globally coherent. The console runs a group on one
 /// CU; an AMD host runs it on a WGP, two CUs with separate vector caches.
 pub fn coherent_views_enabled() -> bool {
     amd_switch("GBTHEFLASH_COHERENT_VIEWS")
 }
 
-/// `LARP_BVH_FENCES`: the structure builder's atomics come after a device memory fence (port
+/// `GBTHEFLASH_BVH_FENCES`: the structure builder's atomics come after a device memory fence (port
 /// of VIctory-Belobug-AMD `72e748ea` / Darner `builder_fences`).
 pub fn bvh_fences_enabled() -> bool {
     amd_switch("GBTHEFLASH_BVH_FENCES")
 }
 
-/// `LARP_HEAP_FIRST_LANE`: a pixel shader's uniform descriptor index that is not a constant is
-/// read from the first lane before its clamp. On Windows `amdxc64.dll` (RDNA 2 to 4, larp
+/// `GBTHEFLASH_HEAP_FIRST_LANE`: a pixel shader's uniform descriptor index that is not a constant is
+/// read from the first lane before its clamp. On Windows `amdxc64.dll` (RDNA 2 to 4, gbtheflash
 /// #151, #636) can otherwise make an address outside the view heap of it and lose the device
-/// (`0x887A0006`). From iceboerg00/larp-amd `5d7f95f`.
+/// (`0x887A0006`). From iceboerg00/gbtheflash-amd `5d7f95f`.
 pub fn heap_first_lane_enabled() -> bool {
     amd_switch("GBTHEFLASH_HEAP_FIRST_LANE")
 }
@@ -3132,7 +3132,7 @@ thread_local! {
 }
 
 /// Whether a program of `stage` adds the host's zero to its user-data rows: on NVIDIA, in the
-/// stages of a graphics pipeline (`super::shader::USER_ZERO`, LarpCity #2811); compute programs
+/// stages of a graphics pipeline (`super::shader::USER_ZERO`, GBTheFlashCity #2811); compute programs
 /// and other GPUs read their rows as before.
 fn user_zero_wanted(stage: HwStage) -> bool {
     #[cfg(test)]
@@ -3162,7 +3162,7 @@ pub(crate) fn resolve_host_float_bits(raw_bits: u32, is_nvidia: bool) -> u32 {
 }
 
 /// Bitmask of enabled host float fast-paths (bit 0: FMax/FMin, bit 1: legacy_mul,
-/// bit 2: med3 clamp). Opt-in on NVIDIA via `LARP_HOST_FLOAT=1` (or bitmask `1..7`);
+/// bit 2: med3 clamp). Opt-in on NVIDIA via `GBTHEFLASH_HOST_FLOAT=1` (or bitmask `1..7`);
 /// defaults to `0` (off) so existing shader caches and default lowering stay unchanged.
 pub fn host_float_bits() -> u32 {
     #[cfg(test)]
@@ -3313,7 +3313,7 @@ thread_local! {
     static KILLS_GO_ON: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// [from larp #3535] Runs `f` with every lane of a pixel program going on past its kills
+/// [from gbtheflash #3535] Runs `f` with every lane of a pixel program going on past its kills
 /// ([`Lower::quad_live`] taken as true everywhere): no lane asks its quad and none leaves at
 /// the kill, the killed ones run on until the export, which discards them. The lanes that go
 /// on keep their quad partners, so what they sample past the kill has its derivatives; the
@@ -4694,7 +4694,7 @@ impl<'a> Lower<'a> {
     /// lane whose number differs in one bit, step by step; two host waves of 32 then exchange
     /// their halves' sums for the last addition. The high half of the result is lane 0's,
     /// which no `v_add_f16` writes.
-    /// Masked wave64 port from LarpCity #5857 and #5459 via lucasreis1, vodka-rdna #51.
+    /// Masked wave64 port from GBTheFlashCity #5857 and #5459 via lucasreis1, gbtheflash-rdna #51.
     /// On a host wave of 64 lanes where not every lane runs, the lanes that are elsewhere
     /// count as the console's do (it masks them to +0): a partner's partial sum is read from
     /// the first lane there is of the partner's run of lanes, and is +0 without one. Two host
@@ -4990,7 +4990,7 @@ impl<'a> Lower<'a> {
         if LANE_PAIRS.get() {
             self.s.pair_lanes(MEETING_MODE).map_err(|w| unsupported(0, w))?;
         }
-        // LarpCity #6131. When lanes leave a loop independently, the two halves can
+        // GBTheFlashCity #6131. When lanes leave a loop independently, the two halves can
         // wait for each other forever, including at an exchange in the loop test itself.
         let loop_barriers = self.halves.is_some()
             && !self.meets.is_empty()
@@ -6293,16 +6293,16 @@ impl<'a> Lower<'a> {
     // set it differently join, or a write of a register), rounds to nearest even; the
     // title has neither.
     // `kind`: the producing operation; `exact`: its f32 result is always a half, an
-    // infinity or a NaN (`LARP_F16_NATIVE`, [`super::f16native`]).
+    // infinity or a NaN (`GBTHEFLASH_F16_NATIVE`, [`super::f16native`]).
     fn f16_narrow(&mut self, f: V, kind: &str, exact: bool) -> V {
         let rtz = self.mode16 == Some(3);
         self.f16_bits(f, rtz, kind, exact)
     }
 
     /// `f` as an f16 in the low bits, rounded toward zero (`rtz`) or to nearest even.
-    /// Keeps VODKA's 1-op `FAST_FP` `legacyF32ToF16` fast path when `fast_fp()` is on;
-    /// otherwise uses [`Self::f16_short`] (19-24 ops, bit-exact) when `LARP_F16_NATIVE`
-    /// is live (default), or [`Self::f16_emulated`] (43 ops) when `LARP_F16_NATIVE=0`.
+    /// Keeps GBTHEFLASH's 1-op `FAST_FP` `legacyF32ToF16` fast path when `fast_fp()` is on;
+    /// otherwise uses [`Self::f16_short`] (19-24 ops, bit-exact) when `GBTHEFLASH_F16_NATIVE`
+    /// is live (default), or [`Self::f16_emulated`] (43 ops) when `GBTHEFLASH_F16_NATIVE=0`.
     fn f16_bits(&mut self, f: V, rtz: bool, kind: &str, exact: bool) -> V {
         let c = self.cur;
         if self.fast_fp() {
@@ -6671,7 +6671,7 @@ impl<'a> Lower<'a> {
     }
 
     /// `r`, the host's quotient `1 / a` (within a few ULP), moved to the reciprocal rounded
-    /// to nearest (ported from `larpcity/larp` #3251).
+    /// to nearest (ported from `gbtheflashcity/gbtheflash` #3251).
     fn rcp_rounded(&mut self, a: V, r: V) -> V {
         let c = self.cur;
         let k = |l: &mut Self, v: u32| l.s.m.i32(v);
@@ -7029,7 +7029,7 @@ impl<'a> Lower<'a> {
             .unwrap_or(self.cur_ir)
     }
 
-    /// Wave64-on-Wave32 two-bank LDS exchanges are opt-in. VODKA 0.8
+    /// Wave64-on-Wave32 two-bank LDS exchanges are opt-in. GBTHEFLASH 0.8
     /// disabled this by default after NVIDIA reflection and irradiance-cache
     /// regressions. Keep the override for controlled comparisons.
     fn ping_pong_exchange_setting(value: Option<&str>) -> bool {
@@ -8087,7 +8087,7 @@ impl<'a> Lower<'a> {
             }
             self.s.mesh = Some(mesh);
         }
-        // `LARP_MESH_EXACT=1` with a plan: the call and the culls go at the
+        // `GBTHEFLASH_MESH_EXACT=1` with a plan: the call and the culls go at the
         // plan's block exit, with the program's own counts (`mesh_counts_at`).
         if self.mesh_exact_live() {
             return Ok(());
@@ -8413,7 +8413,7 @@ impl<'a> Lower<'a> {
         Ok(q)
     }
 
-    /// [from larp/main 9d5ce7a8] `v_readfirstlane_b32`'s result `first` of `own` in a pixel
+    /// [from gbtheflash/main 9d5ce7a8] `v_readfirstlane_b32`'s result `first` of `own` in a pixel
     /// shader: a helper lane takes its own value instead.
     ///
     /// On the console, whole-quad mode puts helper lanes in EXEC, so a waterfall loop (read the
@@ -10820,7 +10820,7 @@ impl<'a> Lower<'a> {
         props: (u32, u32),
         buffer: bool,
     ) -> Result<V, Why> {
-        // As larp has it: a buffer's size query only, and not one of a waterfall loop's
+        // As gbtheflash has it: a buffer's size query only, and not one of a waterfall loop's
         // loads. With every loaded view's size query on a handle of its own, `amdxc64`
         // crashed compiling the ray tracing resolve programs (`+0xe8f875`, RX 7900 XTX).
         if !buffer || self.x.res.waterfall.loads.contains(&site) {
@@ -11652,13 +11652,13 @@ impl<'a> Lower<'a> {
             .collect()
     }
 
-    /// The unified resource-binding plan (`LARP_UNIFIED_ABI_PLANNER`,
+    /// The unified resource-binding plan (`GBTHEFLASH_UNIFIED_ABI_PLANNER`,
     /// [`super::abi`]): the stage's root CBVs, root SRVs, table SRVs (with
     /// their bundle), table UAVs and sampler tables, chosen together under
     /// one root-signature budget by weighted uses per DWORD. Each kind still
-    /// answers to its own switch (`LARP_PROMOTE_CBVS`, `LARP_PROMOTE_SRVS`,
-    /// `LARP_PROMOTE_TABLE_SRVS`, `LARP_BUNDLE_TABLE_SRVS`,
-    /// `LARP_PROMOTE_TABLE_UAVS`, `LARP_PROMOTE_SAMPLERS`).
+    /// answers to its own switch (`GBTHEFLASH_PROMOTE_CBVS`, `GBTHEFLASH_PROMOTE_SRVS`,
+    /// `GBTHEFLASH_PROMOTE_TABLE_SRVS`, `GBTHEFLASH_BUNDLE_TABLE_SRVS`,
+    /// `GBTHEFLASH_PROMOTE_TABLE_UAVS`, `GBTHEFLASH_PROMOTE_SAMPLERS`).
     fn plan_unified(&mut self) {
         use super::abi::{self, Candidate, Kind};
         if !promote_bindings_enabled() || PROMOTE_CBVS_DISABLED.with(|c| c.get()) {
@@ -11971,7 +11971,7 @@ impl<'a> Lower<'a> {
             + ABI_SHRINK.get()
     }
 
-    /// Whether `LARP_PROMOTE_TABLE_SRVS` promotes this stage's table SRVs
+    /// Whether `GBTHEFLASH_PROMOTE_TABLE_SRVS` promotes this stage's table SRVs
     /// to root descriptor tables, as (raw buffers, textures and typed
     /// buffers); default on; `0`/`off`, `raw`, `tex`, `cs`, `ps` or a list
     /// of hashes.
@@ -12279,7 +12279,7 @@ impl<'a> Lower<'a> {
             .collect()
     }
 
-    /// Whether `LARP_PROMOTE_SRVS` promotes this stage's constant-offset
+    /// Whether `GBTHEFLASH_PROMOTE_SRVS` promotes this stage's constant-offset
     /// table buffers to root SRVs (default on; `0`/`off`, `cs`, `ps` or a
     /// list of hashes). Never under `bounded_scalar_reads`.
     fn srv_promotion_on(&self) -> bool {
@@ -12460,8 +12460,8 @@ impl<'a> Lower<'a> {
         self.promoted_cbvs.get(&(slot, dword / 8)).copied()
     }
 
-    /// Whether `LARP_PACKED_SHIFTS` is active (default ON; disabled via `"0"`/`"off"`,
-    /// `LARP_PROMOTE_BINDINGS=0`, or inside [`with_promote_cbvs_disabled`] for hand-written HLSL replacements).
+    /// Whether `GBTHEFLASH_PACKED_SHIFTS` is active (default ON; disabled via `"0"`/`"off"`,
+    /// `GBTHEFLASH_PROMOTE_BINDINGS=0`, or inside [`with_promote_cbvs_disabled`] for hand-written HLSL replacements).
     fn packed_shifts_enabled() -> bool {
         if !promote_bindings_enabled() || PROMOTE_CBVS_DISABLED.with(|c| c.get()) {
             return false;
@@ -12479,8 +12479,8 @@ impl<'a> Lower<'a> {
     }
 
     /// Selects static, proven-CBV descriptor-table slots to promote to native
-    /// D3D12 root CBVs (`b128+` in `ROOT_CBV_SPACE`) under `LARP_PROMOTE_CBVS`
-    /// (default ON; disable with `LARP_PROMOTE_CBVS=0`).
+    /// D3D12 root CBVs (`b128+` in `ROOT_CBV_SPACE`) under `GBTHEFLASH_PROMOTE_CBVS`
+    /// (default ON; disable with `GBTHEFLASH_PROMOTE_CBVS=0`).
     fn plan_promoted_cbvs(&self) -> BTreeMap<(u8, u32), u8> {
         if !self.cbv_promotion_on() {
             return BTreeMap::new();
@@ -12532,7 +12532,7 @@ impl<'a> Lower<'a> {
             .collect()
     }
 
-    /// Whether `LARP_PROMOTE_CBVS` promotes this stage's table constant
+    /// Whether `GBTHEFLASH_PROMOTE_CBVS` promotes this stage's table constant
     /// buffers (default on; `0`/`off`, `cs`, `ps` or a list of hashes).
     fn cbv_promotion_on(&self) -> bool {
         enum Mode {
@@ -13835,7 +13835,7 @@ impl<'a> Lower<'a> {
             }
             "v_rcp_f32" | "v_rcp_iflag_f32" => {
                 // Correct 1-ULP host reciprocal error where a whole-number rounding reads
-                // it soon after (ported from `larpcity/larp` #3251; fixes 4x4 SSR squares).
+                // it soon after (ported from `gbtheflashcity/gbtheflash` #3251; fixes 4x4 SSR squares).
                 let a = f(self, 0)?;
                 let one = self.s.m.f32(1.0f32.to_bits());
                 let r = self.s.m.bin(c, Bin::SDiv, one, a);
@@ -15835,7 +15835,7 @@ impl<'a> Lower<'a> {
                     if super::interphigh::interp_high_half() == super::interphigh::InterpHigh::Live
                         && let Fields::Valu(v) = &inst.fields
                     {
-                        // `LARP_INTERP_HIGH_HALF=1`: omod, then clamp, before the one rounding to
+                        // `GBTHEFLASH_INTERP_HIGH_HALF=1`: omod, then clamp, before the one rounding to
                         // 16 bits; op_sel[3] picks the destination half, the other kept.
                         let (omod, clamp) = (v.omod, v.clamp);
                         if omod != 0 {
@@ -16813,7 +16813,7 @@ impl<'a> Lower<'a> {
         Ok(())
     }
 
-    /// CS_TemporalResolve2_Water (TibixDev, iceboerg00/larp-amd #720). A miss
+    /// CS_TemporalResolve2_Water (TibixDev, iceboerg00/gbtheflash-amd #720). A miss
     /// leaves its radiance texel unwritten in aliased memory. Use the same mip
     /// and coordinates to reject it so the search can try the next neighbor.
     fn water_ray_valid(&mut self, radiance: &Source, mut args: [V; 8]) -> Option<V> {
@@ -17757,7 +17757,7 @@ impl<'a> Lower<'a> {
             } else {
                 guard
             };
-            // `LARP_MESH_EXACT=1`: a lane at or past the program's own count writes nothing
+            // `GBTHEFLASH_MESH_EXACT=1`: a lane at or past the program's own count writes nothing
             // (a write past the count is undefined on the host).
             let mesh_guard = match self.mesh_counts {
                 Some((v, p)) if self.mesh_mode == MeshExact::Live => {
@@ -17869,7 +17869,7 @@ impl<'a> Lower<'a> {
         } else {
             guard
         };
-        // `LARP_MESH_EXACT=1`: a lane at or past the program's own primitive count writes none.
+        // `GBTHEFLASH_MESH_EXACT=1`: a lane at or past the program's own primitive count writes none.
         let guard = match self.mesh_counts {
             Some((_, p)) if self.mesh_mode == MeshExact::Live => {
                 let inside = self.s.m.cmp(self.cur, pred::IULT, flat, p);
@@ -17903,7 +17903,7 @@ impl<'a> Lower<'a> {
             }
             *slot = i;
         }
-        // `LARP_MESH_EXACT`: a primitive naming a vertex at or past the program's own vertex
+        // `GBTHEFLASH_MESH_EXACT`: a primitive naming a vertex at or past the program's own vertex
         // count is culled (live), or counted (verify).
         let culled = self.mesh_check_primitive(flat, culled, indices);
         let c = self.cur;
@@ -18683,7 +18683,7 @@ fn is_int_only_consumer(u: &Inst, regs: &[Reg]) -> bool {
     }
 }
 
-/// The largest exponent field [`Lower::rcp_rounded`] corrects (`larpcity/larp` #3251).
+/// The largest exponent field [`Lower::rcp_rounded`] corrects (`gbtheflashcity/gbtheflash` #3251).
 const RCP_EXP_MAX: u32 = 251;
 
 /// Roundings to a whole number: a reciprocal they read soon after is corrected

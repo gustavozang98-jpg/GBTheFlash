@@ -571,7 +571,7 @@ const SPLIT_BYTES: u64 = SPLIT as u64 * PART_BYTES;
 
 /// Records, in `list`, the non-destructive clamp of the record at `src` of
 /// one dispatch that a program with a group base runs
-/// (`larp_shader::emit::USER_GROUP_BASE`), from [`OVER`] or a large
+/// (`gbtheflash_shader::emit::USER_GROUP_BASE`), from [`OVER`] or a large
 /// redirected full-resolution water resolve, into a
 /// device-local scratch buffer ([`record_clamp_at`]). Each of the [`SPLIT`]
 /// consecutive records covers up to [`PART`] groups in x, with unused
@@ -660,7 +660,7 @@ pub(crate) enum Bound {
     Writer = 1,
     /// The writer adds once per 16x16 tile (32,640 at padded 3840x2176).
     /// The separate packed lighting list also needs its X coordinate
-    /// widened past 4096 render pixels (larp-ultrawide's tiles module).
+    /// widened past 4096 render pixels (gbtheflash-ultrawide's tiles module).
     Screen = 2,
     /// No bound is read for it, and nothing read says its record can pass
     /// the limit (it is not one of [`OVER`]); a diagnostics build checks
@@ -775,7 +775,7 @@ const BOUNDED: &[(&str, Bound)] = &[
 ];
 
 /// RT lighting dispatches that normally bypass the clamp. Adapted from
-/// shadow9owo's iceboerg00/larp-amd#873 (82e580c). Keep sorted by hash.
+/// shadow9owo's iceboerg00/gbtheflash-amd#873 (82e580c). Keep sorted by hash.
 const GUARDED: &[&str] = &[
     "08e50a381bf0a55d", // RaytraceVBuffer_RayBinning_ShaderBinning_Shared
     "0f9382de73901605", // ScreenProbes_TraceRays_BVH_Shared_ShaderBinning
@@ -1339,7 +1339,7 @@ mod tests {
         }
     }
 
-    // Adapted from larpcity/larp via KleynArt's #601. Read the real clamp
+    // Adapted from gbtheflashcity/gbtheflash via KleynArt's #601. Read the real clamp
     // output so a shader regression cannot pass by matching a CPU model.
     fn split_on_card(given: [u32; 3]) -> [[u32; 3]; SPLIT as usize] {
         split_on_card_for("2dc364df5d3278b8", given)

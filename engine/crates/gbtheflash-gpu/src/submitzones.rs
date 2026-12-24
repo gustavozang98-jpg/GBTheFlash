@@ -1,5 +1,5 @@
 //! The submit path's zones in the profiler (builds that are its client,
-//! `larp_tracy::ON`; nothing otherwise): the title's queue calls and
+//! `gbtheflash_tracy::ON`; nothing otherwise): the title's queue calls and
 //! present, the frame event wait, the layer's places around a submission
 //! ([`enter`]), the stages of a submission one after another inside it
 //! ([`submission`], [`to`]), and the waits and host calls inside those

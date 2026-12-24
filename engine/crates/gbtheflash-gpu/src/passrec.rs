@@ -1,5 +1,5 @@
 //! Diagnostics: the pass recorder. For chosen
-//! programs (`LARP_RECORD`), everything an execution reads and writes, on
+//! programs (`GBTHEFLASH_RECORD`), everything an execution reads and writes, on
 //! the card: its textures copied before and after it, its tables' constants
 //! as the title had them at the bind and at the submission and as the card
 //! reads them, and where it stands among the run's submissions. The title's
@@ -9,7 +9,7 @@
 //! - The ring: the copies go into one buffer on the card, the records of the
 //!   last [`RING_FRAMES`] frames are kept, and nothing is read back
 //!   until a trigger fires (a flash in the presented picture,
-//!   `LARP_RECORD_FLASH=1`). Then the ring is read back and saved as
+//!   `GBTHEFLASH_RECORD_FLASH=1`). Then the ring is read back and saved as
 //!   `record-<frame>-<n>/`.
 //! - The toggle (F8): every
 //!   frame's copies go straight into read-back buffers of a pool, and a
@@ -185,7 +185,7 @@ fn read_config() -> Option<Config> {
     Some(c)
 }
 
-/// Whether the recorder is on (`LARP_RECORD` names a program).
+/// Whether the recorder is on (`GBTHEFLASH_RECORD` names a program).
 pub fn on() -> bool {
     config().is_some()
 }
@@ -866,7 +866,7 @@ fn texture(
     const DEPTH_STENCIL: u32 = 0x2;
     let depth_stencil = d.Flags.0 as u32 & DEPTH_STENCIL != 0;
     // A depth texture is copied whole (the crop cannot take a box of one):
-    // tens of megabytes a copy, left out with `LARP_RECORD_DEPTH=0`.
+    // tens of megabytes a copy, left out with `GBTHEFLASH_RECORD_DEPTH=0`.
     if depth_stencil && !c.depth {
         return refuse(copy, "depth textures are left out", at::KIND);
     }
@@ -1137,7 +1137,7 @@ static TOGGLE_ASKED: AtomicBool = AtomicBool::new(false);
 /// Continuous recording is on.
 static TOGGLE: AtomicBool = AtomicBool::new(false);
 
-/// The recorder's key was pressed (`larp_hle`'s input, F8): start or
+/// The recorder's key was pressed (`gbtheflash_hle`'s input, F8): start or
 /// stop continuous recording.
 pub fn key() {
     TOGGLE_ASKED.store(true, Relaxed);

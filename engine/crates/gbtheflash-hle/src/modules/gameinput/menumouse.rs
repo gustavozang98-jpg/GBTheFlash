@@ -273,7 +273,7 @@ fn norm_at(x: i32, y: i32, size: (i32, i32)) -> [f32; 2] {
 }
 
 /// The messages the menus do not take while the title is held for its
-/// pipelines (`larp_gpu::pipeline::holding_input`): a press or a wheel turn
+/// pipelines (`gbtheflash_gpu::pipeline::holding_input`): a press or a wheel turn
 /// then would queue a pulse, or leave a button held, that presses the title's
 /// buttons once the hold ends. A button pressed then is not held after it;
 /// its release is still taken.

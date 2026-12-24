@@ -8,7 +8,7 @@
 //! HID beside host pads. New HID button and trigger presses wait up to
 //! two polls for a host translation. Sticks and a lone HID pad stay live.
 //!
-//! Unset, `LARP_DS_TRIGGERS` defaults to on when a PlayStation controller is
+//! Unset, `GBTHEFLASH_DS_TRIGGERS` defaults to on when a PlayStation controller is
 //! detected (forwarding the title's PS5 adaptive-trigger effects, light bar, R2
 //! vehicle notch and PS5 rumble curve); set `0` to turn them off.
 //!
@@ -108,7 +108,7 @@ pub(super) mod title_presets {
     }
 }
 
-/// `LARP_DS_TRIGGERS` parsed setting (whitespace-trimmed).
+/// `GBTHEFLASH_DS_TRIGGERS` parsed setting (whitespace-trimmed).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum TriggerSetting {
     Off,
@@ -178,8 +178,8 @@ static RELEASING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool:
 
 /// Whether the startup trigger/notch/rumble hooks should be placed (active
 /// immediately if a pad is present or forced on, otherwise in standby until a
-/// PlayStation pad connects). `false` when `LARP_DS_TRIGGERS=0`, or in auto
-/// mode when `LARP_DUALSENSE=0`.
+/// PlayStation pad connects). `false` when `GBTHEFLASH_DS_TRIGGERS=0`, or in auto
+/// mode when `GBTHEFLASH_DUALSENSE=0`.
 pub(super) fn hooks_enabled() -> bool {
     match trigger_setting() {
         TriggerSetting::Off => false,
@@ -197,10 +197,10 @@ pub(super) fn hooks_enabled() -> bool {
     }
 }
 
-/// `LARP_DS_TRIGGERS=0`: disable adaptive triggers, title light bar, R2 notch and PS5 rumble curve.
-/// `LARP_DS_TRIGGERS=1`: forward the title's DualSense effects & trigger rumble (default when a PlayStation controller is connected, including pads connected after launch).
-/// `LARP_DS_TRIGGERS=2`: fixed strong feedback test on both triggers.
-/// `LARP_DS_TRIGGERS=3`: the title's PlayStation preset demo (left = brake curve, right = rifle break).
+/// `GBTHEFLASH_DS_TRIGGERS=0`: disable adaptive triggers, title light bar, R2 notch and PS5 rumble curve.
+/// `GBTHEFLASH_DS_TRIGGERS=1`: forward the title's DualSense effects & trigger rumble (default when a PlayStation controller is connected, including pads connected after launch).
+/// `GBTHEFLASH_DS_TRIGGERS=2`: fixed strong feedback test on both triggers.
+/// `GBTHEFLASH_DS_TRIGGERS=3`: the title's PlayStation preset demo (left = brake curve, right = rifle break).
 pub(super) fn enabled() -> bool {
     use std::sync::atomic::Ordering;
     match trigger_setting() {
@@ -242,7 +242,7 @@ fn clear_effects() {
         .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
 }
 
-/// Optional DualSense lightbar override via `LARP_DS_LIGHTBAR`
+/// Optional DualSense lightbar override via `GBTHEFLASH_DS_LIGHTBAR`
 /// (`#RRGGBB`, `RRGGBB`, `red`, `amber`, `magenta`, `white`).
 pub(super) fn configured_lightbar() -> Option<[u8; 3]> {
     static LIGHTBAR: std::sync::LazyLock<Option<[u8; 3]>> = std::sync::LazyLock::new(|| {
@@ -363,7 +363,7 @@ fn lock_triggers(slot: &'static std::sync::Mutex<Triggers>) -> Triggers {
 }
 
 /// Live PS5-style trigger effect intensity (`0xFF` = not overridden live; falls
-/// back to `LARP_DS_TRIGGER_STRENGTH` env var, defaulting to `Strong`).
+/// back to `GBTHEFLASH_DS_TRIGGER_STRENGTH` env var, defaulting to `Strong`).
 static LIVE_TRIGGER_INTENSITY: std::sync::atomic::AtomicU8 =
     std::sync::atomic::AtomicU8::new(0xFF);
 
@@ -389,7 +389,7 @@ pub(super) fn trigger_intensity() -> super::ps5_trigger::Intensity {
 }
 
 /// Updates the DualSense trigger effect intensity live from the F10 menu.
-#[allow(dead_code)] // live F10 setting in LarpCity; VODKA sets it at start
+#[allow(dead_code)] // live F10 setting in GBTheFlashCity; GBTHEFLASH sets it at start
 pub(super) fn set_live_trigger_intensity(spec: &str) {
     let intensity = super::ps5_trigger::Intensity::parse(Some(spec));
     LIVE_TRIGGER_INTENSITY.store(intensity as u8, std::sync::atomic::Ordering::Release);
@@ -405,7 +405,7 @@ pub(super) fn triggers() -> Triggers {
     {
         return Triggers::default();
     }
-    // Debug sanity modes (`LARP_DS_TRIGGERS=2` test, `3` demo) bypass intensity
+    // Debug sanity modes (`GBTHEFLASH_DS_TRIGGERS=2` test, `3` demo) bypass intensity
     // scaling so hardware checks stay deterministic even when strength is Off.
     match trigger_setting() {
         TriggerSetting::Test => return test_effect(),
@@ -471,7 +471,7 @@ pub(super) fn set_levels(feedback: super::Feedback, left: f32, right: f32) {
     };
 }
 
-/// `LARP_DS_TRIGGER_RUMBLE=wall`, as [`larp_core::switch::word`] reads it.
+/// `GBTHEFLASH_DS_TRIGGER_RUMBLE=wall`, as [`gbtheflash_core::switch::word`] reads it.
 fn parse_wall_mode(raw: Option<&str>) -> bool {
     let raw = raw.map(std::ffi::OsStr::new);
     gbtheflash_core::switch::word_in("GBTHEFLASH_DS_TRIGGER_RUMBLE", raw, &["wall"]).is_some()
@@ -486,7 +486,7 @@ fn trigger_rumble_wall() -> bool {
 
 /// Maps a scalar trigger rumble level (`0.0..=1.0`) to DualSense adaptive-trigger
 /// vibration (`0x26`) with dynamic frequency (`28..=80` Hz), or `0x21` rigid wall
-/// when `LARP_DS_TRIGGER_RUMBLE=wall`.
+/// when `GBTHEFLASH_DS_TRIGGER_RUMBLE=wall`.
 fn vibration(level: f32) -> Trigger {
     vibration_for_mode(level, trigger_rumble_wall())
 }
@@ -524,18 +524,18 @@ const IMAGE_MAX: usize = 0xb06c200;
 /// its effect objects: type 1 sets the colour from the bytes at +0x10, type 2
 /// puts the default back), as the PS5 build shows it (police lights and the
 /// like). From lobomfz/VIctory-xmem#273 (`pad_effects.rs`). `None`: the pad's
-/// own colour, or `LARP_DS_LIGHTBAR`'s.
+/// own colour, or `GBTHEFLASH_DS_LIGHTBAR`'s.
 static TITLE_LIGHTBAR: std::sync::Mutex<Option<[u8; 3]>> = std::sync::Mutex::new(None);
 
 /// Optional live override set from the F10 settings menu:
-/// - `None`: no menu override yet (follow `LARP_DS_LIGHTBAR` env, else title)
+/// - `None`: no menu override yet (follow `GBTHEFLASH_DS_LIGHTBAR` env, else title)
 /// - `Some(None)`: menu explicitly picked `dynamic` (follow title)
 /// - `Some(Some(rgb))`: menu picked a fixed color (or `off`)
 static LIVE_LIGHTBAR: std::sync::Mutex<Option<Option<[u8; 3]>>> = std::sync::Mutex::new(None);
 
 /// Updates the DualSense light bar live from the F10 settings menu (`None` or
 /// `"dynamic"` returns control to the title's live PS5 light bar effects).
-#[allow(dead_code)] // live F10 setting in LarpCity; VODKA sets it at start
+#[allow(dead_code)] // live F10 setting in GBTheFlashCity; GBTHEFLASH sets it at start
 pub(super) fn set_live_lightbar(spec: Option<&str>) {
     let parsed = spec.and_then(|s| {
         let s = s.trim();
@@ -558,7 +558,7 @@ pub(super) fn set_live_lightbar(spec: Option<&str>) {
         .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(parsed);
 }
 
-/// The light bar to show: live F10 override when chosen, else `LARP_DS_LIGHTBAR`,
+/// The light bar to show: live F10 override when chosen, else `GBTHEFLASH_DS_LIGHTBAR`,
 /// else the title's live PS5 light bar colour.
 pub(super) fn lightbar() -> Option<[u8; 3]> {
     let live = *LIVE_LIGHTBAR
@@ -582,7 +582,7 @@ const LIGHTBAR_DEFAULT: [u8; 3] = [0, 0, 0x40];
 
 /// Points the title's pad apply at [`apply_hook`], which forwards the effects
 /// it builds and then runs the original, and installs the PS5 R2 vehicle notch
-/// and rumble curve. Placed unless `LARP_DS_TRIGGERS=0` (or `LARP_DUALSENSE=0`
+/// and rumble curve. Placed unless `GBTHEFLASH_DS_TRIGGERS=0` (or `GBTHEFLASH_DUALSENSE=0`
 /// in auto mode), and only when the slot still holds the expected function.
 /// Hooks activate automatically when a PlayStation pad is present at startup or
 /// connects later, leaving Xbox controllers untouched while none is connected.
@@ -1125,7 +1125,7 @@ pub(super) fn audio_path(speaker_live: bool, headphones: bool) -> AudioPath {
 
 /// Whether a wired DualSense should receive an explicit audio-path output report.
 /// Starts with `sent = None` so the first report always sets the controller's hardware
-/// audio path (forcing `AudioPath::Jack` when `LARP_DS_SPEAKER=0`, even if a previous
+/// audio path (forcing `AudioPath::Jack` when `GBTHEFLASH_DS_SPEAKER=0`, even if a previous
 /// session left the pad routed to its internal speaker — #163).
 pub(super) fn should_send_audio_path(
     wired_dualsense: bool,
@@ -1247,7 +1247,7 @@ fn parse_dualsense_mode(raw: Option<&str>) -> Mode {
     Mode::Auto
 }
 
-/// `LARP_DUALSENSE`, named before the DualShock 4 was read and kept for
+/// `GBTHEFLASH_DUALSENSE`, named before the DualShock 4 was read and kept for
 /// both: 0 disables HID, 1 combines it with host pads, native prefers
 /// reporting HID pads exclusively. Auto allows HID beside idle host pads
 /// and defers to nearby host button and trigger changes. SDL PlayStation pads
@@ -1261,8 +1261,8 @@ pub(super) fn mode() -> Mode {
 }
 
 /// Whether PlayStation capacitive touchpad world-map navigation should keep
-/// the `mapmouse` map camera hooks installed even under `LARP_CONTROLS=pad`.
-#[allow(dead_code)] // live F10 setting in LarpCity; VODKA sets it at start
+/// the `mapmouse` map camera hooks installed even under `GBTHEFLASH_CONTROLS=pad`.
+#[allow(dead_code)] // live F10 setting in GBTheFlashCity; GBTHEFLASH sets it at start
 pub(crate) fn touchpad_map_enabled() -> bool {
     #[cfg(windows)]
     {
@@ -1277,9 +1277,9 @@ pub(crate) fn touchpad_map_enabled() -> bool {
 /// Whether a PlayStation pad (DualSense, DualSense Edge or DualShock 4) is
 /// connected, read from the HID device paths alone, without opening one:
 /// the runner draws PlayStation prompts at the start when it is (unless
-/// `LARP_PROMPTS=xbox`).
-/// None with `LARP_DUALSENSE=0`, which reads no PlayStation pad.
-/// [`present`] for the runner (VODKA's name for it).
+/// `GBTHEFLASH_PROMPTS=xbox`).
+/// None with `GBTHEFLASH_DUALSENSE=0`, which reads no PlayStation pad.
+/// [`present`] for the runner (GBTHEFLASH's name for it).
 #[cfg(windows)]
 pub fn connected() -> bool {
     present()
@@ -2111,8 +2111,8 @@ mod host {
                         if out.click_as_menu {
                             apply_split_click(&mut state, create_held);
                         }
-                        // VODKA: the map's touchpad pan and pinch zoom are not
-                        // ported (VODKA's map hooks differ from LarpCity's
+                        // GBTHEFLASH: the map's touchpad pan and pinch zoom are not
+                        // ported (GBTHEFLASH's map hooks differ from GBTheFlashCity's
                         // `mapmouse`); on the map the touchpad does nothing.
                         let _ = (out.map_pan, out.map_zoom);
                         if out.clear_pulse {
@@ -3055,7 +3055,7 @@ mod tests {
     }
 
     /// With a pad connected: rumbles each PlayStation pad for a second, then
-    /// prints every change of state for `LARP_PAD_SECONDS` (default 20).
+    /// prints every change of state for `GBTHEFLASH_PAD_SECONDS` (default 20).
     #[cfg(windows)]
     #[test]
     #[ignore = "needs a pad: cargo test -p gbtheflash-hle connected_playstation_pads -- --ignored --nocapture"]

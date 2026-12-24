@@ -1,6 +1,6 @@
 //! Run alone in a fresh process. Supply an unmodified compute container with
-//! no replacement via LARP_TEST_COMPUTE_CONTAINER, and the usual replacement
-//! directory via LARP_SHADER_REPLACE. All cache files are test-owned.
+//! no replacement via GBTHEFLASH_TEST_COMPUTE_CONTAINER, and the usual replacement
+//! directory via GBTHEFLASH_SHADER_REPLACE. All cache files are test-owned.
 
 use crate::shader_cache as cache;
 use std::fs;

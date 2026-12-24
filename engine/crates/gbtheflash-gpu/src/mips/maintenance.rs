@@ -1,4 +1,4 @@
-//! Adapted from MrHumanRebel's VODKA #947 (LarpCity #5698, 660b25f9,
+//! Adapted from MrHumanRebel's GBTHEFLASH #947 (GBTheFlashCity #5698, 660b25f9,
 //! f886c7f6). An optional worker places destinations without publishing. A loaded
 //! handle can expose its resource directly to a title object, so keep the
 //! switch and the drain together in Host::mips_send. No extra GPU queue.
@@ -50,7 +50,7 @@ impl Caller {
 /// At most one pending wake and one batch of unsubmitted destinations.
 /// A slow worker samples the current frame, never a backlog of old budgets.
 /// Worker placement is the default so D3D12MA/CreatePlacedResource work never
-/// blocks the frame submission thread; `LARP_COMPACT_TEXTURES=sync` restores
+/// blocks the frame submission thread; `GBTHEFLASH_COMPACT_TEXTURES=sync` restores
 /// inline submission-thread placement with a tight per-frame time budget.
 pub(super) fn submit(frame: u64) {
     static WORKER: OnceLock<Option<Ahead<()>>> = OnceLock::new();

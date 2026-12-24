@@ -11,7 +11,7 @@
 //! title's frame:
 //!
 //! - The sleep and the simulation's markers stand around the title's
-//!   in-game tick (`larp_game::hooks::Hooks::ingame_tick`), on its update
+//!   in-game tick (`gbtheflash_game::hooks::Hooks::ingame_tick`), on its update
 //!   thread: the tick runs the job graph that reads the pads, updates the
 //!   game, then waits for the render thread and builds the frame's draws.
 //! - The submission begins where the title's submit thread begins a frame
@@ -218,7 +218,7 @@ pub fn status() -> String {
     }
 }
 
-/// `LARP_REFLEX_WITH_XEFG=1` overrides the automatic pause of NVAPI Reflex while
+/// `GBTHEFLASH_REFLEX_WITH_XEFG=1` overrides the automatic pause of NVAPI Reflex while
 /// Intel XeSS Frame Generation (which runs its own XeLL pacer and doubles DXGI
 /// presents) is active.
 fn reflex_with_xefg() -> bool {
@@ -495,7 +495,7 @@ pub fn tick_begin() {
         Backend::Streamline => should_sl_sleep(
             sl_sleep_policy(),
             matches!(crate::dlssfg::running(), Some(crate::dlssfg::Generator::Dlss)),
-            false,
+            crate::streamline::dlss_fg_unlocker_active(),
         ),
         Backend::Nvapi(_) => true,
     };

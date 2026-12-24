@@ -92,7 +92,7 @@ fn sun_tile_requested(value: Option<&str>) -> bool {
     value == Some("1")
 }
 
-// Private A/B for CS_TemporalResolve2_Water, adapted from PoolBoyVI's VODKA #1285.
+// Private A/B for CS_TemporalResolve2_Water, adapted from PoolBoyVI's GBTHEFLASH #1285.
 // The 3x3 temporal search uses all four projected taps even when only store zero
 // survives. Reuse the existing s96 (half = 1, full = 0). As in #1285, the
 // v_nop at 0x114 can set SCC before 0x118 replaces it. The next writer after
@@ -358,13 +358,13 @@ pub(super) mod raw_sites;
 pub use raw_sites::{RR_RAW, RrRaw, rr_raw};
 pub(super) use raw_sites::with_rr_raw;
 
-/// Opaque RT reflection denoiser shaders (`LARP_RR_RT_BLEND`, rickestrickster/larp v1.3.0-rr-release).
+/// Opaque RT reflection denoiser shaders (`GBTHEFLASH_RR_RT_BLEND`, rickestrickster/gbtheflash v1.3.0-rr-release).
 const RT_OPAQUE: [u64; 3] = include!("by_hash/rt_opaque.rs");
 pub const RT_OPAQUE_TEMPORAL_RESOLVE: u64 = RT_OPAQUE[0];
 pub const RT_OPAQUE_SPATIAL_FILTER_STD: u64 = RT_OPAQUE[1];
 pub const RT_OPAQUE_SPATIAL_FILTER: u64 = RT_OPAQUE[2];
 
-/// What `LARP_RR_RT_BLEND` asks of the [`RT_OPAQUE`] programs while DLSS-RR denoises: stock
+/// What `GBTHEFLASH_RR_RT_BLEND` asks of the [`RT_OPAQUE`] programs while DLSS-RR denoises: stock
 /// only, the resolve's history weight capped (spatial filters stripped at full resolution), or all three stripped.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum RrRtBlend {
@@ -418,7 +418,7 @@ pub fn parse_rr_rt_blend(value: Option<&str>) -> RrRtBlend {
     }
 }
 
-/// `LARP_RR_RT_BLEND` as the process started with it.
+/// `GBTHEFLASH_RR_RT_BLEND` as the process started with it.
 pub fn rr_rt_blend() -> RrRtBlend {
     static BLEND: std::sync::OnceLock<RrRtBlend> = std::sync::OnceLock::new();
     *BLEND.get_or_init(|| parse_rr_rt_blend(std::env::var("GBTHEFLASH_RR_RT_BLEND").ok().as_deref()))
@@ -483,7 +483,7 @@ const RR_SPATIAL_TAG: u64 = 0x5252_5f53_5041_5449;
 const WHOLE: &[(u64, Rule)] = include!("by_hash/whole.rs");
 
 /// Optimization profile selected for a single program by hash (`PROFILES` or
-/// `LARP_SHADER_PROFILES`), trading cross-block CSE, hoisting, and
+/// `GBTHEFLASH_SHADER_PROFILES`), trading cross-block CSE, hoisting, and
 /// rematerialization against Wave32 register pressure and occupancy.
 /// Adapted from @frizzynero (nerofrizzy/Whiskey v0.1.1).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -822,7 +822,7 @@ fn lowering_of(h: u64) -> Lowering {
 }
 
 /// Whether the classifiers use R32_UINT for packed tile flags. Adapted from
-/// VGLALALA/vodka-rdna 6b35050 and iceboerg00/larp-amd 526e909. This loses
+/// VGLALALA/gbtheflash-rdna 6b35050 and iceboerg00/gbtheflash-amd 526e909. This loses
 /// tiled shadows on RTX 5060, so only AMD uses it by default.
 pub fn classifier_uint() -> bool {
     static ASKED: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
@@ -958,7 +958,7 @@ fn rule_of(h: u64) -> Option<Rule> {
     WHOLE.iter().find(|e| e.0 == h).map(|e| e.1)
 }
 
-// CS_TemporalResolve2_Water. Adapted from TibixDev, iceboerg00/larp-amd #720
+// CS_TemporalResolve2_Water. Adapted from TibixDev, iceboerg00/gbtheflash-amd #720
 // (d13781ef). The two five-tap fallback searches omit the depth-guided
 // taps' ray-ID check. These are byte offsets in this exact program.
 const WATER_RESOLVE: u64 = 0x9a33_a94e_2820_9a2f;
@@ -1020,7 +1020,7 @@ pub const NO_RULES: [u8; 32] = [0; 32];
 /// nothing): what each lookup above gives for it, the same lookups [`super::translate`]
 /// consults, and the [`super::sites`] entry ([`super::sites::feed`]), each in a canonical
 /// encoding behind a tag of its own; [`NO_RULES`] when none applies. The shader cache keys
-/// each translation on it (`larp-gpu` `shader_cache`), and the tables' data files
+/// each translation on it (`gbtheflash-gpu` `shader_cache`), and the tables' data files
 /// (`by_hash/`, `sites/`) are not among the translator's sources ([`crate::sources`]): an
 /// entry edited, added or removed changes the key of the programs it applies to and of no
 /// other. What an entry's fields mean is this file's and the lowering's code, which are.
@@ -1104,7 +1104,7 @@ pub fn rules_for(container: &[u8]) -> [u8; 32] {
     any |= feed_water_fallback(&mut f, h);
     // (tag 7)
     any |= super::sites::feed(h, &mut f);
-    // (tag 12) per-shader optimization profile (`PROFILES` / `LARP_SHADER_PROFILES`)
+    // (tag 12) per-shader optimization profile (`PROFILES` / `GBTHEFLASH_SHADER_PROFILES`)
     let prof = opt_profile_of(h);
     if prof != OptProfile::Auto {
         f.u64(12);

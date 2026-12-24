@@ -1,4 +1,4 @@
-//! The PS5 build's haptic feel in the Xbox build 1.0.2.1 (`LARP_DS_PS5_FEEL`,
+//! The PS5 build's haptic feel in the Xbox build 1.0.2.1 (`GBTHEFLASH_DS_PS5_FEEL`,
 //! auto installs only with a PlayStation pad attached at startup): the haptics gain the PS5 mixes
 //! `PadHaptics` at, the PS5's engine haptics settings per vehicle class, and
 //! the PS5's pad-shake motor levels. Every site is compared with the bytes it

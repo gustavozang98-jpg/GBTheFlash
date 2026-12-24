@@ -398,7 +398,7 @@ pub mod conv {
 
         pub fn process(&mut self, input: &[f32; BLOCK], gains: [f32; 2], output: &mut [f32]) {
             // A single NaN or infinity would contaminate every bin and stay
-            // in the ring for the entire response (LarpCity #5132).
+            // in the ring for the entire response (GBTheFlashCity #5132).
             for (dst, &sample) in self.fft_re[..BLOCK].iter_mut().zip(input) {
                 *dst = if sample.is_finite() { sample } else { 0.0 };
             }
@@ -654,7 +654,7 @@ pub extern "system" fn XDspDeactivate(stream: *mut Stream) -> HRESULT {
 }
 
 /// Submits one block: mono 1024-frame convolution runs asynchronously on
-/// high-priority DSP workers (`LARP_AUDIO_ASYNC`, default on) off the title's
+/// high-priority DSP workers (`GBTHEFLASH_AUDIO_ASYNC`, default on) off the title's
 /// mixer thread; other modes write silence and complete at once.
 pub extern "system" fn XDspSubmitCommand(
     stream: *mut Stream,

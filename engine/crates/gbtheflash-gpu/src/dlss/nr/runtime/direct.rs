@@ -1,4 +1,4 @@
-//! D3D12 direct ABI from larpcity/larp#3157 (31cad6e), by @Git-Uzair
+//! D3D12 direct ABI from gbtheflashcity/gbtheflash#3157 (31cad6e), by @Git-Uzair
 //! and @morphberry, for @clshortfuse's openNR compatibility builds.
 use super::{Calls, Compatibility, OUT_OF_DATE, Parameters, UNVERIFIED, UPDATE, caller, succeeded};
 use crate::dlss::{NGX_VERSION_API, Ngx, Params, export};

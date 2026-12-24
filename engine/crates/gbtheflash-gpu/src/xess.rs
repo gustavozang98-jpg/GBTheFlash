@@ -7,8 +7,8 @@
 //! where the dispatch stands.
 //!
 //! The runtime is Intel's `libxess.dll` (XeSS SDK, `xess.h`,
-//! `xess_d3d12.h`), loaded by path from `xess\` beside `vodka.exe`,
-//! `vodka.exe`'s own folder, or the folder `LARP_XESS_PATH` names. It runs
+//! `xess_d3d12.h`), loaded by path from `xess\` beside `gbtheflash.exe`,
+//! `gbtheflash.exe`'s own folder, or the folder `GBTHEFLASH_XESS_PATH` names. It runs
 //! on any D3D12 card with shader model 6.4 (the DP4a path off Intel cards).
 //!
 //! What the SDK's guide (`xess_sr_developer_guide_english.md`) asks, and
@@ -19,7 +19,7 @@
 //!   the runtime records no barriers of its own on them.
 //! - the jitter in pixels, in `[-0.5, 0.5]`, as applied to the projection
 //!   (`[2][0] += Jx * 2 / W`, `[2][1] -= Jy * 2 / H`): FidelityFX's
-//!   convention, passed as the title states it (`LARP_XESS_JITTER=negate`
+//!   convention, passed as the title states it (`GBTHEFLASH_XESS_JITTER=negate`
 //!   flips it, to look for a sign slip).
 //! - motion vectors from the current frame to the last in pixels at the
 //!   render size, scaled by `xessSetVelocityScale`: the description's
@@ -170,8 +170,8 @@ static SKIPPED: AtomicU64 = AtomicU64::new(0);
 /// The library's file name.
 const LIBRARY: &str = "libxess.dll";
 
-/// The library to load: in the folder `LARP_XESS_PATH` names; without it,
-/// the first of `xess\` beside `vodka.exe` and `vodka.exe`'s own folder that
+/// The library to load: in the folder `GBTHEFLASH_XESS_PATH` names; without it,
+/// the first of `xess\` beside `gbtheflash.exe` and `gbtheflash.exe`'s own folder that
 /// holds one.
 fn library_path() -> Result<String, String> {
     if let Some(folder) = std::env::var("GBTHEFLASH_XESS_PATH").ok().filter(|p| !p.trim().is_empty()) {
@@ -214,7 +214,7 @@ pub fn prepare() -> Result<String, String> {
 }
 
 /// XeSS can answer: [`prepare`] found the runtime and the card takes it.
-/// The first call loads it (larp loads XeSS only once it is asked for, so
+/// The first call loads it (gbtheflash loads XeSS only once it is asked for, so
 /// a run that never picks it never touches Intel's runtime).
 pub fn ready() -> bool {
     prepare().is_ok()
@@ -545,7 +545,7 @@ pub(crate) struct Dispatch {
     pub reset: bool,
 }
 
-/// The jitter as passed: the title's, or flipped (`LARP_XESS_JITTER=negate`).
+/// The jitter as passed: the title's, or flipped (`GBTHEFLASH_XESS_JITTER=negate`).
 fn negate_jitter() -> bool {
     static NEGATE: OnceLock<bool> = OnceLock::new();
     *NEGATE.get_or_init(|| std::env::var("GBTHEFLASH_XESS_JITTER").as_deref() == Ok("negate"))

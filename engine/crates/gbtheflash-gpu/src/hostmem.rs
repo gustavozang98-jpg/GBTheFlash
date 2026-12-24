@@ -421,7 +421,7 @@ pub(crate) fn now() -> Account {
 static TITLE_WC_HEAP: AtomicU64 = AtomicU64::new(0);
 
 /// Names the title's write-combined heap's allocator (the object's address;
-/// `larp_game::hooks::Capacities::wc_heap_allocator`), for the line's
+/// `gbtheflash_game::hooks::Capacities::wc_heap_allocator`), for the line's
 /// reading of how full that heap is: the title stops at a break when an
 /// allocation finds no room in it.
 pub fn title_wc_heap(allocator: usize) {
@@ -444,7 +444,7 @@ fn title_wc_heap_use() -> Option<[u64; 3]> {
 
 /// How often the line is written.
 const EVERY: Duration = Duration::from_secs(30);
-/// How often the line is written when `LARP_MEM_LOG=1` is set in release builds.
+/// How often the line is written when `GBTHEFLASH_MEM_LOG=1` is set in release builds.
 const EVERY_MEM_LOG: Duration = Duration::from_secs(10);
 
 fn mem_log_enabled() -> bool {

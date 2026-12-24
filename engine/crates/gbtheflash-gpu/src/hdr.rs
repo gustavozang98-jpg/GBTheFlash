@@ -1,4 +1,4 @@
-//! HDR10 presentation (`LARP_HDR=1` or `hdr = on` in `settings.ini`): queries
+//! HDR10 presentation (`GBTHEFLASH_HDR=1` or `hdr = on` in `settings.ini`): queries
 //! the host display's HDR luminance via `IDXGIOutput6::GetDesc1` for
 //! `XDisplayTryEnableHdrMode` and configures the swap chain color space
 //! (`DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020`).
@@ -42,7 +42,7 @@ pub fn ask_hdr(on: bool) {
     HDR_ASKED.store(if on { 2 } else { 1 }, Ordering::Release);
 }
 
-/// Whether HDR10 output was opted in via `LARP_HDR=1` or `settings.ini` (`hdr = on`).
+/// Whether HDR10 output was opted in via `GBTHEFLASH_HDR=1` or `settings.ini` (`hdr = on`).
 pub fn hdr_enabled() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
@@ -76,7 +76,7 @@ pub fn status() -> String {
     }
 }
 
-/// SDR UI paper white brightness in nits on an HDR10 output (`LARP_HDR_PAPER_WHITE`, 80..=500, default 150).
+/// SDR UI paper white brightness in nits on an HDR10 output (`GBTHEFLASH_HDR_PAPER_WHITE`, 80..=500, default 150).
 pub fn paper_white() -> f32 {
     let requested = PAPER_WHITE.load(Ordering::Acquire);
     if requested != 0 {

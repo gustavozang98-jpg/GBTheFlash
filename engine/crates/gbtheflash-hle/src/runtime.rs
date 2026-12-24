@@ -12,7 +12,7 @@ pub fn set_main_image(base: usize) {
     MAIN_IMAGE_BASE.store(base, Ordering::Release);
 }
 
-/// The `SizeOfImage` of the image mapped at `base` (from larpcity/larp#1525).
+/// The `SizeOfImage` of the image mapped at `base` (from gbtheflashcity/gbtheflash#1525).
 pub(crate) fn image_size(base: usize) -> usize {
     // SAFETY: a mapped image keeps its headers: `e_lfanew` at 0x3c, and the
     // 64-bit optional header's `SizeOfImage` at NT headers + 0x50.
@@ -115,16 +115,59 @@ impl Title {
         }
     }
 
-    /// Where game saves live: next to persistent local storage, under the
-    /// data directory, never the cache.
+    /// Where game saves live, under the data directory, never the cache.
+    /// PortGB profiles have separate containers. The original remains in
+    /// `saves` and is never moved when switching profiles.
     pub fn saves(&self) -> PathBuf {
-        self.storage.with_file_name("saves")
+        if self.id != 0x7952_987A {
+            return self.storage.with_file_name("saves");
+        }
+        match std::env::var("PORTGB_SAVE_PROFILE") {
+            Err(std::env::VarError::NotPresent) => self.storage.with_file_name("saves"),
+            Ok(id) => {
+                let path = profile_saves(&self.storage, &id)
+                    .expect("Perfil de jogada PortGB inválido");
+                // Never fall back to the original if a selected profile is
+                // missing or redirected. The launcher creates it explicitly.
+                for dir in [path.parent().unwrap(), path.parent().unwrap().parent().unwrap(), &path] {
+                    let meta = std::fs::symlink_metadata(dir)
+                        .expect("Pasta do perfil de jogada indisponível");
+                    assert!(meta.is_dir() && !meta.file_type().is_symlink(), "Perfil de jogada inválido");
+                    #[cfg(windows)]
+                    {
+                        use std::os::windows::fs::MetadataExt;
+                        assert_eq!(meta.file_attributes() & 0x400, 0, "Perfil de jogada redirecionado");
+                    }
+                }
+                path
+            }
+            Err(_) => panic!("Identificador de jogada PortGB inválido"),
+        }
     }
 
     /// The layer's settings file for the title (`crate::settings`): beside
     /// the saves.
     pub fn settings_file(&self) -> PathBuf {
         self.storage.with_file_name("settings.ini")
+    }
+}
+
+fn profile_saves(storage: &Path, id: &str) -> Option<PathBuf> {
+    if id.len() != 32 || !id.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) {
+        return None;
+    }
+    Some(storage.parent()?.join("perfis-jogadas").join(id).join("saves"))
+}
+
+#[cfg(test)]
+#[test]
+fn save_profiles_are_isolated_and_reject_paths() {
+    let storage = Path::new("data/7952987A/storage");
+    let id = "0123456789abcdef0123456789abcdef";
+    assert_eq!(profile_saves(storage, id).unwrap(),
+        Path::new("data/7952987A/perfis-jogadas").join(id).join("saves"));
+    for invalid in ["", "../saves", "0123456789ABCDEF0123456789ABCDEF", "original"] {
+        assert!(profile_saves(storage, invalid).is_none());
     }
 }
 
@@ -203,7 +246,7 @@ pub fn use_console_timers() {
     }
 }
 
-/// LARP_DISABLE_ECOQOS=0 leaves execution speed to Windows while retaining
+/// GBTHEFLASH_DISABLE_ECOQOS=0 leaves execution speed to Windows while retaining
 /// the timer request. Supply the entire control mask in one process update.
 fn disable_ecoqos() {
     let setting = std::env::var("GBTHEFLASH_DISABLE_ECOQOS").ok();

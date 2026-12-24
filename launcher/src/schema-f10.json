@@ -45,7 +45,7 @@
     ],
     "category": "Tela",
     "when": "Start",
-    "defaultValue": "off"
+    "defaultValue": "on"
   },
   {
     "key": "hdr_paper_white",
@@ -190,7 +190,7 @@
     ],
     "category": "Imagem",
     "when": "Start",
-    "defaultValue": "off"
+    "defaultValue": "on"
   },
   {
     "key": "depth_of_field",
@@ -216,7 +216,7 @@
     ],
     "category": "Imagem",
     "when": "Start",
-    "defaultValue": "on"
+    "defaultValue": "off"
   },
   {
     "key": "aim_vignette",
@@ -304,7 +304,7 @@
     ],
     "category": "Imagem",
     "when": "Reset",
-    "defaultValue": "jogo"
+    "defaultValue": "off"
   },
   {
     "key": "motion_blur_limit",
@@ -380,7 +380,7 @@
     ],
     "category": "Imagem",
     "when": "Now",
-    "defaultValue": "30"
+    "defaultValue": "15"
   },
   {
     "key": "dualsense_haptics",
@@ -641,7 +641,7 @@
     ],
     "category": "Reconstrução",
     "when": "Reset",
-    "defaultValue": "fsr"
+    "defaultValue": "dlss"
   },
   {
     "key": "upscaler_mode",
@@ -739,7 +739,7 @@
     ],
     "category": "Reconstrução",
     "when": "Reset",
-    "defaultValue": "native"
+    "defaultValue": "quality"
   },
   {
     "key": "dlss_scale",
@@ -1307,7 +1307,7 @@
     ],
     "category": "NVIDIA e quadros",
     "when": "Now",
-    "defaultValue": "off"
+    "defaultValue": "on"
   },
   {
     "key": "rr_raw",
@@ -1444,7 +1444,7 @@
     ],
     "category": "NVIDIA e quadros",
     "when": "Now",
-    "defaultValue": "on"
+    "defaultValue": "off"
   },
   {
     "key": "frame_warp_reach",
@@ -1602,7 +1602,7 @@
     ],
     "category": "Neural",
     "when": "Now",
-    "defaultValue": "native"
+    "defaultValue": "50%"
   },
   {
     "key": "neural_style",
@@ -1672,7 +1672,7 @@
     ],
     "category": "Neural",
     "when": "Now",
-    "defaultValue": "4"
+    "defaultValue": "3"
   },
   {
     "key": "neural_tone",
@@ -1802,7 +1802,7 @@
     ],
     "category": "Neural",
     "when": "Now",
-    "defaultValue": "Sem limite"
+    "defaultValue": "300"
   },
   {
     "key": "neural_detail_gain",
@@ -1955,7 +1955,7 @@
     ],
     "category": "Câmera",
     "when": "Now",
-    "defaultValue": "80"
+    "defaultValue": "95"
   },
   {
     "key": "fov_first_vehicle",
@@ -2017,7 +2017,7 @@
     ],
     "category": "Câmera",
     "when": "Now",
-    "defaultValue": "80"
+    "defaultValue": "120"
   },
   {
     "key": "fov_third_on_foot",
@@ -2079,7 +2079,7 @@
     ],
     "category": "Câmera",
     "when": "Now",
-    "defaultValue": "80"
+    "defaultValue": "75"
   },
   {
     "key": "fov_third_vehicle",
@@ -2226,7 +2226,7 @@
     ],
     "category": "Mundo",
     "when": "Now",
-    "defaultValue": "70%"
+    "defaultValue": "100%"
   },
   {
     "key": "crowd_density",

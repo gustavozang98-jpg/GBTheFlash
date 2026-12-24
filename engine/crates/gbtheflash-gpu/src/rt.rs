@@ -59,7 +59,7 @@
 //! list is reset) holds it. A top level holds the buffers its bottom levels lie in ([`Holds`]):
 //! the arena's block and the slabs.
 //!
-//! Translated programs that query a structure view (`larp_shader::emit::sites`) are bound
+//! Translated programs that query a structure view (`gbtheflash_shader::emit::sites`) are bound
 //! the host top level of the view's address ([`structure`]), or an empty top level of ours
 //! when none was built there.
 //!
@@ -110,7 +110,7 @@ use crate::askwhy::{Ask, Who};
 use crate::host::{HostList, host, transition};
 use crate::sparse::{Class, Span, Sparse};
 
-/// The pool's size, `LARP_RT_POSITIONS_MB` (MiB, 1 to 4095: a pool offset is a dword),
+/// The pool's size, `GBTHEFLASH_RT_POSITIONS_MB` (MiB, 1 to 4095: a pool offset is a dword),
 /// default [`POOL_MB`]. The triangles alive are not known before a run counts them; the report
 /// says the pool's most used.
 fn pool_bytes() -> u64 {
@@ -169,7 +169,7 @@ struct Ready {
     /// and its cached GPU virtual address.
     empty: ID3D12Resource,
     empty_gpu: u64,
-    /// The sites' counters (`larp_shader::emit::sites::RT_COUNTS` dwords), then the
+    /// The sites' counters (`gbtheflash_shader::emit::sites::RT_COUNTS` dwords), then the
     /// instance misses: written by shaders, read here, plus its cached GPU address.
     counts: ID3D12Resource,
     counts_gpu: u64,
@@ -199,7 +199,7 @@ unsafe impl Sync for Ready {}
 
 static READY: OnceLock<Option<Ready>> = OnceLock::new();
 
-/// `LARP_RT=off` keeps the DXR bindings valid with an empty TLAS.
+/// `GBTHEFLASH_RT=off` keeps the DXR bindings valid with an empty TLAS.
 fn off() -> bool {
     static OFF: OnceLock<bool> = OnceLock::new();
     *OFF.get_or_init(|| {
@@ -339,7 +339,7 @@ fn make_copies(device: &ID3D12Device, size: u64) -> Option<Copies> {
 }
 
 /// The first dwords of the counts buffer: the sites' counters, the instance misses, then the
-/// samples of the committed hits (`larp_shader::emit::sites::SAMPLES_AT`).
+/// samples of the committed hits (`gbtheflash_shader::emit::sites::SAMPLES_AT`).
 const COUNT_DWORDS: u32 = gbtheflash_shader::emit::sites::SAMPLES_AT + gbtheflash_shader::emit::sites::SAMPLES;
 
 /// The counts buffer has [`POSITION_COUNTS`] dwords from here: what a
@@ -751,7 +751,7 @@ static MET_AT_OPEN: AtomicU64 = AtomicU64::new(0);
 const C_PREBUILD_ZERO: usize = C_REFUSED + Refusal::ALL.len();
 static C: [AtomicU64; C_PREBUILD_ZERO + Refusal::ALL.len()] = [const { AtomicU64::new(0) }; C_PREBUILD_ZERO + Refusal::ALL.len()];
 
-/// Per program of the site table (`larp_shader::emit::sites::program`): its structure
+/// Per program of the site table (`gbtheflash_shader::emit::sites::program`): its structure
 /// views bound to a host top level, to the empty one, its dispatches dropped before the host
 /// side was ready, and its dispatches bound with its walks.
 const P_BOUND_HOST: usize = 0;
@@ -875,10 +875,10 @@ struct Structure {
     /// Built with `ALLOW_UPDATE`.
     updatable: bool,
     /// Host build flags (without `PERFORM_UPDATE`) used when this structure was built,
-    /// checked before permitting an in-place `PERFORM_UPDATE` (larp #5464).
+    /// checked before permitting an in-place `PERFORM_UPDATE` (gbtheflash #5464).
     build_flags: u32,
     /// Stable signature of the geometry/instance layout used when this structure was built,
-    /// checked before permitting an in-place `PERFORM_UPDATE` (larp #5464).
+    /// checked before permitting an in-place `PERFORM_UPDATE` (gbtheflash #5464).
     geom_sig: u64,
     /// A top level: the bottom levels alive when it was built (what its instances may name).
     holds: Option<Arc<Holds>>,
@@ -1037,7 +1037,7 @@ struct CopyPlan {
     keep_query: bool,
 }
 
-/// Adapted from @lysergia25's larpcity/larp #6204 and @dekrom's #4021.
+/// Adapted from @lysergia25's gbtheflashcity/gbtheflash #6204 and @dekrom's #4021.
 /// On NVIDIA under vkd3d-proton, refitting a compacted structure can fault
 /// the GPU (Xid 13/109). The size answer and the copy must agree.
 #[derive(Clone, Copy)]
@@ -2260,7 +2260,7 @@ pub(crate) fn structure(list: &HostList, title: Option<u64>, hash: &str, view: u
     // first used) the builds are recorded seconds later, and a program that traces the empty
     // top level there never ends: 3592426e3e9142d8 (Primary_GatherVBuffer_WithFar), the first
     // world frames after a driver cache rebuild, device removed 0x887A0006. A view of an
-    // address outside that memory still gets the empty one. `LARP_DROP_UNBUILT_RT=0` binds the
+    // address outside that memory still gets the empty one. `GBTHEFLASH_DROP_UNBUILT_RT=0` binds the
     // empty one as before.
     if drop_unbuilt()
         && let Some(t) = title.filter(|&t| t != 0 && in_structure_memory(t))
@@ -2282,7 +2282,7 @@ fn in_structure_memory(at: u64) -> bool {
 }
 
 /// Radeon can hang while tracing a top level that is still waiting
-/// for its first build (vodka-rdna 48c2cb4, SousaTrashBin 747eec1).
+/// for its first build (gbtheflash-rdna 48c2cb4, SousaTrashBin 747eec1).
 /// Other adapters retain the existing empty-TLAS fallback by default.
 fn drop_unbuilt() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
@@ -2446,7 +2446,7 @@ mod compact_slab_policy_tests {
 // SAFETY: D3D12 objects are free-threaded.
 unsafe impl Send for Lease {}
 
-/// Separate compacted copies from build staging, as in VODKA 0.8. The
+/// Separate compacted copies from build staging, as in GBTHEFLASH 0.8. The
 /// opt-out preserves the previous first-fit policy for comparisons.
 fn compact_segregation_setting(value: Option<&str>) -> bool {
     value.is_none_or(|v| !matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false" | "no"))
@@ -2876,7 +2876,7 @@ fn block_counts() -> (u64, u64, u64, u64) {
 //
 // A descriptor can keep the same GPU VA through many builds. Publish its
 // complete owner only at retirement, for first builds, rebuilds and copies.
-// Adapted from VGLALALA/vodka-rdna 9cd83d07 and VODKA #1568.
+// Adapted from VGLALALA/gbtheflash-rdna 9cd83d07 and GBTHEFLASH #1568.
 
 #[derive(Clone)]
 struct Shown {
@@ -3245,7 +3245,7 @@ pub(crate) fn pool() -> Option<u64> {
     Some(made()?.copies.gpu)
 }
 
-/// The host address of the sites' counters (`larp_shader::emit::sites::SLOT_RT_COUNTS`).
+/// The host address of the sites' counters (`gbtheflash_shader::emit::sites::SLOT_RT_COUNTS`).
 pub(crate) fn counters() -> Option<u64> {
     made().map(|r| r.counts_gpu)
 }
@@ -3269,7 +3269,7 @@ pub(crate) fn walks_bound(hash: &str) {
 ///
 /// False: the dispatch is dropped ([`drop_unbuilt`]). Its walks read node memory that no
 /// build ever writes in the console's layout (the host builds its own structures, and under
-/// `LARP_RT=off` nothing builds at all), and on AMD such a walk can run without end: the
+/// `GBTHEFLASH_RT=off` nothing builds at all), and on AMD such a walk can run without end: the
 /// device removed 0x887A0006 in 6d7fe7745ab9c6d8 (RaytraceVBuffer_..._WithFar) right after
 /// this program was said (2026-12-12). Its effect is lost either way: what it would have
 /// traced is not there.
@@ -4098,7 +4098,7 @@ fn describe(g: u64, stand_in: u64) -> Result<Described, Refusal> {
 /// Default promotes TLAS (`top`) only: forcing `PREFER_FAST_TRACE` on static BLASes
 /// inflates their size by ~1.47x on NVIDIA, causing BLAS copies into the title's fixed
 /// pool slots to be refused and leaving holes in RT shadows (issue #66). Set
-/// `LARP_RT_FAST_TRACE=all` to opt back into BLAS promotion or `0`/`off` to disable.
+/// `GBTHEFLASH_RT_FAST_TRACE=all` to opt back into BLAS promotion or `0`/`off` to disable.
 fn fast_trace_flags(top: bool, flags: u32) -> u32 {
     #[derive(Clone, Copy, PartialEq, Eq)]
     enum Mode {
@@ -4126,8 +4126,8 @@ fn fast_trace_flags(top: bool, flags: u32) -> u32 {
     }
 }
 
-/// Adapted from iceboerg00/larp-amd 5414ec2 via VGLALALA/vodka-rdna 6b35050
-/// and VGLALALA's VODKA #1160.
+/// Adapted from iceboerg00/gbtheflash-amd 5414ec2 via VGLALALA/gbtheflash-rdna 6b35050
+/// and VGLALALA's GBTHEFLASH #1160.
 /// DXR forbids adding compaction to a source built without it. Dropping
 /// it on Radeon can lose compacted copies, so rebuild on either mismatch
 /// with the flags already sized in `size_job`.
@@ -4158,7 +4158,7 @@ fn compactable_after_build(flags: u32, updating: bool, prev_compactable: bool) -
     if updating { prev_compactable } else { flags & ALLOW_COMPACTION != 0 }
 }
 
-// Tequila v0.2.0 (vaststudios, VODKA #669). Only allocate for an actual size query.
+// Tequila v0.2.0 (vaststudios, GBTHEFLASH #669). Only allocate for an actual size query.
 // Remember allocation failure as well, so one batch attempts it at most once.
 /// Whether this host is allowed to issue its own compacted-size queries.
 pub(crate) fn own_compaction() -> bool {
@@ -6167,7 +6167,7 @@ fn give_sizes(
     // Order the copies into title memory before later work on those
     // buffers: one barrier per destination buffer, none without a copy. The
     // builds before were ordered by record_jobs' own global barrier
-    // (larpcity/larp#6757).
+    // (gbtheflashcity/gbtheflash#6757).
     let barriers = copied.barriers();
     if !barriers.is_empty() {
         // SAFETY: an open list; the buffers live while the list holds them
@@ -7932,7 +7932,7 @@ pub(crate) fn report(frames: f64) {
 }
 
 /// Checks whether an existing structure `(top, updatable, build_flags, geom_sig)` can legally be
-/// updated in place with `PERFORM_UPDATE` (`flags` and `geom_sig`; larp #5464).
+/// updated in place with `PERFORM_UPDATE` (`flags` and `geom_sig`; gbtheflash #5464).
 #[inline]
 fn update_compatible(existing: (bool, bool, u32, u64), top: bool, flags: u32, geom_sig: u64) -> bool {
     // The host-specific compaction rule is applied in `resolved_build_flags`.
@@ -7941,7 +7941,7 @@ fn update_compatible(existing: (bool, bool, u32, u64), top: bool, flags: u32, ge
 }
 
 /// Stable signature of an RT structure's geometry/instance layout for validating in-place
-/// `PERFORM_UPDATE` compatibility (larp #5464).
+/// `PERFORM_UPDATE` compatibility (gbtheflash #5464).
 fn geom_signature(top: bool, count: u32, geometries: &[D3D12_RAYTRACING_GEOMETRY_DESC]) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();

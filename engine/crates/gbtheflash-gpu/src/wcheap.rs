@@ -17,7 +17,7 @@
 //! it.
 //!
 //! **What is done with it.** The front end detours those functions
-//! (`larp_game::hooks`, per build). A write lock opened over the heap
+//! (`gbtheflash_game::hooks`, per build). A write lock opened over the heap
 //! ends what is final there and is noted open ([`locked`]); its unlock
 //! ([`unlocking`]) makes the locked part of the buffer final with a new
 //! generation, if the lock was seen open, it was a write lock (mode 2)
@@ -28,7 +28,7 @@
 //! touched; ranges that never had an event are as before.
 //!
 //! Diagnostics builds count the events and classify the heap's refreshes
-//! in the frame lines ([`report`]); `LARP_WCHEAP_FINAL_CHECK=1` checks
+//! in the frame lines ([`report`]); `GBTHEFLASH_WCHEAP_FINAL_CHECK=1` checks
 //! that a final range's bytes do not change (`crate::finals`).
 //!
 //! **Buffers the GPU writes** (with the hooks above). A buffer
@@ -474,7 +474,7 @@ pub fn buffer_releasing(resource: Resource) {
 #[derive(Clone, Copy, Debug)]
 pub struct RingWatch {
     /// The slot of the thread's TLS array holding the title's static TLS
-    /// block (`larp_loader::title_tls_index`).
+    /// block (`gbtheflash_loader::title_tls_index`).
     pub tls_index: Option<u32>,
     /// The thread's flags byte in that block (+0x12D8) and the bits the
     /// ring functions test (6: the snapshot count, else the live one).
@@ -758,7 +758,7 @@ pub fn unlocking(lock: Lock) {
     }
     // Read locks never open an entry in `OPEN` (`locked` returns early for
     // `mode == 1`), so unlocking one must not decrement or remove an active
-    // write lock at the same pointer (larp #5466).
+    // write lock at the same pointer (gbtheflash #5466).
     if lock.mode == 1 {
         return;
     }

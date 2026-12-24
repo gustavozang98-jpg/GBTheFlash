@@ -1,7 +1,7 @@
 //! The title's functions that give a buffer object its GPU address or read
 //! one, replaced whole at their boundary, the title's lines in the title's
 //! order, with a piece of the layer's buffers where the title had the
-//! buffer's memory (`larp_gpu::pieces`, whose comment says what a piece
+//! buffer's memory (`gbtheflash_gpu::pieces`, whose comment says what a piece
 //! is, when it is made, filled and released).
 //!
 //! On the console a buffer's memory is the GPU's too, and the title gives
@@ -14,13 +14,13 @@
 //!   memory (the compute graph's constants, below), +0x18 is the piece's
 //!   system copy. The resource object, a constant-view record (bind & 4)
 //!   and every view the title's callers make are made from +0x38. The
-//!   write-combined heap's events of a creation (`larp_gpu::wcheap`)
+//!   write-combined heap's events of a creation (`gbtheflash_gpu::wcheap`)
 //!   are told inside, as its detour told them.
 //! - `gctx_set_root_srv`, `cctx_set_root_srv`: the address stored as given
 //!   (no window move), and passed on with its size
-//!   (`larp_gpu::rootsize`).
+//!   (`gbtheflash_gpu::rootsize`).
 //! - The thirteen loads of +0x18 that feed the two setters read +0x38
-//!   (`larp_game::hooks::Load`): each is followed by a compare with the
+//!   (`gbtheflash_game::hooks::Load`): each is followed by a compare with the
 //!   context's stored address through the same register, and the size the
 //!   site passes is the buffer's count x stride.
 //! - `xmem_bvh_title_geometry_from_drawable_q`: the vertex buffer, index

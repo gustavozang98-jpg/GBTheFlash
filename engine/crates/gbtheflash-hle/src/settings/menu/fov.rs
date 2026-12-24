@@ -14,12 +14,14 @@ use crate::settings::{Opt, RUN_OUTPUT, ours};
 
 const START: u16 = VALUE_AT;
 const END: u16 = WHEN_AT - 3;
-const RESET: &str = "[Padrão]";
+const RESET: &str = "[Repor]";
 
 pub(super) fn row(opt: &Opt, selected: bool, edit: Option<usize>) -> Row {
     let value = edit.map_or(opt.wanted, pick);
-    // Like the launcher, the leftmost stop restores the game's own FOV.
-    let mark = (super::index(value) * usize::from(u16::MAX) / opt.def.choices.len()) as u16;
+    // Os pontos do controle correspondem apenas aos graus do catálogo.
+    let choice = value.or_else(|| crate::settings::display_preferred(opt.def)).unwrap_or(0);
+    let last = opt.def.choices.len().saturating_sub(1).max(1);
+    let mark = (choice * usize::from(u16::MAX) / last) as u16;
     Row {
         band: Band::Slider {
             selected,
@@ -91,7 +93,8 @@ impl Slider {
 fn preview(s: &mut State, o: usize, index: usize) {
     let def = s.opts[o].def;
     s.menu.edit = Some(index);
-    ours(def.target, pick(index).map(|i| def.choices[i].value));
+    let selected = pick(index).or_else(|| crate::settings::display_preferred(def));
+    ours(def.target, selected.map(|i| def.choices[i].value));
 }
 
 pub(super) fn cancel(s: &mut State) {
@@ -117,7 +120,7 @@ pub(super) fn adjust(s: &mut State, o: usize, index: usize, act: u32) {
     } else if act & DOWN != 0 {
         preview(s, o, 0);
     } else if act & LEFT != 0 {
-        preview(s, o, index.saturating_sub(1));
+        preview(s, o, index.saturating_sub(1).max(1));
     } else if act & (RIGHT | UP) != 0 {
         preview(s, o, (index + 1).min(s.opts[o].def.choices.len()));
     }
@@ -206,9 +209,9 @@ fn drag(s: &mut State, column: f32, down: bool) -> bool {
         adjust(s, o, 0, CONFIRM);
         return true;
     }
-    let last = s.opts[o].def.choices.len();
+    let last = s.opts[o].def.choices.len().saturating_sub(1);
     let fraction = ((column - start) / (end - start)).clamp(0.0, 1.0);
-    let index = (fraction * last as f32).round() as usize;
+    let index = 1 + (fraction * last as f32).round() as usize;
     let changed = s.menu.edit != Some(index) || !slider.dragging;
     slider.dragging = down;
     if changed {
@@ -236,6 +239,9 @@ mod tests {
         let path = std::env::temp_dir().join(format!("gbtheflash-fov-menu-{}.ini", std::process::id()));
         let text = "[picture]\nfirst_person = off\n; preserve this\nfov_first_on_foot = 91\n";
         let saved = parse(def, "91").unwrap();
+        let default_pick = crate::settings::preferred(def);
+        let default_value = default_pick.map(|i| def.choices[i].value as f32);
+        let default_text = default_pick.map_or("default", |i| def.choices[i].text);
         let mut s = State {
             path: path.clone(),
             file: file::File::parse(text),
@@ -297,7 +303,7 @@ mod tests {
         assert_eq!(fov(FovView::FirstOnFoot), Some(91.0));
         act_on(&mut s, CONFIRM);
         act_on(&mut s, DOWN);
-        assert_eq!(fov(FovView::FirstOnFoot), None);
+        assert_eq!(fov(FovView::FirstOnFoot), default_value);
         close(&mut s);
         assert_eq!(fov(FovView::FirstOnFoot), Some(91.0));
         assert!(!mouse(&mut s));
@@ -308,11 +314,11 @@ mod tests {
         show(&mut s);
         assert!(!drag(&mut s, 3.0, true));
         assert!(drag(&mut s, f32::from(START), true));
-        assert_eq!(fov(FovView::FirstOnFoot), None);
+        assert_eq!(fov(FovView::FirstOnFoot), Some(def.choices[0].value as f32));
         for (i, choice) in def.choices.iter().enumerate() {
-            let fraction = (i + 1) as f32 / def.choices.len() as f32;
+            let fraction = i as f32 / (def.choices.len() - 1) as f32;
             let column = f32::from(START) + f32::from(END - START) * fraction;
-            assert!(drag(&mut s, column, true));
+            assert_eq!(drag(&mut s, column, true), i != 0);
             assert_eq!(fov(FovView::FirstOnFoot), Some(choice.value as f32));
         }
         assert_eq!(s.file.text(), text);
@@ -328,21 +334,21 @@ mod tests {
         assert_eq!(fov(FovView::FirstOnFoot), Some(120.0));
         act_on(&mut s, DOWN);
         act_on(&mut s, CONFIRM);
-        assert_eq!(fov(FovView::FirstOnFoot), None);
+        assert_eq!(fov(FovView::FirstOnFoot), default_value);
         assert_eq!(
             std::fs::read_to_string(&path).unwrap(),
-            text.replace("91", "default")
+            text.replace("91", default_text)
         );
         act_on(&mut s, CONFIRM);
         act_on(&mut s, RIGHT);
         act_on(&mut s, CONFIRM);
-        assert_eq!(fov(FovView::FirstOnFoot), Some(70.0));
+        assert_eq!(fov(FovView::FirstOnFoot), default_value.map(|v| v + 1.0));
         assert!(drag(&mut s, f32::from(WHEN_AT) + 1.0, true));
-        assert_eq!(fov(FovView::FirstOnFoot), None);
-        assert_eq!(s.opts[0].running, None);
+        assert_eq!(fov(FovView::FirstOnFoot), default_value);
+        assert_eq!(s.opts[0].running, default_pick);
         assert_eq!(
             std::fs::read_to_string(&path).unwrap(),
-            text.replace("91", "default")
+            text.replace("91", default_text)
         );
         close(&mut s);
         std::fs::remove_file(path).unwrap();

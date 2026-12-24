@@ -16,15 +16,15 @@
 //! the driver's own ([`crate::reflex`]) and DLSS frame generation is not
 //! offered.
 //!
-//! The files are looked for in `LARP_STREAMLINE_DIR`, else in the folder
+//! The files are looked for in `GBTHEFLASH_STREAMLINE_DIR`, else in the folder
 //! `streamline` beside the program: `sl.interposer.dll` (its signature is
 //! checked before it is loaded; it checks its plugins' itself), `sl.common`,
 //! `sl.dlss_g`, `sl.reflex`, `sl.pcl` and the model `nvngx_dlssg.dll`.
 //! Streamline sets NVIDIA's NGX up in the process with its plugin folders as
 //! NGX's model folders, and the layer's own NGX set-up for DLSS upscaling
 //! ([`crate::dlss`]) then finds its model only there: with Streamline up and
-//! `nvngx_dlss.dll` in `LARP_DLSS_PATH` alone, NGX answers "feature not
-//! found" (0xBAD00004). So `LARP_DLSS_PATH` is Streamline's second plugin
+//! `nvngx_dlss.dll` in `GBTHEFLASH_DLSS_PATH` alone, NGX answers "feature not
+//! found" (0xBAD00004). So `GBTHEFLASH_DLSS_PATH` is Streamline's second plugin
 //! folder, after its own.
 //!
 //! Per frame of the title, at its present (`crate::dlssfg`): its camera as
@@ -339,7 +339,7 @@ pub fn active() -> bool {
 }
 
 /// Swap-chain buffer count when Streamline owns the swap chain.
-/// Defaults to 2 (proven to engage RTX 50 flip metering); `LARP_SL_BUFFERS`
+/// Defaults to 2 (proven to engage RTX 50 flip metering); `GBTHEFLASH_SL_BUFFERS`
 /// overrides within `2..=8` for diagnostics.
 pub(crate) fn buffers() -> u32 {
     static BUFFERS: OnceLock<u32> = OnceLock::new();
@@ -368,6 +368,8 @@ pub fn status() -> Option<String> {
 /// Sets Streamline up for `device`: right after the host device is made,
 /// before any swap chain.
 pub(crate) fn init(device: &ID3D12Device) {
+    load_mfg_unlocker();
+    load_dlss_int8();
     let found = API.get_or_init(|| load(device));
     match found {
         Ok(_) => tracing::info!(
@@ -378,6 +380,159 @@ pub(crate) fn init(device: &ID3D12Device) {
              the system's"
         ),
     }
+}
+
+/// Loads the DLL requested by the user for the life of the process. Title
+/// startup calls this before creating an NVIDIA device. `init` also calls
+/// it before `slInit`.
+pub(crate) fn load_mfg_unlocker() {
+    static LOAD: std::sync::Once = std::sync::Once::new();
+    LOAD.call_once(|| {
+        let Some(path) = std::env::var_os("GBTHEFLASH_MFG_UNLOCKER").filter(|p| !p.is_empty()) else { return };
+        if dlss_int8_wanted() && dlss_int8_fg() {
+            tracing::info!(
+                "MFG Unlocker: not loaded; DLSS INT8 provides frame generation (the two crash together; GBTHEFLASH_DLSS_INT8_FG)"
+            );
+            return;
+        }
+        let path = match std::path::absolute(&path) {
+            Ok(path) => path,
+            Err(error) => {
+                tracing::warn!(?path, %error, "MFG Unlocker: could not resolve GBTHEFLASH_MFG_UNLOCKER");
+                return;
+            }
+        };
+        let name = wide(path.as_os_str());
+        // SAFETY: a terminated absolute DLL path explicitly provided by the user.
+        let module = unsafe { windows_sys::Win32::System::LibraryLoader::LoadLibraryW(name.as_ptr()) };
+        if module.is_null() {
+            let error = std::io::Error::last_os_error();
+            tracing::warn!(path = %path.display(), %error, "MFG Unlocker: could not load the DLL");
+        } else {
+            MFG_UNLOCKER_LOADED.store(true, Relaxed);
+            tracing::info!(path = %path.display(), "MFG Unlocker: DLL loaded");
+        }
+    });
+}
+
+/// The MFG Unlocker's DLL is loaded ([`load_mfg_unlocker`]).
+static MFG_UNLOCKER_LOADED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub(crate) fn mfg_interposer_loaded() -> bool {
+    MFG_UNLOCKER_LOADED.load(Relaxed)
+}
+static DLSS_INT8_FG_LOADED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// A non-native frame-generation interposer is resident, regardless of the
+/// multiplier policy used to offer modes in the settings menu.
+pub(crate) fn dlss_fg_unlocker_active() -> bool {
+    MFG_UNLOCKER_LOADED.load(Relaxed) || DLSS_INT8_FG_LOADED.load(Relaxed)
+}
+
+/// Whether the MFG Unlocker is loaded: it changes the generated-frame count
+/// inside DLSS-G, while Streamline still reports the card's own most (one on
+/// RTX 20/30/40), so [`crate::dlssfg`] does not hold to that most. A count
+/// Streamline refuses is still stepped down ([`stepped_down_max`]).
+/// `GBTHEFLASH_MFG_STREAMLINE_MOST=1` holds to Streamline's most anyway (#198).
+pub(crate) fn mfg_unlocker_loaded() -> bool {
+    MFG_UNLOCKER_LOADED.load(Relaxed)
+        && !matches!(std::env::var("GBTHEFLASH_MFG_STREAMLINE_MOST").as_deref().map(str::trim), Ok("1"))
+}
+
+fn dlss_int8_modes(value: &str) -> Result<Option<(&'static str, &'static str)>, ()> {
+    let modes = match value.trim().to_ascii_lowercase().as_str() {
+        "off" => return Ok(None),
+        "auto-precision" | "auto-int8" => ("Auto-INT8", "Mixed"),
+        "auto-performance" | "auto-perf" => ("Auto-PERF", "Performance"),
+        "m-int8" | "preset-m-precision" => ("M-INT8", "Mixed"),
+        "m-perf" | "preset-m-performance" => ("M-PERF", "Performance"),
+        "l-int8" | "preset-l-precision" => ("L-INT8", "Mixed"),
+        "l-perf" | "preset-l-performance" => ("L-PERF", "Performance"),
+        _ => return Err(()),
+    };
+    Ok(Some(modes))
+}
+
+/// The INT8 package's own DLSS frame generation for RTX 20/30
+/// (`[General] Enabled=1`), in place of the MFG Unlocker. The two both hook
+/// NGX and cannot share a process: sl.common's NGX init fails, Streamline
+/// unloads its plugins and a stale sl.common callback left in
+/// nvngx_dlss.dll crashes the first DLSS call. So when both are asked for,
+/// the package does frame generation and the Unlocker is not loaded.
+/// `GBTHEFLASH_DLSS_INT8_FG=1`/`0` overrides that choice.
+fn dlss_int8_fg() -> bool {
+    match std::env::var("GBTHEFLASH_DLSS_INT8_FG").as_deref().map(str::trim) {
+        Ok("1") => true,
+        Ok("0") => false,
+        _ => std::env::var_os("GBTHEFLASH_MFG_UNLOCKER").is_some_and(|p| !p.is_empty()),
+    }
+}
+
+/// Whether `GBTHEFLASH_DLSS_INT8` asks for a mode (the proxy will be loaded).
+fn dlss_int8_wanted() -> bool {
+    std::env::var("GBTHEFLASH_DLSS_INT8").ok().is_some_and(|v| matches!(dlss_int8_modes(&v), Ok(Some(_))))
+}
+
+fn dlss_int8_ini(sr_mode: &str, rr_mode: &str, fg: bool) -> String {
+    let enabled = u8::from(fg);
+    format!(
+        "; Generated by GBTHEFLASH from GBTHEFLASH_DLSS_INT8\n\
+         [General]\nEnabled={enabled}\n\n\
+         [SuperResolution]\nMode={sr_mode}\n\n\
+         [RayReconstruction]\nMode={rr_mode}\n\n\
+         [Logging]\nLevel=2\nDirectory=dlssg_sm86\\logs\n"
+    )
+}
+
+/// The INT8 interposer must be loaded before Streamline or NGX initializes.
+pub(crate) fn load_dlss_int8() {
+    static LOAD: std::sync::Once = std::sync::Once::new();
+    LOAD.call_once(|| {
+        let Some(value) = std::env::var_os("GBTHEFLASH_DLSS_INT8") else { return };
+        let (sr_mode, rr_mode) = match value.to_str().ok_or(()).and_then(dlss_int8_modes) {
+            Ok(Some(modes)) => modes,
+            Ok(None) => return,
+            Err(()) => {
+                tracing::warn!(?value, "DLSS INT8: unrecognized GBTHEFLASH_DLSS_INT8 mode");
+                return;
+            }
+        };
+        let dir = match std::env::var_os("GBTHEFLASH_DLSS_INT8_DIR").filter(|dir| !dir.is_empty()) {
+            Some(dir) => std::path::absolute(dir),
+            None => std::env::current_exe().map(|exe| exe.with_file_name("dlss-int8")),
+        };
+        let dir = match dir {
+            Ok(dir) => dir,
+            Err(error) => {
+                tracing::warn!(%error, "DLSS INT8: could not resolve the runtime directory");
+                return;
+            }
+        };
+        let dll = dir.join("dlssg_sm86.dll");
+        let backend = dir.join("dlssg_sm86").join("backend").join("sm86_backend.dll");
+        if let Some(missing) = [&dll, &backend].into_iter().find(|path| !path.is_file()) {
+            tracing::warn!(
+                missing = %missing.display(), directory = %dir.display(),
+                "DLSS INT8: install the DLSS INT8 runtime package in this directory or point GBTHEFLASH_DLSS_INT8_DIR to it"
+            );
+            return;
+        }
+        let ini = dir.join("dlssg_sm86.ini");
+        if let Err(error) = std::fs::write(&ini, dlss_int8_ini(sr_mode, rr_mode, dlss_int8_fg())) {
+            tracing::warn!(path = %ini.display(), %error, "DLSS INT8: could not write the runtime configuration");
+            return;
+        }
+        let name = wide(dll.as_os_str());
+        // SAFETY: a terminated, absolute path to the explicitly enabled runtime DLL.
+        let module = unsafe { windows_sys::Win32::System::LibraryLoader::LoadLibraryW(name.as_ptr()) };
+        if module.is_null() {
+            let error = std::io::Error::last_os_error();
+            tracing::warn!(path = %dll.display(), %error, "DLSS INT8: could not load the DLL");
+        } else {
+            DLSS_INT8_FG_LOADED.store(dlss_int8_fg(), Relaxed);
+            tracing::info!(path = %dll.display(), sr_mode, rr_mode, frame_generation = dlss_int8_fg(), "DLSS INT8: DLL loaded");
+        }
+    });
 }
 
 /// The folder of Streamline's files.
@@ -437,7 +592,7 @@ unsafe extern "C" fn log_message(kind: u32, message: *const c_char) {
     }
 }
 
-// Adapted from timorjay, VODKA #979.
+// Adapted from timorjay, GBTHEFLASH #979.
 /// Streamline 2.14.16 resolves each local plugin relative to its OTA cache
 /// during slInit. An access denial in weakly_canonical can leave the plugin
 /// uninitialized and crash the interposer. A missing cache is normal: check
@@ -1056,7 +1211,7 @@ pub(crate) fn dlssg_rearm(count: u32) -> Option<u32> {
     // next present retries instead of reporting a cache hit.
     GIVEN.store(0, Relaxed);
     dlssg(false, 1)?;
-    let maximum = 3;
+    let maximum = if mfg_unlocker_loaded() { 5 } else { 3 };
     let requested = count.clamp(1, maximum);
     let cap = STEPPED_DOWN_MAX.load(Relaxed);
     Some(if cap > 0 { requested.min(cap) } else { requested })
@@ -1155,6 +1310,7 @@ mod tests {
         assert!(!super::is_slow_present(1, "Frame rate over 100.00ms, reseting frame timer"));
         assert!(!super::is_slow_present(1, &format!("{message} other error")));
     }
+    use super::{dlss_int8_ini, dlss_int8_modes};
 
     #[test]
     fn support_error_keeps_the_probe_result_and_only_its_remedy() {
@@ -1208,6 +1364,46 @@ mod tests {
             })
             .is_ok()
         );
+    }
+
+    #[test]
+    fn dlss_int8_accepts_modes_and_aliases_case_insensitively() {
+        for (names, modes) in [
+            (["auto-precision", "auto-int8"], ("Auto-INT8", "Mixed")),
+            (["auto-performance", "auto-perf"], ("Auto-PERF", "Performance")),
+            (["m-int8", "preset-m-precision"], ("M-INT8", "Mixed")),
+            (["m-perf", "preset-m-performance"], ("M-PERF", "Performance")),
+            (["l-int8", "preset-l-precision"], ("L-INT8", "Mixed")),
+            (["l-perf", "preset-l-performance"], ("L-PERF", "Performance")),
+        ] {
+            for name in names {
+                assert_eq!(dlss_int8_modes(&name.to_ascii_uppercase()), Ok(Some(modes)));
+            }
+        }
+        assert_eq!(dlss_int8_modes(" Off "), Ok(None));
+        assert_eq!(dlss_int8_modes("enable"), Err(()));
+        assert_eq!(dlss_int8_modes(""), Err(()));
+    }
+
+    #[test]
+    fn dlss_int8_ini_configures_sr_and_rr_with_frame_generation_disabled() {
+        let (sr_mode, rr_mode) = dlss_int8_modes("preset-l-performance").unwrap().unwrap();
+        assert_eq!(
+            dlss_int8_ini(sr_mode, rr_mode, false),
+            concat!(
+                "; Generated by GBTHEFLASH from GBTHEFLASH_DLSS_INT8\n",
+                "[General]\nEnabled=0\n\n",
+                "[SuperResolution]\nMode=L-PERF\n\n",
+                "[RayReconstruction]\nMode=Performance\n\n",
+                "[Logging]\nLevel=2\nDirectory=dlssg_sm86\\logs\n",
+            )
+        );
+    }
+
+    #[test]
+    fn dlss_int8_ini_enables_the_package_frame_generation_when_asked() {
+        let ini = dlss_int8_ini("Auto-INT8", "Mixed", true);
+        assert!(ini.contains("[General]\nEnabled=1\n"), "{ini}");
     }
 
     #[test]

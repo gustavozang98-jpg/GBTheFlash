@@ -394,6 +394,13 @@ def main():
         runpy.run_path(str(BIN / 'perfil_f10.py'))['apply'](BASE / 'data/7952987A/settings.ini')
         runpy.run_path(str(BIN / 'gerenciar_mods.py'))['apply'](no_mods=no_mods, recovery=safe)
     args, env = prepare(console, safe=safe, direct_queue='--fila-direta' in flags)
+    saves = runpy.run_path(str(BIN / 'perfis_saves.py'))
+    save_profile = saves['selected']()
+    env.pop('PORTGB_SAVE_PROFILE', None)
+    if save_profile != 'original':
+        if not saves['runtime_supported'](staged=False):
+            raise ValueError('O runtime ativo não suporta a jogada selecionada. A jogada original foi preservada.')
+        env['PORTGB_SAVE_PROFILE'] = save_profile
     mode = 'Recuperação' if safe else 'Normal (F10 livre)'
     sl = ' | Streamline' if (BIN / 'streamline' / 'sl.interposer.dll').is_file() else ''
     print(
@@ -418,8 +425,9 @@ def main():
             folder.mkdir(exist_ok=True)
             p.rename(folder / name)
     manifest = {'startedUtc': datetime.now(timezone.utc).isoformat(), 'runtime': EXE.name,
+                'saveProfile': save_profile,
                 'sha256': HASH, 'console': console, 'safe': safe, 'command': args[1:],
-                'environment': {k: v for k, v in env.items() if k.startswith(('GBTHEFLASH_',))},
+                'environment': {k: v for k, v in env.items() if k.startswith(('GBTHEFLASH_', 'PORTGB_SAVE_'))},
                 'configs': {p: (BASE / p).read_text(encoding='utf-8-sig') for p in
                             ('options.ini', 'gbtheflash.ini', 'bindings.ini', 'data/7952987A/settings.ini')
                             if (BASE / p).is_file()}}

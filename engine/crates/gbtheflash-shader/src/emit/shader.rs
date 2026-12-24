@@ -26,15 +26,15 @@ pub const ROOT_CBV_SPACE: u32 = 1;
 pub const PROMOTED_TABLE_SRV_SPACE: u32 = 2;
 /// First shader register (`b<PROMOTED_CBV_BASE>` in [`ROOT_CBV_SPACE`]) used
 /// for static table-bound constant buffers promoted to native root CBVs
-/// (`LARP_PROMOTE_CBVS`).
+/// (`GBTHEFLASH_PROMOTE_CBVS`).
 pub const PROMOTED_CBV_BASE: u8 = 128;
 /// First shader register (`t<PROMOTED_SRV_BASE>` in [`ROOT_CBV_SPACE`]) used
 /// for static read-only raw/structured table buffer SRVs promoted to native
-/// root SRVs (`LARP_PROMOTE_SRVS`).
+/// root SRVs (`GBTHEFLASH_PROMOTE_SRVS`).
 pub const PROMOTED_SRV_BASE: u8 = 128;
 /// Bit position in a non-heap [`SLOT_TABLES`] word where `shift >> 2` (`0..=3`,
 /// for raw buffer view shifts 0, 4, 8 or 12) is packed when `HostShader::packed_shifts`
-/// is true (`LARP_PACKED_SHIFTS`).
+/// is true (`GBTHEFLASH_PACKED_SHIFTS`).
 pub const SHIFT_PACK_SHIFT: u32 = 28;
 /// Mask stripping [`BYTES_IN_HEAP`] and packed shift bits (`28..=31`) from a
 /// [`SLOT_TABLES`] word to recover the clean host view-heap slot index.
@@ -84,7 +84,7 @@ pub const VIEW_SIGNED: u32 = 1 << 30;
 pub const SLOT_SHIFTS: u8 = 253;
 
 /// The [`SLOT_SHIFTS`] dword of a host view heap slot that shows a host
-/// ray-tracing structure (`larp_gpu::rt::show`), and of no other slot. A
+/// ray-tracing structure (`gbtheflash_gpu::rt::show`), and of no other slot. A
 /// replacement that picks a structure from the view heap by a slot it reads
 /// from memory (a light record's) traces only a slot with it
 /// (`shaders/replace/trace_shadow_rays.hlsli` `shows_structure`): any other
@@ -181,7 +181,7 @@ pub const MESH_REPORT_BUCKETS: u32 = 64;
 /// [`mesh_report_cell`], the rest unused.
 pub const MESH_REPORT_DWORDS: u32 = 16;
 
-/// The cells of a bucket of the mesh count report (`LARP_MESH_EXACT=report`
+/// The cells of a bucket of the mesh count report (`GBTHEFLASH_MESH_EXACT=report`
 /// or `verify`, [`super::mesh_exact`]): dword offsets in the bucket, each a
 /// running sum (u32, wrapping) the host reads and differences.
 pub mod mesh_report_cell {
@@ -282,7 +282,7 @@ pub const USER_QUAD_MASK: u32 = 0x109;
 /// drivers (seen on generations 20 to 50, drivers 566 to 621) return stale
 /// values for some reads of root constants at a row the code names, in pixel
 /// programs of mesh-shader pipelines (objects drawn black or flashing). The
-/// same rows read at an unknown row are always right. Ported from LarpCity #2811.
+/// same rows read at an unknown row are always right. Ported from GBTheFlashCity #2811.
 pub const USER_ZERO: u32 = 0x10a;
 /// `RootType::Other` code of a packed 32-bit user-data dword holding 2-bit
 /// `(bias >> 2)` alignment shifts (`0, 4, 8, or 12` bytes) for up to 16

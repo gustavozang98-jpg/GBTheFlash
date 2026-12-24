@@ -236,7 +236,7 @@ fn key_label(virtual_key: u8) -> Option<&'static str> {
 }
 
 /// The letter the player's keyboard prints where the US layout has each of A to Z, for
-/// the letters read by their place (`larp_core::pad::LETTER_POSITIONS`): on AZERTY the
+/// the letters read by their place (`gbtheflash_core::pad::LETTER_POSITIONS`): on AZERTY the
 /// prompt for forward shows Z, the key pressed, not W. Unset: the US letters.
 static PRINTED: OnceLock<[u8; 26]> = OnceLock::new();
 
@@ -877,7 +877,7 @@ fn live_base(
         locals: count as u32 + 2,
         code,
     };
-    // larpFrame(event): the look picked now is the marker the probe gives;
+    // gbtheflashFrame(event): the look picked now is the marker the probe gives;
     // each look's instance is visible when it is that look's, the Xbox one
     // also when the probe gives neither other marker.
     let mut code = Code::new()

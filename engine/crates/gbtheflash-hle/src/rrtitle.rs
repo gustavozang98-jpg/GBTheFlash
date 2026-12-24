@@ -71,7 +71,7 @@ pub(crate) fn parse_probe_mode(value: Option<&str>) -> ProbeMode {
     }
 }
 
-/// The reflection probe asked for at boot by `LARP_RR_RAW_PROBE`.
+/// The reflection probe asked for at boot by `GBTHEFLASH_RR_RAW_PROBE`.
 pub fn probe_mode() -> ProbeMode {
     static MODE: OnceLock<ProbeMode> = OnceLock::new();
     *MODE.get_or_init(|| parse_probe_mode(std::env::var("GBTHEFLASH_RR_RAW_PROBE").ok().as_deref()))
@@ -91,7 +91,7 @@ pub(crate) fn configure_title(value: Option<u32>) {
     }
 }
 
-/// The raw reflection title mode asked for at boot by `LARP_RR_RAW_TITLE`.
+/// The raw reflection title mode asked for at boot by `GBTHEFLASH_RR_RAW_TITLE`.
 pub fn title_mode() -> TitleMode {
     static MODE: OnceLock<TitleMode> = OnceLock::new();
     *MODE.get_or_init(|| match std::env::var("GBTHEFLASH_RR_RAW_TITLE").ok() {
@@ -852,7 +852,7 @@ fn log_arm(mode: TitleMode, sites: &[Site], outcome: &ArmOutcome) {
     tracing::info!("{}", arm_line(mode, sites, outcome));
 }
 
-/// Puts the title in the mode `LARP_RR_RAW_TITLE` asks for, before title threads start; an error
+/// Puts the title in the mode `GBTHEFLASH_RR_RAW_TITLE` asks for, before title threads start; an error
 /// means a failed placement could not be undone and the title must not be started.
 pub fn arm_at_boot(base: usize, reset_hooked: bool) -> Result<(), String> {
     arm_asked(base, asked_at_boot(), reset_hooked, || startup_backend(crate::settings::boot_upscaler()), hand_to_host)
@@ -975,7 +975,7 @@ fn refuse(title: TitleMode, requested: bool, reason: &'static str, report: impl 
     }
 }
 
-/// Logs why the title mode asked for by `LARP_RR_RAW_TITLE` was not tried on this boot.
+/// Logs why the title mode asked for by `GBTHEFLASH_RR_RAW_TITLE` was not tried on this boot.
 pub fn refuse_at_boot(reason: &'static str) {
     refuse_asked(asked_at_boot(), reason, hand_to_host);
 }

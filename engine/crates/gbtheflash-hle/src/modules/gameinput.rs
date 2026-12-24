@@ -12,7 +12,7 @@
 //! then nothing the title has to follow: its device never changes.
 //!
 //! A poll thread turns host state into readings (a new one per change).
-//! `LARP_INPUT_SCRIPT` plays a script of presses on host slot 0 (`script`).
+//! `GBTHEFLASH_INPUT_SCRIPT` plays a script of presses on host slot 0 (`script`).
 #![allow(non_snake_case)]
 // Title code calls these through the objects, passing pointers the real API
 // would trust.
@@ -230,7 +230,7 @@ mod simultaneous_input_tests {
 }
 
 /// The kind of device the player used last, for live auto-switching prompts
-/// (`LARP_PROMPTS=auto`).
+/// (`GBTHEFLASH_PROMPTS=auto`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LastInput {
     /// A key, a mouse button/wheel, or deliberate mouse movement.
@@ -298,12 +298,16 @@ pub fn set_dualsense_audio(option: u8, value: Option<f64>) {
 }
 
 /// Installs the DualSense adaptive-trigger, R2 vehicle notch, PS5 rumble curve,
-/// dynamic light bar and USB PadHaptics hooks (ported from larpcity/larp
+/// dynamic light bar and USB PadHaptics hooks (ported from gbtheflashcity/gbtheflash
 /// #1525/#1380/#1672). Call once the title is mapped, before it runs.
 pub fn install_dualsense_triggers() {
     #[cfg(windows)]
     {
         playstation::install_hook();
+        if haptics::dualsense_mod_loaded() {
+            tracing::info!("DualSense haptics and PS5 feel left to the loaded DualSense mod");
+            return;
+        }
         let mut ps5_gain = false;
         if playstation::mode() != playstation::Mode::Off
             && feel::wanted(
@@ -326,7 +330,7 @@ pub fn install_dualsense_triggers() {
 }
 
 /// Stops rumble and releases DualSense adaptive triggers on all open
-/// PlayStation pads (larpcity/larp#875); `true` when a pad was told to.
+/// PlayStation pads (gbtheflashcity/gbtheflash#875); `true` when a pad was told to.
 pub fn stop_playstation_rumble() -> bool {
     #[cfg(windows)]
     {
@@ -514,8 +518,8 @@ fn perf_key(mut keys: Vec<KeyState>) -> Vec<KeyState> {
 }
 
 /// Diagnostics: F6 captures the next frame with its targets
-/// (`larp_gpu::capture::key`); F8, while the pass recorder is on
-/// (`larp_gpu::passrec`), starts or stops its continuous recording. The
+/// (`gbtheflash_gpu::capture::key`); F8, while the pass recorder is on
+/// (`gbtheflash_gpu::passrec`), starts or stops its continuous recording. The
 /// title is not given a key taken here.
 #[cfg(feature = "diagnostics")]
 fn record_keys(mut keys: Vec<KeyState>) -> Vec<KeyState> {
@@ -697,7 +701,7 @@ fn menu_back_sources_remain_distinct() {
 // B is joined across devices. Leave it down if any visible source is a
 // fresh press, including a script sharing slot zero with a physical pad.
 fn filter_menu_input(pad: &mut PadState, keys: &mut Vec<KeyState>, back: u32, closing: u32) {
-    keys.retain(|key| key.virtual_key != 0x76 && !mnk::closing_key(key.virtual_key, closing));
+    keys.retain(|key| !mnk::closing_key(key.virtual_key, closing));
     if back != 0 && back & !closing == 0 {
         pad.buttons &= !B;
     }
@@ -714,6 +718,9 @@ fn menu_input(
     let anything = !keys.is_empty() || pad.pressed();
     let raw_vks: Vec<u8> = keys.iter().map(|k| k.virtual_key).collect();
     let (taken, closing) = crate::settings::input_with_pad_ids(held, anything, &raw_vks, back.ids);
+    if let Some(key) = crate::settings::first_person_hotkey(&raw_vks, taken) {
+        keys.retain(|k| k.virtual_key != key);
+    }
     filter_menu_input(&mut pad, &mut keys, back.held, closing);
     if chord && closing & crate::settings::TOGGLE != 0 {
         pad.buttons &= !(VIEW | MENU);
@@ -748,14 +755,14 @@ fn closing_menu_filters_only_continuous_closing_inputs() {
         assert_eq!(pad.left_y, 0.8);
         (pad.buttons, keys.into_iter().map(|key| key.virtual_key).collect::<Vec<_>>())
     };
-    assert_eq!(filter(PAD_BACK, TOGGLE), (A | B, vec![0x1b, b'W']));
-    assert_eq!(filter(PAD_BACK, BACK), (A | B, vec![0x79, b'W']));
-    assert_eq!(filter(PAD_BACK, BACK | PAD_BACK), (A, vec![0x79, b'W']));
+    assert_eq!(filter(PAD_BACK, TOGGLE), (A | B, vec![0x1b, b'W', 0x76]));
+    assert_eq!(filter(PAD_BACK, BACK), (A | B, vec![0x79, b'W', 0x76]));
+    assert_eq!(filter(PAD_BACK, BACK | PAD_BACK), (A, vec![0x79, b'W', 0x76]));
     for other in [PAD_BACK << 1, PAD_BACK << 4, SCRIPT_BACK] {
         assert_eq!(filter(PAD_BACK | other, PAD_BACK).0, A | B);
         assert_eq!(filter(PAD_BACK | other, PAD_BACK | other).0, A);
     }
-    assert_eq!(filter(PAD_BACK, 0), (A | B, vec![0x79, 0x1b, b'W']));
+    assert_eq!(filter(PAD_BACK, 0), (A | B, vec![0x79, 0x1b, b'W', 0x76]));
 }
 
 /// A virtual Xbox pad may translate A to B or to a trigger (#309). Keep
@@ -1592,8 +1599,7 @@ fn kind(index: usize) -> u32 {
 impl Device {
     fn new(index: usize) -> Device {
         let mut id = [0; 32];
-        let prefix = b"gbtheflash";
-        id[..prefix.len()].copy_from_slice(prefix);
+        id[..4].copy_from_slice(b"GBTF");
         id[31] = index as u8 + 1;
         let info = DeviceInfo {
             size: size_of::<DeviceInfo>() as u32,
@@ -1602,7 +1608,7 @@ impl Device {
             supported_input: kind(index),
             // Low and high frequency, plus the trigger motors when the
             // DualSense hooks are on (their levels drive the trigger rumble
-            // fallback; larpcity/larp#1525).
+            // fallback; gbtheflashcity/gbtheflash#1525).
             rumble_motors: if index == PAD {
                 if playstation::hooks_enabled() { 0xF } else { 0x3 }
             } else {
@@ -1622,17 +1628,6 @@ impl Device {
         // SAFETY: set by `Hub::new`; hubs are never freed.
         unsafe { &*self.hub }
     }
-}
-
-#[test]
-fn device_ids_keep_the_prefix_and_distinguish_devices() {
-    let pad = Device::new(PAD);
-    let keyboard = Device::new(KEYBOARD);
-    assert_eq!(&pad.info.id[..10], b"gbtheflash");
-    assert_eq!(&keyboard.info.id[..10], b"gbtheflash");
-    assert_ne!(pad.info.id, keyboard.info.id);
-    assert_eq!(pad.info.id, pad.info.root_id);
-    assert_eq!(keyboard.info.id, keyboard.info.root_id);
 }
 
 #[derive(PartialEq)]

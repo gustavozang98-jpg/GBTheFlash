@@ -1,5 +1,5 @@
 //! The console's ray-tracing structure builder (`XboxBvhBuilder.dll`) at its API boundary:
-//! the title's calls into it, hooked at the title's imports (`apps/larp` places them), and
+//! the title's calls into it, hooked at the title's imports (`apps/gbtheflash` places them), and
 //! the two title functions every block of structure memory comes from and goes back through
 //! (`xmem_alloc_wc_256_or_break`, `xmem_free_bvh`), detoured beside them. The DLL's prebuild,
 //! build, rehydrate and copy are not called while the host has ray tracing: the prebuild is
@@ -12,7 +12,7 @@
 //! `Set64BitMortonCodes` run. Without host ray tracing the prebuild is the DLL's own and the two
 //! memory functions run as they were: the title then sizes, allocates and calls as on the
 //! console, and the calls make nothing. The imports and the two detours are placed together
-//! or not at all (`apps/larp` `bvh_builder`); without them nothing builds the title's
+//! or not at all (`apps/gbtheflash` `bvh_builder`); without them nothing builds the title's
 //! structures, and the builder's own programs never run (`crate::pipeline`, `of_builder`).
 
 #[cfg(feature = "diagnostics")]
@@ -165,7 +165,7 @@ pub(crate) fn structure_view(view: &crate::descriptor::View) -> Option<u64> {
 
 /// In place of `XboxBvhBuilder::GetRaytracingAccelerationStructurePrebuildInfo(inputs,
 /// stream, info)`: `info` (result, scratch and update scratch sizes, 24 bytes) is the host's
-/// answer for the D3D12 inputs at `inputs` (`crate::rt`). With `LARP_RT=off` the inputs
+/// answer for the D3D12 inputs at `inputs` (`crate::rt`). With `GBTHEFLASH_RT=off` the inputs
 /// get minimal bookkeeping sizes. If hardware mode is unavailable the DLL answers.
 pub extern "system" fn prebuild(this: usize, inputs: *const u8, stream: *const u8, info: *mut u8) {
     let _zone = gbtheflash_tracy::zone!("ray tracing: the title asks a structure's sizes");
@@ -225,7 +225,7 @@ pub fn structure_freed(at: u64) -> bool {
     crate::rt::freed(at)
 }
 
-/// The hooks are in place (`apps/larp` detoured the two memory functions, then wrote the
+/// The hooks are in place (`apps/gbtheflash` detoured the two memory functions, then wrote the
 /// title's imports); `console_prebuild` is what the prebuild's import was bound to, called when
 /// the host has no ray tracing. Before this, the detoured memory functions run as they were.
 pub fn now_hooked(console_prebuild: usize) {
@@ -353,7 +353,7 @@ pub(crate) fn report(frames: f64) {
     crate::memory::report(frames);
 }
 
-/// The title's programs that walk structures (`image_bvh*`): larp hash,
+/// The title's programs that walk structures (`image_bvh*`): gbtheflash hash,
 /// name.
 #[cfg(feature = "diagnostics")]
 const WALKERS: [(&str, &str); 13] = [
@@ -372,7 +372,7 @@ const WALKERS: [(&str, &str); 13] = [
     ("f607780aa8e502d0", "IrradianceCache_ShadowTrace_WithFar"),
 ];
 
-/// In the timing run (`LARP_GPU_TIMING`): the card's time of each program that walks
+/// In the timing run (`GBTHEFLASH_GPU_TIMING`): the card's time of each program that walks
 /// structures (diagnostics). `by`: the commands' time by what they ran (`copystat.rs`).
 #[cfg(feature = "diagnostics")]
 pub(crate) fn timing_line(by: &[(String, CommandTiming)], frames: f64) {

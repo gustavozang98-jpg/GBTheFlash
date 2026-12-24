@@ -117,7 +117,7 @@ fn lock(pooled: &Pooled) -> std::sync::MutexGuard<'_, State> {
 /// Allocators reset, with no list recorded from them, by kind.
 static FREE: Mutex<[Vec<Arc<Pooled>>; 3]> = Mutex::new([Vec::new(), Vec::new(), Vec::new()]);
 
-// Adapted from LarpMoreBetter v0.7.0-experimental, allocators.rs
+// Adapted from GBTheFlashMoreBetter v0.7.0-experimental, allocators.rs
 // (GPL-3.0-or-later). D3D12 Reset retains the allocator's high-water memory.
 // Retire unusually large allocators after their last lease and periodically
 // retire old ones to release that retained driver memory.

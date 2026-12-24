@@ -1,10 +1,10 @@
 //! One tracing setup for every binary.
 //!
-//! Filter with `LARP_LOG` (falls back to `RUST_LOG`), e.g.
-//! `LARP_LOG=larp_loader=trace,info`. A plain release build logs info
+//! Filter with `GBTHEFLASH_LOG` (falls back to `RUST_LOG`), e.g.
+//! `GBTHEFLASH_LOG=gbtheflash_loader=trace,info`. A plain release build logs info
 //! and above whatever the filter asks for; a build with the `diagnostics`
 //! feature can log every level and by default logs the layer's own debug
-//! lines too. Set `LARP_LOG_FILE` to an absolute path to mirror the same
+//! lines too. Set `GBTHEFLASH_LOG_FILE` to an absolute path to mirror the same
 //! events to a plain-text file, replacing the previous run's log.
 //!
 //! # Levels
@@ -24,7 +24,7 @@
 //!   counters, once-per-kind notes, the debugging switches' states, and
 //!   events that come at most a few hundred times a run.
 //! - `trace`: one line per object, call or frame beyond that; shown only
-//!   when `LARP_LOG` asks for it.
+//!   when `GBTHEFLASH_LOG` asks for it.
 //!
 //! # Form
 //!
@@ -57,8 +57,8 @@ const CAP: LevelFilter = if cfg!(feature = "diagnostics") {
     LevelFilter::INFO
 };
 
-/// The filter without `LARP_LOG`: info, and in a diagnostics build the
-/// debug lines of the layer's own crates (every target starting `larp`).
+/// The filter without `GBTHEFLASH_LOG`: info, and in a diagnostics build the
+/// debug lines of the layer's own crates (every target starting `gbtheflash`).
 const DEFAULT: &str = if cfg!(feature = "diagnostics") {
     "info,gbtheflash=debug"
 } else {

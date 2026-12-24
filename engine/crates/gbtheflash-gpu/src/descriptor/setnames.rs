@@ -173,7 +173,7 @@ const SEEN_BITS: u32 = 20;
 static SEEN: [AtomicU64; 1 << SEEN_BITS] = [const { AtomicU64::new(0) }; 1 << SEEN_BITS];
 
 /// Distinct frames a shape of per-frame memory must be seen in before it is
-/// numbered (`LARP_VIEW_SHAPES_FRAMES`, default 8; 2 was F15's rule). F15:
+/// numbered (`GBTHEFLASH_VIEW_SHAPES_FRAMES`, default 8; 2 was F15's rule). F15:
 /// with 2, 15 shapes a frame were numbered, nearly all views of the fed heap
 /// whose width and element count vary, seen in two frames and never again.
 fn frames_to_number() -> u64 {

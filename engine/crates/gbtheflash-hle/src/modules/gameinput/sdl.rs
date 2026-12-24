@@ -1,6 +1,6 @@
 //! Host pads through SDL3's gamepad API: XInput's pads, and those XInput
 //! does not see, the DualShock 4 and the DualSense over USB and Bluetooth.
-//! `SDL3.dll` is loaded at run time from the folder `LARP_SDL_PATH` names,
+//! `SDL3.dll` is loaded at run time from the folder `GBTHEFLASH_SDL_PATH` names,
 //! else from beside the executable; without it, or when SDL's gamepads do
 //! not start, the pads come from XInput (`super::host`). The keyboard is
 //! read as with XInput (`host::keys`).
@@ -106,7 +106,7 @@ const HINTS: [(&CStr, &CStr); 3] = [
 /// gamepad list), so the layer's own HID reader (`playstation.rs`) owns them:
 /// only that reader sends the title's adaptive-trigger effects, light bar and
 /// PS5 rumble. SDL would otherwise read them first and the HID reader would
-/// stand aside (larpcity/larp's docs: "Not with SDL3.dll").
+/// stand aside (gbtheflashcity/gbtheflash's docs: "Not with SDL3.dll").
 const PS_TO_HID_HINTS: [(&CStr, &CStr); 3] = [
     (c"SDL_JOYSTICK_HIDAPI_PS4", c"0"),
     (c"SDL_JOYSTICK_HIDAPI_PS5", c"0"),
@@ -117,7 +117,7 @@ const PS_TO_HID_HINTS: [(&CStr, &CStr); 3] = [
 ];
 
 /// An explicit Native preference takes precedence over an inherited
-/// LARP_DS_SDL=1. Otherwise keep SDL and disabled-reader overrides.
+/// GBTHEFLASH_DS_SDL=1. Otherwise keep SDL and disabled-reader overrides.
 fn prefer_hid(mode: super::playstation::Mode, sdl_requested: bool) -> bool {
     use super::playstation::Mode;
     match mode {
@@ -180,7 +180,7 @@ api! {
 }
 
 impl Api {
-    /// `SDL3.dll` from `LARP_SDL_PATH`'s folder or the executable's, and its
+    /// `SDL3.dll` from `GBTHEFLASH_SDL_PATH`'s folder or the executable's, and its
     /// path.
     fn load() -> Result<(Api, PathBuf), String> {
         let folder = match std::env::var_os("GBTHEFLASH_SDL_PATH").filter(|p| !p.is_empty()) {

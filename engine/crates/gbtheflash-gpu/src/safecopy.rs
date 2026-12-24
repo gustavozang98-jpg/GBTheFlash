@@ -26,7 +26,7 @@
 //!   (`crate::regions::in_committed_heap`), with nothing asked at all: the
 //!   title makes each with one call that reserves and commits it readable
 //!   and writable, the runtime answers the call with plain committed memory
-//!   and maps no view into it (`larp_hle`, `XMemVirtualAlloc`), the
+//!   and maps no view into it (`gbtheflash_hle`, `XMemVirtualAlloc`), the
 //!   title has no call that changes a protection, and it frees them only as
 //!   it ends. Buffer objects' and taken buffers' bytes are read from them
 //!   at every close of a lock;
@@ -277,7 +277,7 @@ thread_local! {
     static STEP: std::cell::Cell<u8> = const { std::cell::Cell::new(NOT_STEP) };
 }
 
-/// Tracks a step's first read only for diagnostics. As in larpcity/larp#1260,
+/// Tracks a step's first read only for diagnostics. As in gbtheflashcity/gbtheflash#1260,
 /// keep the same zero-sized guard at call sites without touching TLS otherwise.
 pub(crate) struct Step(());
 

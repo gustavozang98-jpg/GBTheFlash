@@ -6,7 +6,7 @@
 //! queue. Here the windows are one
 //! arena of ordinary title memory, write-watched like any plain reservation
 //! (`crate::watch`), and nothing is mapped or unmapped in it: the
-//! front end replaces the pager's entry points whole (`apps/larp`
+//! front end replaces the pager's entry points whole (`apps/gbtheflash`
 //! `hooks::stream_pager`) and they call this module. `xmem_pager_init`
 //! publishes the arena as both windows, so every address the title derives
 //! from them (window B to A and back) is the arena address itself; the
@@ -14,7 +14,7 @@
 //!
 //! **The arena.** A reservation of the window's size in the title's own
 //! window's address range, made by the runtime as the title's plain
-//! reservations are (`larp_hle` xmem `XMemVirtualAlloc`, registered in
+//! reservations are (`gbtheflash_hle` xmem `XMemVirtualAlloc`, registered in
 //! `crate::regions`). Its pages are committed where the title's pager
 //! mapped pool pages. A block commits just the prefix covering its chunk,
 //! rounded to 64 KiB. Empty small pages and returned blocks can stay
@@ -99,7 +99,7 @@ const BIG: u64 = 61442;
 /// Orders of the buddy allocator: blocks of 1 to 2^MAX_ORDER pages.
 const MAX_ORDER: usize = 20;
 
-// Adapted from ExzoTikStyle's larpcity/larp#6758. This replaces the
+// Adapted from ExzoTikStyle's gbtheflashcity/gbtheflash#6758. This replaces the
 // kept-page bitmap, so warm and buddy ownership never overlap.
 /// Maximum committed bytes retained in the per-order warm LIFO pool under healthy commit headroom.
 const WARM_CAP_NORMAL: u64 = 512 << 20;
@@ -341,7 +341,7 @@ static TITLE: OnceLock<Title> = OnceLock::new();
 /// The category-scaling target in bytes. Zero uses the automatic target.
 static ASKED: AtomicU64 = AtomicU64::new(0);
 /// Whether a storage read the layer serves, not finished, writes `[at, at +
-/// len)` (`larp_hle` dstorage `destination_in_flight`).
+/// len)` (`gbtheflash_hle` dstorage `destination_in_flight`).
 static IN_FLIGHT: OnceLock<fn(usize, usize) -> bool> = OnceLock::new();
 /// Writers hold ARENA_LIFECYCLE. Keep the odd interval to two stores so
 /// readers never spin on a lock, storage request or host memory operation.
@@ -443,7 +443,7 @@ fn auto_category_target(asked: u64, process_budget: u64, physical: u64, nvidia_w
 /// [`auto_category_target`]'s most on a discrete NVIDIA card under Wine.
 const NVIDIA_WINE_MOST: u64 = 3000 << 20;
 
-/// The target the launch asked for (`larp run --stream-budget`) lowers
+/// The target the launch asked for (`gbtheflash run --stream-budget`) lowers
 /// the category budgets in its ratio to the console pool. Where the
 /// launch asked for none and the adapter's dedicated
 /// memory is under 10 GiB, a third of the smaller of that and the
@@ -1305,7 +1305,7 @@ impl FreedSlots {
 }
 
 /// Generation and condvar family woken by [`free_map`] after releasing the
-/// title's pager lock (`larpcity/larp#3746`).
+/// title's pager lock (`gbtheflashcity/gbtheflash#3746`).
 struct FreeSignal<const N: usize> {
     generations: [AtomicU64; N],
     #[cfg(test)]
@@ -1519,7 +1519,7 @@ fn backoff_refusal_with(kind: RefusalKind, backoff: Duration) {
     backoff_refusal_with_hook(kind, backoff, || {});
 }
 
-/// RussianSanta12's larpcity/larp#6659: yield after a burst without
+/// RussianSanta12's gbtheflashcity/gbtheflash#6659: yield after a burst without
 /// parking the title thread for an entire timer tick. Both locks are gone.
 fn backoff_refusal(kind: RefusalKind) {
     if note_refusal(kind, kind.epoch()) {
@@ -1860,7 +1860,7 @@ fn add(i: usize, n: u64) {
 }
 // ---------------------------------------------------------------------------
 // The streaming pressure's figures and the elastic budget.
-// (LarpCity PR #5691.)
+// (GBTheFlashCity PR #5691.)
 //
 // Refusals are counted twice: per reason above, and here as totals since
 // the start that never reset, so a reader takes differences (`crate::cardmem`
@@ -2143,7 +2143,7 @@ mod tests {
 
     #[test]
     fn the_elastic_budget_rises_for_a_scene_while_the_card_has_room_and_never_drops_under_the_use() {
-        // (LarpCity PR #5691: the elastic budget.)
+        // (GBTheFlashCity PR #5691: the elastic budget.)
         const MB: u64 = 1 << 20;
         let (base, most) = (2400 * MB, 3968 * MB);
         let target = 4899 * MB;

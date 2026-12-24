@@ -8,13 +8,13 @@
 //! - The online axis calibrator and trust gate are ported from
 //!   `chasmlol/reflex2-framewarp-reshade`.
 //! - The camera tuning controls, mirrored margins and field experiment adapt
-//!   `tomk134/vodka-fw` v0.7.0-fw4 (`02792df`, GPL-3.0-or-later).
+//!   `tomk134/gbtheflash-fw` v0.7.0-fw4 (`02792df`, GPL-3.0-or-later).
 //! - The stick velocity predictor (`cam_rate`, `stick_mean`), the mouse
 //!   slow-pan smoother (`mouse_rate`, exact/rate blend), warp timing
 //!   normalization (`span`), `slow_fade`, the eased calibrator weight and the
-//!   enabled-mode defaults are adapted from `tomk134/vodka-fw` Build 21
-//!   (commit `0ede3b2`, `patches/vodka-v0.7.3-framewarp.patch`,
-//!   GPL-3.0-or-later) by tomk134 (`tomgks#1371` on Fluxer). VODKA keeps its
+//!   enabled-mode defaults are adapted from `tomk134/gbtheflash-fw` Build 21
+//!   (commit `0ede3b2`, `patches/gbtheflash-v0.7.3-framewarp.patch`,
+//!   GPL-3.0-or-later) by tomk134 (`tomgks#1371` on Fluxer). GBTHEFLASH keeps its
 //!   own analytic field, fence-leased margin and tag-failure policy, and
 //!   clears every predictor state on resets and missed presents.
 
@@ -74,7 +74,7 @@ impl Mode {
 static MODE: AtomicU8 = AtomicU8::new(Mode::Off as u8);
 static ENV_INIT: OnceLock<CameraTuning> = OnceLock::new();
 
-// Adapted from tomk134/vodka-fw v0.7.0-fw4 (02792df) with the Build 21
+// Adapted from tomk134/gbtheflash-fw v0.7.0-fw4 (02792df) with the Build 21
 // defaults (0ede3b2), both GPL-3.0-or-later.
 // Both controls apply to prediction only. Keep training on the full observed motion.
 // Both default to 0: moving the eye around the pivot uncovers a strip beside
@@ -109,8 +109,8 @@ fn switch(value: Option<&str>, default: bool) -> bool {
     }
 }
 
-/// Tunables (initialized once from `LARP_FRAME_WARP_*`, live-updatable).
-/// On unless `LARP_FRAME_WARP_WITH_FG` disables it: with DLSS-G running and this
+/// Tunables (initialized once from `GBTHEFLASH_FRAME_WARP_*`, live-updatable).
+/// On unless `GBTHEFLASH_FRAME_WARP_WITH_FG` disables it: with DLSS-G running and this
 /// off, no warp is ever recorded.
 static WITH_FG: AtomicBool = AtomicBool::new(true);
 /// Default 1.9 deg keeps `nvngx_latewarp.dll` on its clean single-pass gather kernel (<2.0 deg).
@@ -118,7 +118,7 @@ const DEFAULT_REACH_DEG: f32 = 1.9;
 static MAX_DEG_BITS: AtomicU32 = AtomicU32::new(DEFAULT_REACH_DEG.to_bits());
 static INPUT_DELAY_MS_BITS: AtomicU32 = AtomicU32::new(0.0f32.to_bits());
 
-/// Parses `LARP_FRAME_WARP_MAX_DEG` using the same finite-and-clamped policy
+/// Parses `GBTHEFLASH_FRAME_WARP_MAX_DEG` using the same finite-and-clamped policy
 /// across both the GPU runtime and the F10 settings display.
 pub fn parse_reach_env(text: &str) -> Option<f32> {
     text.trim()
@@ -129,7 +129,7 @@ pub fn parse_reach_env(text: &str) -> Option<f32> {
 }
 
 /// The most the warp turns a frame (degrees, before the camera's, frame rate's
-/// and zoom's shares): a valid `LARP_FRAME_WARP_MAX_DEG` wins, then the
+/// and zoom's shares): a valid `GBTHEFLASH_FRAME_WARP_MAX_DEG` wins, then the
 /// setting, then 1.9. Always within `0.5..=15`.
 fn resolve_reach(env: Option<&str>, setting: Option<f32>) -> f32 {
     env.and_then(parse_reach_env)
@@ -139,7 +139,7 @@ fn resolve_reach(env: Option<&str>, setting: Option<f32>) -> f32 {
 }
 
 /// `frame_warp_reach` from settings.ini or F10 (`None`: default 1.9 degrees).
-/// `LARP_FRAME_WARP_MAX_DEG` takes precedence when it holds a number.
+/// `GBTHEFLASH_FRAME_WARP_MAX_DEG` takes precedence when it holds a number.
 pub fn set_reach(degrees: Option<f32>) {
     let env = std::env::var("GBTHEFLASH_FRAME_WARP_MAX_DEG").ok();
     let reach = resolve_reach(env.as_deref(), degrees);
@@ -161,7 +161,7 @@ pub(crate) enum WarpState {
     MissingDll = 2,
     /// NGX or feature 15 failed (sticky for this session).
     NgxFailed = 3,
-    /// FSR or XeSS frame generation, or `LARP_FRAME_WARP_WITH_FG=0` under DLSS-G.
+    /// FSR or XeSS frame generation, or `GBTHEFLASH_FRAME_WARP_WITH_FG=0` under DLSS-G.
     BlockedByFg = 4,
     /// Streamline refused the distortion field (until resize).
     FieldRefused = 5,
@@ -255,7 +255,7 @@ static ACTIVE_BACKEND: AtomicU8 = AtomicU8::new(0);
 static WARPED_FRAMES: AtomicU64 = AtomicU64::new(0);
 static SKIPPED_FRAMES: AtomicU64 = AtomicU64::new(0);
 
-/// Initializes optional tuning overrides from `LARP_FRAME_WARP*` environment variables once.
+/// Initializes optional tuning overrides from `GBTHEFLASH_FRAME_WARP*` environment variables once.
 pub fn init_from_env() {
     camera_tuning();
 }
@@ -369,7 +369,7 @@ pub(crate) fn generation_path(refused: bool) -> Option<WarpPath> {
     WarpPath::for_generation(fg_field(), refused)
 }
 
-/// DLSS-G bidirectional distortion field (`LARP_FRAME_WARP_FG_FIELD`, on unless
+/// DLSS-G bidirectional distortion field (`GBTHEFLASH_FRAME_WARP_FG_FIELD`, on unless
 /// `0|off|false|no`). Without it DLSS-G pairs a warped picture with unwarped
 /// depth and motion vectors.
 fn fg_field() -> bool {
@@ -401,7 +401,7 @@ fn edge_pad() -> u32 {
 pub(crate) struct OverlayStats {
     /// Why the last frame was (not) warped.
     pub(crate) state: WarpState,
-    /// `LARP_FRAME_WARP_WITH_FG` (distinguishes the reasons for [`WarpState::BlockedByFg`]).
+    /// `GBTHEFLASH_FRAME_WARP_WITH_FG` (distinguishes the reasons for [`WarpState::BlockedByFg`]).
     pub(crate) with_fg: bool,
     pub(crate) gpu_us: u64,
     pub(crate) age_ms: f32,
@@ -502,7 +502,7 @@ pub(crate) fn snapshot_consumed() -> ConsumedInput {
     }
 }
 
-/// Called from `larp-hle::mouselook`'s dedicated raw-input thread on every `WM_INPUT`
+/// Called from `gbtheflash-hle::mouselook`'s dedicated raw-input thread on every `WM_INPUT`
 /// mouse motion event while the mouse is captured and look is unlocked.
 #[inline]
 pub fn record_mouse_counts(dx: i32, dy: i32) {
@@ -532,7 +532,7 @@ pub fn discard_mouse() {
     }
 }
 
-/// Called from `larp-hle::mouselook` when `LookInputBlock` locks or unlocks camera look.
+/// Called from `gbtheflash-hle::mouselook` when `LookInputBlock` locks or unlocks camera look.
 #[inline]
 pub fn set_look_locked(locked: bool) {
     if BLOCK_LOCKED.swap(locked, Ordering::AcqRel) != locked {
@@ -540,7 +540,7 @@ pub fn set_look_locked(locked: bool) {
     }
 }
 
-/// Called from `larp-hle::modules::gameinput` while F10 settings menu or startup hold is active.
+/// Called from `gbtheflash-hle::modules::gameinput` while F10 settings menu or startup hold is active.
 #[inline]
 pub fn set_menu_locked(locked: bool) {
     if MENU_LOCKED.swap(locked, Ordering::AcqRel) != locked {
@@ -548,13 +548,13 @@ pub fn set_menu_locked(locked: bool) {
     }
 }
 
-/// Called from `larp-hle::firstperson` when switching between 1st-person and 3rd-person.
+/// Called from `gbtheflash-hle::firstperson` when switching between 1st-person and 3rd-person.
 #[inline]
 pub fn set_first_person(on: bool) {
     FIRST_PERSON.store(on, Ordering::Relaxed);
 }
 
-/// Called from `larp-hle::modules::gameinput` whenever a real controller state
+/// Called from `gbtheflash-hle::modules::gameinput` whenever a real controller state
 /// is polled (`rx`, `ry` in `-1.0..=1.0`, up positive).
 pub fn record_stick(rx: f32, ry: f32) {
     if !active() || look_locked() {
@@ -602,7 +602,7 @@ pub(crate) struct AxisCalibrator {
     trust: i32,
     /// The weight the scale is used at (0 to 1): the trust's smoothstep, eased
     /// so trust won and lost a frame at a time does not shake the prediction
-    /// (tomk134/vodka-fw Build 21).
+    /// (tomk134/gbtheflash-fw Build 21).
     eased: f64,
     min_delta: f64,
     max_delta: f64,
@@ -742,7 +742,7 @@ struct PoseTracker {
     /// The title's own camera turn rate (radians/s, right and up), smoothed
     /// the more the slower it turns, and when it was last measured. The stick
     /// is predicted from it: the title eases and accelerates its stick camera
-    /// in ways no fixed stick gain follows (tomk134/vodka-fw Build 21).
+    /// in ways no fixed stick gain follows (tomk134/gbtheflash-fw Build 21).
     cam_rate: [f64; 2],
     cam_rate_ns: u64,
     /// Smoothed time between rendered frames (seconds, 0 before the first).
@@ -859,7 +859,7 @@ impl PoseTracker {
     /// The mouse's turn rate (radians/s) from its last reports up to `cutoff`:
     /// over as many as make 16 counts and at least 8 ms, back to 150 ms, so a
     /// slow pan (a count every few milliseconds) reads as evenly as a fast one.
-    /// `None` once the reports have stopped (adapted from tomk134/vodka-fw Build 21).
+    /// `None` once the reports have stopped (adapted from tomk134/gbtheflash-fw Build 21).
     fn mouse_rate(&self, cutoff: u64) -> Option<[f64; 2]> {
         let mut iter = self.mouse_history.iter().rev().skip_while(|s| s.ts_ns > cutoff);
         let last = iter.next()?;
@@ -1144,7 +1144,7 @@ struct Prediction {
 
 /// The part of a predicted turn that is made, by its speed (radians/s): none
 /// under 1 deg/s, all of it from 4 deg/s, smoothstep between. A lead that small
-/// cannot be seen, and its unevenness can (tomk134/vodka-fw Build 21).
+/// cannot be seen, and its unevenness can (tomk134/gbtheflash-fw Build 21).
 fn slow_fade(speed: f64) -> f64 {
     let t = ((speed.to_degrees() - 1.0) / 3.0).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
@@ -1357,7 +1357,7 @@ fn to_f32_16(m: &[[f64; 4]; 4]) -> [f32; 16] {
 // 3. NVIDIA Reflex 2 (`nvngx_latewarp.dll`) Discovery & Direct NGX Backend
 // ============================================================================
 
-/// Searches standard VODKA and NVIDIA NGX folders for `nvngx_latewarp.dll`.
+/// Searches standard GBTHEFLASH and NVIDIA NGX folders for `nvngx_latewarp.dll`.
 pub fn latewarp_dll_path() -> Option<PathBuf> {
     static FOUND: OnceLock<Option<PathBuf>> = OnceLock::new();
     FOUND

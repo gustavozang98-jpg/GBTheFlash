@@ -1,6 +1,6 @@
 //! Which title memory the title wrote since a host copy took it (decision
 //! 0007, "Copies of title memory"). The runtime reserves title GPU memory
-//! with write watching (`larp-hle` xmem), so the kernel keeps a dirty bit
+//! with write watching (`gbtheflash-hle` xmem), so the kernel keeps a dirty bit
 //! per 4 KiB page; asking for a range's written pages also clears them. Host
 //! copies of the same memory can overlap (nested buffers, textures in
 //! buffers), so what one asks is kept here for the others: a journal of
@@ -31,7 +31,7 @@ const FOUND_RETAIN: usize = 16_384;
 const FOUND_MAX: usize = AHEAD_MAX * (PAGE / KERNEL_PAGE);
 const FOUND_STALE_ASKS: u32 = 256;
 
-/// Per-block (64 KiB) epoch table (or `LARP_EPOCH_SHIFT` up to 30).
+/// Per-block (64 KiB) epoch table (or `GBTHEFLASH_EPOCH_SHIFT` up to 30).
 /// Incremented for only the block(s) touched whenever a guarded block is
 /// opened, remapped, written through a journal update, or aliased.
 const REGION_BUCKETS: usize = 1 << 20; // 64 GiB of 64 KiB blocks before two share a bucket
@@ -109,7 +109,7 @@ const JOURNAL_SHARDS: usize = WW_SHARDS;
 static WRITE_WATCH_LOCKS: [Mutex<()>; WW_SHARDS] = [const { Mutex::new(()) }; WW_SHARDS];
 static JOURNALS: [RwLock<crate::shadow::cold_skip::Written>; JOURNAL_SHARDS] =
     [const { RwLock::new(crate::shadow::cold_skip::Written::new()) }; JOURNAL_SHARDS];
-/// With `LARP_DIRTY_4K`: `(last_ask, prev_ask, mask_4k)` per 64 KiB page for
+/// With `GBTHEFLASH_DIRTY_4K`: `(last_ask, prev_ask, mask_4k)` per 64 KiB page for
 /// writes reported by `GetWriteWatch`, sharded identically to [`JOURNALS`].
 static SUB_JOURNALS: [RwLock<BTreeMap<usize, (u64, u64, u16)>>; JOURNAL_SHARDS] =
     [const { RwLock::new(BTreeMap::new()) }; JOURNAL_SHARDS];
@@ -119,14 +119,14 @@ static PENDING_JOURNAL_NOTES: [AtomicUsize; JOURNAL_SHARDS] =
     [const { AtomicUsize::new(0) }; JOURNAL_SHARDS];
 
 /// Whether refreshes of stale write-watched pages copy only the 4 KiB sub-pages
-/// reported by `GetWriteWatch` (`LARP_DIRTY_4K=0` disables; on by default).
+/// reported by `GetWriteWatch` (`GBTHEFLASH_DIRTY_4K=0` disables; on by default).
 pub(crate) fn dirty4k() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| !matches!(std::env::var("GBTHEFLASH_DIRTY_4K").as_deref(), Ok("0")))
 }
 
 /// Returns `(page, last_ask, prev_ask, mask_4k)` entries in page order for
-/// `[start, end)` when `LARP_DIRTY_4K` is enabled.
+/// `[start, end)` when `GBTHEFLASH_DIRTY_4K` is enabled.
 pub(crate) fn subpages(start: usize, end: usize) -> Vec<(usize, u64, u64, u16)> {
     if !dirty4k() || start >= end {
         return Vec::new();
@@ -573,7 +573,7 @@ pub(crate) fn ask_ahead(ranges: &[(usize, usize)]) {
     calls::covering(&ahead.ranges, ranges);
 }
 
-fn ask_ahead_ranges(ranges: &[(usize, usize)], allow_singletons: bool) -> Vec<(usize, usize)> {
+fn page_pieces(ranges: &[(usize, usize)], unique: bool) -> Vec<(usize, usize)> {
     let mut pieces: Vec<(usize, usize)> = ranges
         .iter()
         .filter(|r| r.0 < r.1)
@@ -582,6 +582,20 @@ fn ask_ahead_ranges(ranges: &[(usize, usize)], allow_singletons: bool) -> Vec<(u
     // A submission often names many views of the same 64 KiB page. Sort
     // before filtering so the guards table is consulted once per start page.
     pieces.sort_unstable();
+    if unique {
+        // `ask_once` ultimately asks about single ranges as well. Identical
+        // page intervals need only one query, including when a batch crosses
+        // a reservation boundary and `ask_run` falls back to splitting it.
+        // Keep distinct ends: a larger interval may fail where a smaller one
+        // succeeds. `ask_ahead` retains duplicates because its batch decision
+        // depends on the number of pieces.
+        pieces.dedup();
+    }
+    pieces
+}
+
+fn ask_ahead_ranges(ranges: &[(usize, usize)], allow_singletons: bool) -> Vec<(usize, usize)> {
+    let mut pieces = page_pieces(ranges, allow_singletons);
     // Known views would fail the asking of every run they are in: left to
     // `writes`, which guards them.
     {
@@ -640,7 +654,7 @@ fn remove_known_start_pages(pieces: &mut Vec<(usize, usize)>, mut known: impl Fn
 }
 
 /// Append successful singletons for one final merge (victorportelada,
-/// VODKA #1019). Both inputs are ordered by start: `ask_run` visits the
+/// GBTHEFLASH #1019). Both inputs are ordered by start: `ask_run` visits the
 /// left half first. An earlier singleton can cover a later piece by
 /// reaching into a batch that starts *after* that piece's start.
 fn ask_singletons(
@@ -930,7 +944,7 @@ pub(crate) fn clean_ahead_or_journal(
 /// matches `pred` when the submission's ahead asking covers the range
 /// ([`ask_ahead`], [`ask_once`]). Short-circuits on the first match without
 /// allocating; returns `None` if the kernel would have to be asked
-/// (LarpCity #5646: `asked_any`).
+/// (GBTheFlashCity #5646: `asked_any`).
 pub(crate) fn asked_any(
     start: usize,
     end: usize,
@@ -971,14 +985,14 @@ pub(crate) fn asked_any(
 /// `(page number, asking)` in page order and returns this asking's number,
 /// which is higher than any in the list but those the kernel just reported.
 /// `None` if the memory is neither write-watched nor view memory, which is
-/// guarded (LarpCity #5646: `writes_into`, zero steady-state allocations on
+/// guarded (GBTheFlashCity #5646: `writes_into`, zero steady-state allocations on
 /// the ahead-covered path when `out` is reused, e.g. thread-local scratch).
 pub(crate) fn writes_into(start: usize, end: usize, out: &mut Vec<(usize, u64)>) -> Option<u64> {
     writes_marked_into(start, end, true, None, out)
 }
 
 /// [`writes_into`] that also records per-2 MiB chunk marks into `marks`
-/// under the same journal shard lock (`LARP_COLD_SKIP`,
+/// under the same journal shard lock (`GBTHEFLASH_COLD_SKIP`,
 /// `crate::shadow::cold_skip`).
 pub(crate) fn writes_marked(
     start: usize,
@@ -1544,7 +1558,7 @@ impl Guards {
 }
 
 /// How long a block the title writes again soon after it was guarded is
-/// left open (`LARP_GUARD_HOT=<ms>`; 20 under Wine unless set, off
+/// left open (`GBTHEFLASH_GUARD_HOT=<ms>`; 20 under Wine unless set, off
 /// elsewhere; `0`: off). Ported from the Darner fork (`DARNER_GUARD_HOT`,
 /// commit de5c6f678): a write fault that opens a block within that time of
 /// its guarding makes it rest that long unguarded. Meanwhile every
@@ -1785,7 +1799,7 @@ fn publish_clean(first: usize, last: usize) {
 // The other addresses of a guarded block's bytes. The title shows some
 // physical pages at more than one address and writes them through one the
 // copy did not take (see [`Guards::alias`]); the runtime's own writes into
-// physical pages are told at every address they show at (`larp-hle`
+// physical pages are told at every address they show at (`gbtheflash-hle`
 // xmem `written`), so only the title's threads' writes are in question.
 // Every other address of a guarded block is made read-only too, and a
 // write through one faults and marks the block written
@@ -1793,7 +1807,7 @@ fn publish_clean(first: usize, last: usize) {
 // block is guarded, and per alias when it is written.
 
 /// A page shown at more addresses than this is guarded at the address a
-/// copy took alone (the fork larp-amd's bound, c6dc4d8c:
+/// copy took alone (the fork gbtheflash-amd's bound, c6dc4d8c:
 /// the title shows one page wherever it has nothing, at thousands of
 /// addresses, and guarding all of them would be thousands of protection
 /// changes for a page nothing writes).
@@ -3000,7 +3014,7 @@ impl Drop for Remapping {
 /// ([`title_memory_reading`]). Taken around the whole change, the unmapping
 /// and the mapping again, over all the bytes whose mapping it changes.
 ///
-/// The caller (`larp_hle` `XMemMapPhysicalPages`) holds its mapping table
+/// The caller (`gbtheflash_hle` `XMemMapPhysicalPages`) holds its mapping table
 /// across this wait, so one change waiting for a reader holds up every
 /// other mapping call; the time spent here shows as "ms of them waiting for
 /// reads in place" in the mapping line of the frame report. The comment at
@@ -3515,6 +3529,20 @@ mod watch_tests {
     use windows_sys::Win32::System::Memory::{
         CreateFileMappingW, FILE_MAP_ALL_ACCESS, MapViewOfFile, PAGE_READWRITE, UnmapViewOfFile,
     };
+
+    #[test]
+    fn page_pieces_deduplicate_only_identical_intervals_when_allowed() {
+        let ranges = [
+            (PAGE + 1, PAGE + 8),
+            (PAGE + 2, PAGE + 9),
+            (PAGE + 3, 2 * PAGE + 1),
+            (0, 1),
+            (8, 8),
+            (9, 3),
+        ];
+        assert_eq!(page_pieces(&ranges, true), [(0, 1), (1, 2), (1, 3)]);
+        assert_eq!(page_pieces(&ranges, false), [(0, 1), (1, 2), (1, 2), (1, 3)]);
+    }
 
     #[test]
     fn known_view_filter_checks_each_start_page_once() {
@@ -4255,7 +4283,7 @@ mod watch_tests {
 
     /// `asked_any` short-circuits without allocating and `writes_into`
     /// reuses the caller's buffer, both honoring ahead bounds
-    /// (LarpCity #5646, adapted to the sharded journal + `AHEAD` ranges).
+    /// (GBTheFlashCity #5646, adapted to the sharded journal + `AHEAD` ranges).
     #[test]
     fn asked_any_and_writes_into_reuse_buffer_and_honor_ahead_bounds() {
         let _guard = WATCH_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());

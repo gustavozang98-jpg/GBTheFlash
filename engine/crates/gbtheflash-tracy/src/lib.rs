@@ -1,6 +1,6 @@
 //! Instrumentation for the Tracy profiler, in one place.
 //!
-//! With the `tracy` feature (`larp`'s `tracy`, which turns this crate's
+//! With the `tracy` feature (`gbtheflash`'s `tracy`, which turns this crate's
 //! on) the process is a Tracy client: it listens on 127.0.0.1 (port 8086,
 //! `TRACY_PORT` to change it) and gathers nothing until a profiler
 //! (`tracy-profiler`, `tracy-capture -a 127.0.0.1`) connects. Without the
@@ -12,7 +12,7 @@
 //!   only while a profiler is connected.
 //! - [`zone_fine!`]: the same in paths that run thousands of times a frame
 //!   (a list call, a draw's tables): recorded only with
-//!   `LARP_TRACY_FINE=1`, read once.
+//!   `GBTHEFLASH_TRACY_FINE=1`, read once.
 //! - [`location!`] and [`Zone::at`]: a zone whose name is picked at run time
 //!   from a fixed set (one `location!` per name, in a `match`);
 //!   [`Zone::named`]: one whose name is made at run time.
@@ -29,7 +29,7 @@
 pub use tracy_client as __client;
 
 /// Whether this build is a Tracy client: code that gathers figures only for
-/// a plot is put under `if larp_tracy::ON`.
+/// a plot is put under `if gbtheflash_tracy::ON`.
 pub const ON: bool = cfg!(feature = "tracy");
 
 /// Whether a profiler is connected now (always false without the feature).
@@ -45,7 +45,7 @@ pub fn connected() -> bool {
     }
 }
 
-/// With `LARP_TRACY_WAIT=<seconds>`, waits until a profiler connects or
+/// With `GBTHEFLASH_TRACY_WAIT=<seconds>`, waits until a profiler connects or
 /// that long has passed: nothing is gathered before a connection, so a
 /// short program (the offline translator) or the start of a run is
 /// recorded only if the profiler is there first. Says so on stderr.
@@ -69,7 +69,7 @@ pub fn wait_for_profiler() {
 }
 
 /// Whether the zones in the hottest paths are recorded
-/// (`LARP_TRACY_FINE=1`, read once).
+/// (`GBTHEFLASH_TRACY_FINE=1`, read once).
 #[inline(always)]
 pub fn fine() -> bool {
     #[cfg(feature = "tracy")]
@@ -282,7 +282,7 @@ macro_rules! zone {
 }
 
 /// [`zone!`] in a path that runs thousands of times a frame: recorded only
-/// with `LARP_TRACY_FINE=1`.
+/// with `GBTHEFLASH_TRACY_FINE=1`.
 #[cfg(feature = "tracy")]
 #[macro_export]
 macro_rules! zone_fine {
@@ -294,7 +294,7 @@ macro_rules! zone_fine {
     };
 }
 /// [`zone!`] in a path that runs thousands of times a frame: recorded only
-/// with `LARP_TRACY_FINE=1`.
+/// with `GBTHEFLASH_TRACY_FINE=1`.
 #[cfg(not(feature = "tracy"))]
 #[macro_export]
 macro_rules! zone_fine {

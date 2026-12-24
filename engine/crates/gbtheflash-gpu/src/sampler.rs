@@ -29,7 +29,6 @@ struct Fields {
 impl Fields {
     fn host(&self) -> D3D12_SAMPLER_DESC {
         let linear = |f: u32| u32::from(f == 1 || f == 3);
-        // Anisotropic point with a single tap is a point sample.
         let one_tap = self.mag == 2 && self.min == 2 && self.anisotropy <= 1;
         let aniso = !one_tap && (self.mag >= 2 || self.min >= 2);
         // The console compares when the instruction says so, with the
@@ -73,7 +72,7 @@ impl Fields {
     }
 }
 
-/// How much of the title's secondary (upscaler) LOD bias to retain.
+/// Amount of the title's secondary upscaler LOD bias to retain.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum UpscalerBias {
     Sharp,
@@ -98,8 +97,7 @@ impl UpscalerBias {
             Self::Off => 0.0,
             Self::Soft if secondary < 0.0 => (secondary + 1.0).min(0.0),
             _ => secondary,
-        };
-        let secondary = secondary.clamp(-2.0, 31.0 / 16.0);
+        }.clamp(-2.0, 31.0 / 16.0);
         let bias = if secondary == 0.0 { primary } else { primary + secondary };
         bias.clamp(D3D12_MIP_LOD_BIAS_MIN, D3D12_MIP_LOD_BIAS_MAX)
     }
@@ -108,20 +106,22 @@ impl UpscalerBias {
 fn upscaler_bias() -> UpscalerBias {
     static MODE: std::sync::OnceLock<UpscalerBias> = std::sync::OnceLock::new();
     *MODE.get_or_init(|| {
-        let mode = std::env::var("GBTHEFLASH_SECONDARY_MIP_BIAS")
-            .ok()
-            .and_then(|s| UpscalerBias::parse(&s))
-            .unwrap_or(UpscalerBias::Sharp);
+        let mode = std::env::var("PORTGB_SECONDARY_MIP_BIAS")
+            .ok().and_then(|s| UpscalerBias::parse(&s)).unwrap_or(UpscalerBias::Sharp);
         tracing::info!(?mode, "sampler: secondary upscaler LOD bias");
         mode
     })
 }
 
-/// Raise ordinary anisotropic samplers to 16x, as in VODKA v0.9.0.
+pub(crate) fn takes_upscaler_bias(words: &[u32; 27]) -> bool {
+    let secondary = f32::from_bits(words[12]);
+    upscaler_bias() != UpscalerBias::Off && secondary.is_finite() && secondary < 0.0
+}
+
 pub(crate) fn aniso16() -> bool {
     static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ENABLED.get_or_init(|| {
-        let enabled = !std::env::var("GBTHEFLASH_ANISO_16").ok().is_some_and(|v| {
+        let enabled = !std::env::var("PORTGB_ANISO_16").ok().is_some_and(|v| {
             let v = v.trim();
             v == "0" || v.eq_ignore_ascii_case("off") || v.eq_ignore_ascii_case("false") || v.eq_ignore_ascii_case("no")
         });
@@ -141,12 +141,6 @@ pub(crate) fn anisotropy(filter: u32, original: u32, enabled: bool) -> u32 {
 pub(crate) fn filtered(mut desc: D3D12_SAMPLER_DESC) -> D3D12_SAMPLER_DESC {
     desc.MaxAnisotropy = anisotropy(desc.Filter.0 as u32, desc.MaxAnisotropy, aniso16());
     desc
-}
-
-/// Whether the title already supplied a negative upscaler bias for this sampler.
-pub(crate) fn takes_upscaler_bias(words: &[u32; 27]) -> bool {
-    let secondary = f32::from_bits(words[12]);
-    upscaler_bias() != UpscalerBias::Off && secondary.is_finite() && secondary < 0.0
 }
 
 /// The console's sampler description (27 words): flags, magnification,
@@ -194,8 +188,7 @@ mod tests {
             bias: 0.0, border: [0.0; 4],
         };
         assert_ne!(fields.host().Filter, D3D12_FILTER_ANISOTROPIC);
-        let multi = Fields { anisotropy: 4, ..fields };
-        assert_eq!(multi.host().Filter, D3D12_FILTER_ANISOTROPIC);
+        assert_eq!(Fields { anisotropy: 4, ..fields }.host().Filter, D3D12_FILTER_ANISOTROPIC);
     }
 
     #[test]

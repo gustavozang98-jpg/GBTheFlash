@@ -2,7 +2,7 @@
 //!
 //! Entries are keyed by every field consumed by `Texture::new`. Construction
 //! happens outside the shard lock. A collision only causes eviction.
-//! Inspired by VODKA's GPL-3.0-or-later adaptation of PengVIn's layout cache.
+//! Inspired by GBTHEFLASH's GPL-3.0-or-later adaptation of PengVIn's layout cache.
 
 use std::collections::VecDeque;
 use std::sync::{Arc, LazyLock, RwLock};

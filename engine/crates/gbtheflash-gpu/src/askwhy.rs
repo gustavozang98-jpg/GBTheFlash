@@ -1,5 +1,5 @@
 //! Diagnostics: why the refreshes of host copies ask what was written
-//! (`LARP_ASK_WHY=1`, diagnostics builds; off by default). Nothing here
+//! (`GBTHEFLASH_ASK_WHY=1`, diagnostics builds; off by default). Nothing here
 //! changes what the layer does.
 //!
 //! The unit is one call of `Shadow::update` (or `Shadow::take_exact`, the
@@ -152,7 +152,7 @@ mod on {
 
     use super::{Ask, WHO_WORDS, WHOS, Who};
 
-    /// Whether the table is kept (`LARP_ASK_WHY=1`). Off, nothing here
+    /// Whether the table is kept (`GBTHEFLASH_ASK_WHY=1`). Off, nothing here
     /// is reached past this test.
     #[inline]
     pub(crate) fn on() -> bool {

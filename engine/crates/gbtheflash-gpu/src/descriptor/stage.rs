@@ -1031,40 +1031,79 @@ struct Page {
 }
 
 /// Entries by index, in pages made at their first use.
-struct Table([OnceLock<Page>; PAGES]);
+// Page publication fast path adapted from GBTHEFLASH v0.9.0 (GPL-3.0-or-later).
+struct Table {
+    ptrs: [AtomicPtr<Page>; PAGES],
+    pages: [OnceLock<Box<Page>>; PAGES],
+}
 
 impl Table {
-    /// Entry `i` and its page, made now if it is not yet; none past the table.
-    fn entry_with_page(&self, i: u32) -> Option<(&Page, &Entry)> {
-        let page = self.0.get(i as usize / PAGE)?.get_or_init(|| Page {
-            live: AtomicU32::new(0),
-            entries: (0..PAGE).map(|_| Entry::default()).collect(),
+    const fn new() -> Self {
+        Self {
+            ptrs: [const { AtomicPtr::new(std::ptr::null_mut()) }; PAGES],
+            pages: [const { OnceLock::new() }; PAGES],
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn init_page(&self, page_idx: usize) -> &Page {
+        let page = self.pages[page_idx].get_or_init(|| {
+            Box::new(Page {
+                live: AtomicU32::new(0),
+                entries: (0..PAGE).map(|_| Entry::default()).collect(),
+            })
         });
+        let ptr = std::ptr::from_ref(&**page).cast_mut();
+        self.ptrs[page_idx].store(ptr, std::sync::atomic::Ordering::Release);
+        page
+    }
+
+    /// Entry `i` and its page, made now if it is not yet; none past the table.
+    #[inline]
+    fn entry_with_page(&self, i: u32) -> Option<(&Page, &Entry)> {
+        let page_idx = i as usize / PAGE;
+        let ptr = self.ptrs.get(page_idx)?.load(Acquire);
+        let page = if !ptr.is_null() {
+            // SAFETY: `ptr` points to a heap `Page` owned by `self.pages[page_idx]`
+            // for the lifetime of `self`, published with Release after init.
+            unsafe { &*ptr }
+        } else {
+            self.init_page(page_idx)
+        };
         Some((page, page.entries.get(i as usize % PAGE)?))
     }
 
     /// Entry `i`, its page made now if it is not yet; none past the table.
+    #[inline]
     fn entry(&self, i: u32) -> Option<&Entry> {
         Some(self.entry_with_page(i)?.1)
     }
 
     /// Entry `i` and its page, if its page is made.
+    #[inline]
     fn made_with_page(&self, i: u32) -> Option<(&Page, &Entry)> {
-        let page = self.0.get(i as usize / PAGE)?.get()?;
+        let ptr = self.ptrs.get(i as usize / PAGE)?.load(Acquire);
+        if ptr.is_null() {
+            return None;
+        }
+        // SAFETY: `ptr` points to an initialized `Box<Page>` owned by `self.pages`.
+        let page = unsafe { &*ptr };
         Some((page, page.entries.get(i as usize % PAGE)?))
     }
 
     /// Entry `i`, if its page is made.
+    #[inline]
     fn made(&self, i: u32) -> Option<&Entry> {
         Some(self.made_with_page(i)?.1)
     }
 }
 
-static TABLE: Table = Table([const { OnceLock::new() }; PAGES]);
+static TABLE: Table = Table::new();
 /// The entries of the views of placed memory whose end is told (shader
 /// views of placed textures and of mip handles, views of the pieces of
 /// streamed buffers), by the number their records carry ([`named`]).
-static PLACED_TABLE: Table = Table([const { OnceLock::new() }; PAGES]);
+static PLACED_TABLE: Table = Table::new();
 /// The flag of [`Entry::key`] in the generation's kind bits (0 for a
 /// table entry): the view is of a texture.
 const TEXTURE: u32 = 1 << 31;
@@ -1072,6 +1111,23 @@ const TEXTURE: u32 = 1 << 31;
 /// The table's entry `i`, if its page is made.
 fn entry_made(i: u32) -> Option<&'static Entry> {
     TABLE.made(i)
+}
+
+/// Hint the next descriptor's cache line without making or retaining a view.
+/// Adapted from GBTHEFLASH v0.9.0 (GPL-3.0-or-later).
+#[cfg(target_arch = "x86_64")]
+#[inline]
+pub(crate) fn prefetch_entry(r: &Record) {
+    use core::arch::x86_64::{_MM_HINT_T0, _mm_prefetch};
+    let entry = match r.generation >> KIND_SHIFT {
+        0 => entry_made(r.i),
+        PLACED | MIP => carried_entry(r).and_then(|(i, _)| PLACED_TABLE.made(i)),
+        _ => None,
+    };
+    if let Some(entry) = entry {
+        // SAFETY: the page is published and owned for the table's lifetime.
+        unsafe { _mm_prefetch::<_MM_HINT_T0>(std::ptr::from_ref(entry).cast()) };
+    }
 }
 
 /// Whether the entry key `key` answers for records of `generation`.
@@ -1447,7 +1503,7 @@ fn bytes_words(r: &Record, at: u64, len: u32) -> [u32; 5] {
 
 /// The bytes of the fed heap record `r` carries, their address and length,
 /// if it carries any: a list names them by their place in the heap view
-/// (`crate::draw`, `larp_shader::emit::BYTES_IN_HEAP`).
+/// (`crate::draw`, `gbtheflash_shader::emit::BYTES_IN_HEAP`).
 pub(crate) fn carried_bytes(r: &Record) -> Option<(u64, u32)> {
     let [len, lo, hi, position, check] = r.carried;
     if check == 0 || position != BYTES {
@@ -2499,7 +2555,7 @@ pub(crate) fn sweep() {
     let now = frame + 1;
     let mut ended: Vec<Ended> = Vec::new();
     for (table, ranged, let_go) in [(&TABLE, &RANGED, N::LetGo), (&PLACED_TABLE, &RANGED_ENTRIES, N::LetGoPlaced)] {
-        for (p, page) in table.0.iter().enumerate().filter(|(p, _)| sweep.visits(*p)) {
+        for (p, page) in table.pages.iter().enumerate().filter(|(p, _)| sweep.visits(*p)) {
             let Some(page) = page.get() else { continue };
             if page.live.load(Acquire) == 0 {
                 continue;
@@ -2665,7 +2721,7 @@ pub(crate) mod ways {
         tracing::debug!("  placed buffer views at the title's making per frame: {}", text(&SEEN, frames));
     }
 
-    /// Behind the report of the card's time (`LARP_CARD_TIMES`): the
+    /// Behind the report of the card's time (`GBTHEFLASH_CARD_TIMES`): the
     /// counts since the last report, `frames` being the frames of that time.
     pub(crate) fn report(frames: f64) {
         static SEEN: Mutex<[u64; N]> = Mutex::new([0; N]);
@@ -2782,11 +2838,11 @@ pub(crate) fn line(frames: f64) {
     let changes = SEQ.load(Relaxed);
     let changes = changes - SEEN.swap(changes, Relaxed) + c[N::MipChanges as usize];
     let mut kept = 0;
-    for page in TABLE.0.iter().filter_map(OnceLock::get) {
+    for page in TABLE.pages.iter().filter_map(OnceLock::get) {
         kept += page.entries.iter().filter(|e| e.key.load(Relaxed) != 0).count();
     }
     let mut kept_named = 0;
-    for page in PLACED_TABLE.0.iter().filter_map(OnceLock::get) {
+    for page in PLACED_TABLE.pages.iter().filter_map(OnceLock::get) {
         kept_named += page.entries.iter().filter(|e| e.key.load(Relaxed) != 0).count();
     }
     let named = NAMED.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map_or(0, |n| n.by_record.len());
@@ -2931,6 +2987,23 @@ pub(crate) fn line(frames: f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn descriptor_pages_are_published_once_and_bounded() {
+        let table = Table::new();
+        assert!(table.made(0).is_none());
+        let addresses = std::thread::scope(|scope| {
+            let workers: Vec<_> = (0..8)
+                .map(|_| scope.spawn(|| table.entry(0).unwrap() as *const Entry as usize))
+                .collect();
+            workers.into_iter().map(|worker| worker.join().unwrap()).collect::<Vec<_>>()
+        });
+        assert!(addresses.iter().all(|&address| address == addresses[0]));
+        assert_eq!(table.made(0).unwrap() as *const Entry as usize, addresses[0]);
+        assert!(table.made(PAGE as u32).is_none());
+        assert!(table.entry((PAGE * PAGES) as u32).is_none());
+        assert!(table.made(u32::MAX).is_none());
+    }
 
     #[test]
     fn late_publication_starts_the_idle_window_after_construction() {

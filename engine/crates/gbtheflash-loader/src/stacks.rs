@@ -1,4 +1,4 @@
-//! Where every thread is: `LARP_STACKS=<seconds>[,<seconds>...]` prints
+//! Where every thread is: `GBTHEFLASH_STACKS=<seconds>[,<seconds>...]` prints
 //! each thread's unwound stack as `module+rva` that many seconds after
 //! [`dump_stacks_on_schedule`], to find what a title waits on.
 
@@ -22,7 +22,7 @@ use windows_sys::Win32::System::Threading::{
 
 use crate::crash::{MAX_FRAMES, locate, unwind_into};
 
-/// Reads `LARP_STACKS` and, if set, starts a thread that prints every
+/// Reads `GBTHEFLASH_STACKS` and, if set, starts a thread that prints every
 /// thread's stack at each listed time (seconds from now).
 pub fn dump_stacks_on_schedule() {
     let Ok(list) = std::env::var("GBTHEFLASH_STACKS") else {

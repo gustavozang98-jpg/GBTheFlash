@@ -18,7 +18,7 @@ use windows::core::Interface;
 const RUNTIME: &str = "nvngx_dlssnr.dll";
 const SIGNER: &str = "NVIDIA Corporation";
 const INVALID: &str = "Invalid NVIDIA signature on nvngx_dlssnr.dll";
-const MISSING: &str = "Install DLSS 5 NR via Get Runtimes";
+const MISSING: &str = "Verifique o runtime neural e o driver";
 const NO_NGX: &str = "The NVIDIA NGX core is unavailable";
 const NOT_LOCAL: &str = "Use absolute local NGX model folders without redirects";
 const UNVERIFIED: &str = "Cannot verify all local copies of nvngx_dlssnr.dll";
@@ -407,7 +407,7 @@ fn select(
     Err(if !signed {
         MISSING
     } else {
-        "NGX did not offer DLSS 5. Check driver and runtime"
+        "NGX não ofereceu o runtime neural. Verifique o driver"
     })
 }
 

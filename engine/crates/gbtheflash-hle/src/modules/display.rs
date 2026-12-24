@@ -57,7 +57,7 @@ pub const INTERFACES: &[Interface] = &[
 
 type This = *const Object;
 
-/// 1: enabled (HDR10 when `hdr = on` / `LARP_HDR=1` and the Windows display is in HDR),
+/// 1: enabled (HDR10 when `hdr = on` / `GBTHEFLASH_HDR=1` and the Windows display is in HDR),
 /// 2: disabled (SDR).
 extern "system" fn try_enable_hdr(_: This, preference: u32, info: *mut c_void) -> u32 {
     if let Some([min, max, max_full]) = gbtheflash_gpu::hdr::display_info() {
@@ -135,7 +135,7 @@ fn last_error() -> HRESULT {
 
 // shortcut: screenshots fail as if capture were unavailable. Taking one needs
 // a hook in the GPU side: the last presented frame read back as BGRA8 (size,
-// row pitch, bytes) on request, e.g. `larp_gpu::last_frame() ->
+// row pitch, bytes) on request, e.g. `gbtheflash_gpu::last_frame() ->
 // Option<Frame>`, copied from the back buffer after `PresentX`.
 extern "system" fn take_screenshot(_: This, _user: *const c_void, _result: *mut c_void) -> HRESULT {
     tracing::debug!("screenshot: not taken");

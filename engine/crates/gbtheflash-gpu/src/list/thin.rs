@@ -1,10 +1,10 @@
-//! List calls that only write down their arguments (`LARP_DEFER_LISTS=1`);
+//! List calls that only write down their arguments (`GBTHEFLASH_DEFER_LISTS=1`);
 //! what they mean is worked out by threads of ours, beside the title's.
 //!
 //! Why: the title's render workers spend most of their time inside our
 //! translation of its list calls. An xperf at a heavy spot (12/07,
-//! larp-r4-720p): six recording threads about 55% busy each, 72% of their
-//! time inside larp and the driver below it, 28% in the title's own code;
+//! gbtheflash-r4-720p): six recording threads about 55% busy each, 72% of their
+//! time inside gbtheflash and the driver below it, 28% in the title's own code;
 //! the title's submitting thread hands them a phase of work and waits for
 //! all of them (66% of its time), so the frame is that loop, while the rest
 //! of a 36-thread processor sits idle. On the console such a call writes a
@@ -18,7 +18,7 @@
 //! (`crate::queue` takes the lists of ours in their place).
 //!
 //! The design is ReVictory's thin lists (`victory_gpu::list::thin`), made
-//! for larp's lists without its line of submissions: the title's submitting
+//! for gbtheflash's lists without its line of submissions: the title's submitting
 //! thread waits at its submission, and translates the list itself if no
 //! thread of ours has begun it.
 //!
@@ -38,7 +38,7 @@
 //! list through `with_state` / `recording_host`, which wait until the stream so
 //! far is translated and give it the list of ours ([`for_external`]).
 //!
-//! `LARP_DEFER_LISTS=auto`: lists are written down, and whether threads of
+//! `GBTHEFLASH_DEFER_LISTS=auto`: lists are written down, and whether threads of
 //! ours or the title's own translate them is tried and chosen while the
 //! title runs ([`adapt`]).
 //!
@@ -67,14 +67,14 @@ fn chunk() -> usize {
 /// more share the last.
 const MOST_THREADS: usize = 32;
 
-/// Whether list calls are only written down (`LARP_DEFER_LISTS=1`, with a
+/// Whether list calls are only written down (`GBTHEFLASH_DEFER_LISTS=1`, with a
 /// host device).
 pub(crate) fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
         let asked = std::env::var("GBTHEFLASH_DEFER_LISTS").ok().map(|v| v.trim().to_ascii_lowercase());
         let auto = asked.as_deref() == Some("auto");
-        // Default ON in VODKA (benchmarked +6.8% city FPS, 100% GPU util); opt out via `LARP_DEFER_LISTS=0`/`off`.
+        // Default ON in GBTHEFLASH (benchmarked +6.8% city FPS, 100% GPU util); opt out via `GBTHEFLASH_DEFER_LISTS=0`/`off`.
         let enabled = match asked.as_deref() {
             Some("0" | "off" | "false" | "no") => false,
             _ => true,
@@ -98,10 +98,10 @@ mod adapt;
 mod trace;
 use trace::RecordingTrace;
 
-/// `LARP_DEFER_LISTS=auto` ([`adapt`]).
+/// `GBTHEFLASH_DEFER_LISTS=auto` ([`adapt`]).
 static AUTO: OnceLock<bool> = OnceLock::new();
 /// Whether threads of ours translate what is handed over now (always with
-/// `LARP_DEFER_LISTS=1`; as [`adapt`] decides with `auto`).
+/// `GBTHEFLASH_DEFER_LISTS=1`; as [`adapt`] decides with `auto`).
 static DEFERRING: AtomicBool = AtomicBool::new(true);
 static ADAPT: Mutex<Option<adapt::Adapt>> = Mutex::new(None);
 
@@ -110,7 +110,7 @@ fn deferring() -> bool {
 }
 
 /// A frame the title presented (`crate::host`'s meter): with
-/// `LARP_DEFER_LISTS=auto`, tells [`adapt`], which may switch who translates.
+/// `GBTHEFLASH_DEFER_LISTS=auto`, tells [`adapt`], which may switch who translates.
 pub(crate) fn frame(now: std::time::Instant) {
     if !AUTO.get().copied().unwrap_or(false) {
         return;
@@ -207,7 +207,7 @@ impl Drop for Front {
 impl Front {
     /// Pins a COM object pointer (`Pipeline`, `Resource`, `Heap`, `Signature`, ...)
     /// until this recording finishes translating or drops, preventing UAF on
-    /// `larp-list-*` translator threads if the title frees the object early.
+    /// `gbtheflash-list-*` translator threads if the title frees the object early.
     #[inline]
     fn retain(&mut self, ptr: This) {
         if self.closed || self.recording.is_none() || ptr.is_null() {
@@ -580,7 +580,7 @@ fn handoff(
     Some(next)
 }
 
-/// Translator priority policy (`LARP_THIN_PRIORITY`):
+/// Translator priority policy (`GBTHEFLASH_THIN_PRIORITY`):
 /// - `Demand` (default / `demand` / `auto`): steady-state `NORMAL` (0) so idle or
 ///   background list translation never preempts title job/recording threads on busy
 ///   6C/8C CPUs (#2091), with instant priority inheritance to `ABOVE_NORMAL` (+1)
@@ -655,7 +655,7 @@ fn duplicate_current_thread_handle() -> usize {
     use windows_sys::Win32::Foundation::{DUPLICATE_SAME_ACCESS, DuplicateHandle, HANDLE};
     use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetCurrentThread, THREAD_SET_INFORMATION};
     let mut handle: HANDLE = std::ptr::null_mut();
-    // SAFETY: pseudo-handles refer to the current process/thread; `larp-list-*`
+    // SAFETY: pseudo-handles refer to the current process/thread; `gbtheflash-list-*`
     // workers run for the life of the process so the duplicated handle stays valid.
     let ok = unsafe {
         let proc = GetCurrentProcess();
@@ -1623,7 +1623,7 @@ fn overlay_rr_prefix_layouts(back: This, layouts: &mut surfaces::PrefixLayouts) 
 /// The lists of ours for the title lists of a submission, in order, each
 /// translated to its end (lists not written down as they are).
 ///
-/// Batch-aware submission drain (VODKA Wave 8 + v0.7.3): marks the entire batch
+/// Batch-aware submission drain (GBTHEFLASH Wave 8 + v0.7.3): marks the entire batch
 /// `required` upfront so workers immediately preempt background/next-frame lists
 /// and inherit `ABOVE_NORMAL` priority on demand, promotes still-queued recordings
 /// largest-first to the front of [`READY`], wakes idle workers, and lets the
@@ -1760,7 +1760,7 @@ pub(crate) fn submitted(lists: &[This], graphics: bool) -> Vec<This> {
                     boost_owner(rec);
                 }
             }
-            // All remaining recordings are actively running on `larp-list-*`
+            // All remaining recordings are actively running on `gbtheflash-list-*`
             // threads; wait on the first (largest) one.
             let target = &pending[0];
             let inner = held(&target.inner);

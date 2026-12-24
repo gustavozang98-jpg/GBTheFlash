@@ -1,6 +1,6 @@
 //! Replacements for programs that do not translate: the build's folder serves one only where
 //! its `.interface` file declares what the console layout leaves out
-//! (`larp_gpu::shader_replace::without_translation`).
+//! (`gbtheflash_gpu::shader_replace::without_translation`).
 #![cfg(windows)]
 
 use gbtheflash_gpu::shader_replace;

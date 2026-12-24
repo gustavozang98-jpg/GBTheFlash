@@ -5,7 +5,7 @@
 //! `off`, `false`, `no` and an empty value turn it off. Any other value turns
 //! the switch on, with a warning. A word variable ([`word`]) takes one of the
 //! words its reader lists. Both ignore case, and surrounding whitespace,
-//! which cmd keeps: `set LARP_X=0 && ...` stores `"0 "`.
+//! which cmd keeps: `set GBTHEFLASH_X=0 && ...` stores `"0 "`.
 
 use std::ffi::OsStr;
 

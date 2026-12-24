@@ -8,6 +8,10 @@ Antes de compartilhar o pacote binário, confirme os termos de redistribuição 
 
 Os avisos fornecidos com Streamline e Python são copiados junto com seus componentes quando presentes. O código fonte inclui os avisos existentes para D3D12 Memory Allocator e outros componentes vendorizados.
 
+## Viscord
+
+O candidato local inclui Viscord 0.2.0, copiado da instalação PortGB-Final do usuário para que a presença do Discord possa ser testada. O nome Nickolas de Luca Alberton aparece nos metadados do binário. Não havia código fonte nem texto de licença do Viscord nos arquivos locais; confirme as condições de redistribuição com o autor antes de publicar esse binário.
+
 ## Origem do código
 
 GBTheFlash é uma distribuição derivada do código anteriormente baseado em VODKA, de skuza, que por sua vez deriva de larp. As contribuições e atribuições específicas permanecem nos comentários do código. As licenças originais são preservadas.

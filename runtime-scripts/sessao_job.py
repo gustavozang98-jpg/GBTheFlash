@@ -43,7 +43,6 @@ class SessionJob:
     def __init__(self, base):
         self.k = kernel()
         self.job = self.k.CreateJobObjectW(None, None)
-        self.parent = None
         if not self.job:
             raise ctypes.WinError(ctypes.get_last_error())
         try:
@@ -51,17 +50,6 @@ class SessionJob:
             limits.basic.flags = KILL_ON_CLOSE
             if not self.k.SetInformationJobObject(self.job, 9, ctypes.byref(limits), ctypes.sizeof(limits)):
                 raise ctypes.WinError(ctypes.get_last_error())
-            # Só acompanhar o launcher desta instalação quando ele for o pai real.
-            parent = self.k.OpenProcess(QUERY_LIMITED | SYNCHRONIZE, False, os.getppid())
-            if parent:
-                buf = ctypes.create_unicode_buffer(32768)
-                size = w.DWORD(len(buf))
-                expected = os.path.normcase(os.path.realpath(Path(base) / 'GBTheFlash.exe'))
-                if self.k.QueryFullProcessImageNameW(parent, 0, buf, ctypes.byref(size)) and \
-                   os.path.normcase(os.path.realpath(buf.value)) == expected:
-                    self.parent = parent
-                else:
-                    self.k.CloseHandle(parent)
         except BaseException:
             self.close()
             raise
@@ -71,15 +59,7 @@ class SessionJob:
             raise ctypes.WinError(ctypes.get_last_error())
 
     def wait(self, process):
-        while True:
-            try:
-                return process.wait(timeout=1)
-            except subprocess.TimeoutExpired:
-                if self.parent and self.k.WaitForSingleObject(self.parent, 0) == 0:
-                    print('Launcher encerrado. Finalizando os processos desta sessão.', file=sys.stderr, flush=True)
-                    self.stop()
-                    process.wait(timeout=15)
-                    return 1  # Sessão interrompida pelo fechamento do launcher.
+        return process.wait()
 
     def stop(self):
         if self.job:
@@ -88,10 +68,6 @@ class SessionJob:
 
     def close(self):
         self.stop()
-        if self.parent:
-            self.k.CloseHandle(self.parent)
-            self.parent = None
-
     def __enter__(self):
         return self
 

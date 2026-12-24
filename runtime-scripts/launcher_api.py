@@ -12,7 +12,7 @@ import tempfile
 BIN = Path(__file__).resolve().parent
 ROOT = BIN.parent
 SETTINGS = ROOT / "data/7952987A/settings.ini"
-STARTUP = ROOT / "portgb.ini"
+STARTUP = ROOT / "gbtheflash.ini"
 SCHEMA = BIN / "schema-f10.json"
 if not SCHEMA.exists():
     SCHEMA = ROOT / "launcher-portgb/schema-f10.json"
@@ -105,7 +105,13 @@ def api(command, args):
         if not running():
             recovered = saves["recover_missing_selection"]()
         game = GAME.read_text(encoding="utf-8-sig").strip() if GAME.exists() else ""
-        python = (BIN / "python-portgb.txt").read_text(encoding="utf-8-sig").strip() if (BIN / "python-portgb.txt").exists() else ""
+        # The packaged launcher carries an isolated Python runtime. Older
+        # development installs used python-portgb.txt, so keep that as fallback.
+        embedded_python = BIN / "python" / "python.exe"
+        python_marker = BIN / "python-portgb.txt"
+        python = str(embedded_python) if embedded_python.is_file() else ""
+        if not python and python_marker.is_file():
+            python = python_marker.read_text(encoding="utf-8-sig").strip()
         startup = read_ini(STARTUP, "inicializacao")
         startup.update(read_ini(ROOT / "options.ini", ""))
         manager = mods()

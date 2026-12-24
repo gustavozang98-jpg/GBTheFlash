@@ -1,8 +1,8 @@
 //! The title's statements that a range of its graphics heap is written,
-//! heard for the heap as a card buffer (`larp_gpu::heapfeed`):
+//! heard for the heap as a card buffer (`gbtheflash_gpu::heapfeed`):
 //! each detour turns its function's
 //! arguments into byte ranges of title memory and tells the feed. The table
-//! for the build is `larp_game::hooks::HeapEvents`. What the feed does
+//! for the build is `gbtheflash_game::hooks::HeapEvents`. What the feed does
 //! with a range is its own.
 
 use std::cell::{Cell, RefCell};
@@ -1151,7 +1151,7 @@ extern "system" fn material_binding(material: usize, ctx: usize, descriptor: usi
 
 /// Diagnostics: the title names the texture-index table of `material` for
 /// the card at `place`; its slots as they stand are counted by what each
-/// names (`larp_gpu` `tableslots`).
+/// names (`gbtheflash_gpu` `tableslots`).
 ///
 /// # Safety
 /// `of` was read by [`instances`] of `material` with handles.
@@ -1524,7 +1524,7 @@ extern "system" fn view_finished(vis: usize) -> u64 {
 
 /// Detours the title's statements that a range of its graphics heap is
 /// written, in the image at `base`, if it is a build we have them for, and
-/// tells the feed when all are in (`larp_gpu::heapfeed::hooked`):
+/// tells the feed when all are in (`gbtheflash_gpu::heapfeed::hooked`):
 /// without all of them the heap is not fed (its buffers have host copies
 /// of their own). Call before the title runs.
 pub fn heap_events(blake3_hex: &str, base: usize) {
@@ -1593,7 +1593,7 @@ pub fn heap_events(blake3_hex: &str, base: usize) {
         }
     }
     // Diagnostics: the hit records' builder, for the slots their material
-    // tables name (`larp_gpu` `tableslots`). Nothing rests on it.
+    // tables name (`gbtheflash_gpu` `tableslots`). Nothing rests on it.
     #[cfg(feature = "diagnostics")]
     {
         let f = &e.hit_record;

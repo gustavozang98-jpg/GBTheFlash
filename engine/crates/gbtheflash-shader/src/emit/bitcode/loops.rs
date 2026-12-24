@@ -1,4 +1,4 @@
-//! Loops in the shape DXC writes them (`LARP_LOOP_SHAPE=1`), for
+//! Loops in the shape DXC writes them (`GBTHEFLASH_LOOP_SHAPE=1`), for
 //! vkd3d-proton's DXIL-to-SPIR-V step on Linux.
 //!
 //! The translation keeps the console program's control flow: any reducible
@@ -27,7 +27,7 @@
 use super::opt::map_operands;
 use super::{Module, Op, Term, V, for_each_operand, pred, successors};
 
-/// Whether the pass runs (`LARP_LOOP_SHAPE=1`).
+/// Whether the pass runs (`GBTHEFLASH_LOOP_SHAPE=1`).
 fn on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var("GBTHEFLASH_LOOP_SHAPE").is_ok_and(|v| v.trim() == "1"))
@@ -36,7 +36,7 @@ fn on() -> bool {
 const NONE: usize = usize::MAX;
 
 /// The blocks reached from the entry, their edges and dominators.
-/// Rules named in `LARP_LOOP_SHAPE_OFF` (a comma list of `join`,
+/// Rules named in `GBTHEFLASH_LOOP_SHAPE_OFF` (a comma list of `join`,
 /// `do-while`) are skipped: dxil-spirv's structurizer trips over different
 /// shaders with and without each, so a cache can be made from several runs.
 fn off(rule: &str) -> bool {
@@ -224,7 +224,7 @@ fn loops(g: &Graph) -> Vec<Loop> {
 }
 
 impl Module {
-    /// [`self`](self) module's pass, if `LARP_LOOP_SHAPE=1`; the number
+    /// [`self`](self) module's pass, if `GBTHEFLASH_LOOP_SHAPE=1`; the number
     /// of changes made.
     pub(crate) fn shape_loops(&mut self) -> usize {
         if !on() {

@@ -1,4 +1,4 @@
-//! PIX on Windows (`LARP_PIX=1`): Microsoft's capture libraries loaded
+//! PIX on Windows (`GBTHEFLASH_PIX=1`): Microsoft's capture libraries loaded
 //! before the host device is made.
 //!
 //! PIX takes a GPU capture (a frame's D3D12 calls, each timed when it is

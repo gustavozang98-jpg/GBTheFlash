@@ -163,7 +163,7 @@ struct Slabs<H> {
     now: Option<Now<H>>,
 }
 
-/// Adapted from VODKA #1644 (larpcity/larp #6276, VictoryX-dev/Revive #110).
+/// Adapted from GBTHEFLASH #1644 (gbtheflashcity/gbtheflash #6276, VictoryX-dev/Revive #110).
 /// The old heap may call into the driver on final release, even if growth failed.
 struct Placing<H> {
     placed: Option<(H, u64, Placed)>,
@@ -244,7 +244,7 @@ static SLABS: Mutex<Slabs<ID3D12Heap>> = Mutex::new(Slabs { counts: &COUNTS, now
 static UPLOADED: Mutex<Slabs<ID3D12Heap>> = Mutex::new(Slabs { counts: &COUNTS, now: None });
 static SHARED: Mutex<Slabs<ID3D12Heap>> = Mutex::new(Slabs { counts: &SHARED_COUNTS, now: None });
 
-// Adapted from the archived VODKA 0.8 copy-slab allocator.
+// Adapted from the archived GBTHEFLASH 0.8 copy-slab allocator.
 static REUSE_COUNTS: Counts = Counts { live: AtomicU64::new(0), kept: AtomicU64::new(0), reserved: AtomicU64::new(0) };
 struct ReuseBook { counts: &'static Counts, capacity: u64, published: bool }
 impl Drop for ReuseBook {
@@ -682,13 +682,13 @@ fn trim_idle<H>(pool: &Mutex<Slabs<H>>, now: u64, idle_ms: u64) {
     drop(retired);
 }
 
-/// Owned-copy slab placement defaults on (VGLALALA, vodka#1634).
+/// Owned-copy slab placement defaults on (VGLALALA, gbtheflash#1634).
 fn enabled() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     crate::perf_flags::env_bool(&ON, "GBTHEFLASH_COPY_SLAB", "owned-copy slab heaps")
 }
 
-// Opt in while validating the actual gbtheflash queue implementation separately
+// Opt in while validating the actual PortGB queue implementation separately
 // from the upstream allocator. The original fresh-zeroed path remains usable.
 fn reuse_enabled() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
@@ -738,7 +738,7 @@ fn place_owned_sized<H: Clone>(
     out.placed
 }
 
-/// Adapted from larpcity/larp#5400. Retain the heap on the resource
+/// Adapted from gbtheflashcity/gbtheflash#5400. Retain the heap on the resource
 /// itself before publishing it, including when it is a staging buffer
 /// whose lifetime can extend past the shadow's.
 pub(crate) fn shadow_buffer(size: u64, shared: bool) -> Option<(windows::Win32::Graphics::Direct3D12::ID3D12Resource, Placed)> {
@@ -1020,7 +1020,7 @@ mod tests {
         use crate::hostmem::Pool;
         // Match the project's other physical-device tests: initialize the
         // same D3D12 host in offline mode, without presentation plugins.
-        // Windows builds needing Agility require LARP_TEST_AGILITY=1.
+        // Windows builds needing Agility require GBTHEFLASH_TEST_AGILITY=1.
         let host = crate::host::offline_host().expect("D3D12 adapter (build tests with GBTHEFLASH_TEST_AGILITY=1)");
         let (upload, data) = host.upload_buffer(Pool::Copies, LARGEST).unwrap();
         let readback = host.read_back_buffer(Pool::Copies, LARGEST).unwrap();

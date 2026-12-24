@@ -1,5 +1,5 @@
 //! Asynchronous paging for committed, read-only textures.
-//! Adapted from iPixzl/larp, a0267cf.
+//! Adapted from iPixzl/gbtheflash, a0267cf.
 
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -76,7 +76,7 @@ impl Paging {
     }
 }
 
-// VODKA owns one device for the lifetime of the process.
+// GBTHEFLASH owns one device for the lifetime of the process.
 static DEVICE: OnceLock<Option<ID3D12Device3>> = OnceLock::new();
 static PAGING: std::sync::LazyLock<Mutex<Paging>> = std::sync::LazyLock::new(|| Mutex::new(Paging::default()));
 

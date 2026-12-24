@@ -408,7 +408,7 @@ pub(crate) fn bracket(texture: &crate::resource::HostTexture, access: u32) -> (V
 }
 
 /// Adapted from @frizzynero's Whiskey v0.1.2. Runtime recording only.
-/// Keep the experiment outside the pipeline manifest's LARP_/VKD3D_ inputs.
+/// Keep the experiment outside the pipeline manifest's GBTHEFLASH_/VKD3D_ inputs.
 pub(crate) fn scoped_barriers() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("GBTHEFLASH_SCOPED_BARRIERS").is_some_and(|v| v == "1"))
@@ -1013,7 +1013,7 @@ fn merge_access(a: u32, b: u32) -> Option<u32> {
     Some(if a == ACCESS_COMMON || b == ACCESS_COMMON { ACCESS_COMMON } else { a | b })
 }
 
-/// The `LARP_BARRIER_MERGE=0` kill-switch setting for a raw env value:
+/// The `GBTHEFLASH_BARRIER_MERGE=0` kill-switch setting for a raw env value:
 /// only `0` (after trimming) disables the merge, anything else --
 /// including an unset variable -- leaves it on, so an A/B run differs
 /// only by that one variable.
@@ -1022,7 +1022,7 @@ fn barrier_merge_setting(value: Option<&str>) -> bool {
 }
 
 /// Whether the same-sync merge and subsumption in [`dedup_globals`] run
-/// (default on; `LARP_BARRIER_MERGE=0` turns them off for A/B runs,
+/// (default on; `GBTHEFLASH_BARRIER_MERGE=0` turns them off for A/B runs,
 /// leaving only the exact-duplicate removal and `FULL` collapse).
 fn barrier_merge_enabled() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -1037,7 +1037,7 @@ fn dedup_globals(kept: &mut Vec<Global>) {
 }
 
 /// [`dedup_globals`] with the merge and subsumption pass switched by
-/// `merge_enabled` (the `LARP_BARRIER_MERGE` kill-switch). When it is
+/// `merge_enabled` (the `GBTHEFLASH_BARRIER_MERGE` kill-switch). When it is
 /// on, entries with identical sync masks first merge by unioning both
 /// access slots -- only where neither side is `NO_ACCESS` and the
 /// combined pair is still one D3D12 takes in a global barrier
@@ -1047,6 +1047,13 @@ fn dedup_globals(kept: &mut Vec<Global>) {
 /// either step. When it is off, only the exact-duplicate removal and
 /// `FULL` collapse below run.
 fn dedup_globals_with(kept: &mut Vec<Global>, merge_enabled: bool) {
+    // Repeated identical non-split globals already collapse to one in both
+    // modes. Avoid the merge/subsumption passes for this common shape.
+    // Split halves must keep their original handling and pairing.
+    if kept.len() > 1 && !has_split(kept[0]) && kept[1..].iter().all(|&g| g == kept[0]) {
+        kept.truncate(1);
+        return;
+    }
     if merge_enabled && kept.len() > 1 {
         if kept.contains(&FULL) {
             // `FULL` covers every non-split entry; split halves keep
@@ -1373,7 +1380,7 @@ pub(crate) enum Wait {
     CopyBetween,
     /// After a copy on the card.
     CopyAfter,
-    /// Before the byte dump's copies (`LARP_DUMP_DRAW_BYTES`).
+    /// Before the byte dump's copies (`GBTHEFLASH_DUMP_DRAW_BYTES`).
     #[cfg(feature = "diagnostics")]
     Dump,
 }
@@ -1663,7 +1670,7 @@ pub(crate) fn wait(list: &HostList, wait: Wait) {
 }
 
 /// Sanitizes an enhanced-barrier `D3D12_BARRIER_SYNC` mask for a
-/// `D3D12_COMMAND_LIST_TYPE_COMPUTE` command list (`LARP_ASYNC_COMPUTE=1`).
+/// `D3D12_COMMAND_LIST_TYPE_COMPUTE` command list (`GBTHEFLASH_ASYNC_COMPUTE=1`).
 fn compute_sync(sync: u32) -> u32 {
     // ALL, COMPUTE_SHADING, RAYTRACING, COPY, EXECUTE_INDIRECT, ALL_SHADING,
     // NON_PIXEL_SHADING, EMIT_POSTBUILD_INFO, CLEAR_UAV, BUILD/COPY RTAS, SPLIT.
@@ -1684,7 +1691,7 @@ fn compute_sync(sync: u32) -> u32 {
 }
 
 /// Sanitizes one `(sync, access)` side of a global barrier for a
-/// `D3D12_COMMAND_LIST_TYPE_COMPUTE` command list (`LARP_ASYNC_COMPUTE=1`).
+/// `D3D12_COMMAND_LIST_TYPE_COMPUTE` command list (`GBTHEFLASH_ASYNC_COMPUTE=1`).
 fn compute_global_side(sync: u32, access: u32) -> (u32, u32) {
     let sync = compute_sync(sync);
     if sync == SYNC_NONE || access == ACCESS_NO_ACCESS {
@@ -2666,6 +2673,23 @@ pub(crate) mod stats {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn identical_global_fast_path_preserves_split_halves() {
+        let ordinary = Global {
+            sync: [SYNC_COMPUTE_SHADING; 2],
+            access: [ACCESS_UNORDERED_ACCESS, ACCESS_SHADER_RESOURCE],
+        };
+        for merge in [false, true] {
+            let mut repeated = vec![ordinary; 64];
+            dedup_globals_with(&mut repeated, merge);
+            assert_eq!(repeated, [ordinary]);
+        }
+        let split = Global { sync: [SYNC_COMPUTE_SHADING, SYNC_SPLIT], ..ordinary };
+        let mut halves = vec![split, split];
+        dedup_globals_with(&mut halves, true);
+        assert_eq!(halves, [split, split]);
+    }
 
     #[test]
     fn rr_guide_preserves_only_independent_non_discard_transitions() {

@@ -222,7 +222,7 @@ pub fn run(
     let paths = crate::default_paths(paths)?;
     // As the layer does, with our replacements (`shader_replace`).
     shader_replace::open().map_err(anyhow::Error::msg)?;
-    // `LARP_HOST_MAX_WAVE=32`: translate as for a host whose waves have
+    // `GBTHEFLASH_HOST_MAX_WAVE=32`: translate as for a host whose waves have
     // at most 32 lanes (as the runtime does on such a card).
     if let Some(n) = std::env::var("GBTHEFLASH_HOST_MAX_WAVE").ok().and_then(|v| v.parse().ok()) {
         gbtheflash_shader::emit::set_host_max_wave(n);
@@ -622,7 +622,7 @@ fn check(
     if t.list && shader.root_srvs.contains(&emit::SLOT_SHIFTS) {
         t.lines.push(format!("{}  adds raw view shifts (t253)", label()));
     }
-    // `LARP_EMIT_DUMP` with `--list`: every emitted shader as a file.
+    // `GBTHEFLASH_EMIT_DUMP` with `--list`: every emitted shader as a file.
     if t.list
         && let Ok(dir) = std::env::var("GBTHEFLASH_EMIT_DUMP")
     {
@@ -905,9 +905,9 @@ fn spawn_workers<'scope, 'env: 'scope>(
 /// processors). With `pipelines` each also has the host driver compile,
 /// which commits memory of its own: at most as many as a run's workers
 /// (three quarters of the processors, 2 to 24, at most 8 on an AMD card
-/// (`amd`), `larp_gpu::pipeline`; an explicit `jobs` 1 to 24, as
-/// `LARP_PIPELINE_WORKERS` is), and of those what the commit headroom
-/// allows (`slots`, `larp_gpu::pipeline::compile_slots`). At least one.
+/// (`amd`), `gbtheflash_gpu::pipeline`; an explicit `jobs` 1 to 24, as
+/// `GBTHEFLASH_PIPELINE_WORKERS` is), and of those what the commit headroom
+/// allows (`slots`, `gbtheflash_gpu::pipeline::compile_slots`). At least one.
 fn worker_threads(
     jobs: Option<usize>,
     logical: usize,
@@ -920,7 +920,7 @@ fn worker_threads(
     }
     let wanted = jobs.map_or_else(
         || {
-            // AMD's compiler (`amdxc64`) crashed with more at once (larp #208).
+            // AMD's compiler (`amdxc64`) crashed with more at once (gbtheflash #208).
             let n = (logical * 3 / 4).clamp(2, 24);
             if amd { n.min(8) } else { n }
         },

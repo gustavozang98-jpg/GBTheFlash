@@ -60,8 +60,8 @@ pub enum ShaderError {
 }
 
 /// The translator's own sources, by which translations kept on disk tell
-/// whether this translator made them (`larp-gpu` `shader_cache`): a
-/// rebuild that changed no file here keeps them (the fork larp-amd,
+/// whether this translator made them (`gbtheflash-gpu` `shader_cache`): a
+/// rebuild that changed no file here keeps them (the fork gbtheflash-amd,
 /// 4436f8f1). Every source file of the crate but the data files of the
 /// rules by hash (`emit/by_hash/*.rs` and `emit/sites/table.rs`, the
 /// tables read by the code of `emit::by_hash` and `emit::sites`): each
@@ -122,13 +122,13 @@ pub fn sources() -> &'static [&'static str] {
     ]
 }
 
-/// The switches the translation of a shader reads (`LARP_...`): part of
+/// The switches the translation of a shader reads (`GBTHEFLASH_...`): part of
 /// what a kept translation was made with. The screen effect options
-/// (`LARP_DEPTH_OF_FIELD`, `LARP_VIGNETTE`, `LARP_DARK_EDGES` and their `F10`
-/// rows) are not among them: the translator reads none of them, `larp-gpu`'s
+/// (`GBTHEFLASH_DEPTH_OF_FIELD`, `GBTHEFLASH_VIGNETTE`, `GBTHEFLASH_DARK_EDGES` and their `F10`
+/// rows) are not among them: the translator reads none of them, `gbtheflash-gpu`'s
 /// `shader_cache` takes them from the settings and keys only the programs they change
 /// ([`emit::with_postfx_strips`]). Both caches include the effective
-/// [`emit::shader_opt`] mask directly, so `LARP_AMD_FAST_FP` changes their
+/// [`emit::shader_opt`] mask directly, so `GBTHEFLASH_AMD_FAST_FP` changes their
 /// keys only through that mask.
 pub const SWITCHES: &[&str] = &[
     "GBTHEFLASH_ABI_WIDE_LOADS",
@@ -192,7 +192,7 @@ pub const SWITCHES: &[&str] = &[
 ];
 
 /// Keep the paired-code allocator fallback and the three paired shadow routes
-/// independently reversible via `LARP_PAIRED_SHADOWS=0` (adapted from
+/// independently reversible via `GBTHEFLASH_PAIRED_SHADOWS=0` (adapted from
 /// @frizzynero / nerofrizzy/Whiskey v0.1.1).
 pub(crate) fn paired_shadows() -> bool {
     static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();

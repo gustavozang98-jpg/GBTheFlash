@@ -4,7 +4,7 @@
 //! visibility. The translated writers' rules store the value above the class,
 //! and no replacement of the atlas keeps the console's `class << 6 | value`.
 //!
-//! Here, not in `src/`: `emit/by_hash.rs` is among `larp_shader::sources`, and
+//! Here, not in `src/`: `emit/by_hash.rs` is among `gbtheflash_shader::sources`, and
 //! a test added to it would change the key of every kept translation. The rules
 //! are read from the text of `emit/by_hash/code.rs`, whose table is the
 //! crate's own.
@@ -96,7 +96,7 @@ fn translated_writers_keep_the_visibility_in_the_high_bits() {
 fn replacements_keep_the_visibility_in_the_high_bits() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../shaders/replace");
     if !dir.is_dir() {
-        // vodka-rdna keeps no replacement shader sources (they come from VODKA's release).
+        // gbtheflash-rdna keeps no replacement shader sources (they come from GBTHEFLASH's release).
         return;
     }
     for hash in [
@@ -128,7 +128,7 @@ fn replacements_keep_the_visibility_in_the_high_bits() {
 }
 
 /// DXC can sink a second ballot into each arm of the allocating branch, losing
-/// the leader's bit from the other lanes' prefix counts (larpcity/larp #3958).
+/// the leader's bit from the other lanes' prefix counts (gbtheflashcity/gbtheflash #3958).
 #[test]
 fn local_shadow_allocations_reuse_the_ballot_that_reserved_the_slots() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../shaders/replace");

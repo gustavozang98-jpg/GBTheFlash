@@ -20,7 +20,7 @@
 //! pool, whose tiny chunks come from the same slab).
 //!
 //! **What is done with it.** The front end detours the three functions
-//! (`larp_game::hooks`, per build) and tells this module of each placed
+//! (`gbtheflash_game::hooks`, per build) and tells this module of each placed
 //! physical chunk ([`placed`]) and each released one ([`released`]). A
 //! placed chunk's range is final with a new generation; a placement over a
 //! final range replaces it (the tiny slab handing a range to another
@@ -45,7 +45,7 @@
 //! the address bound.
 //!
 //! Diagnostics builds count it in the frame lines ([`report`]);
-//! `LARP_STREAMED_FINAL_CHECK=1` checks the title's statement
+//! `GBTHEFLASH_STREAMED_FINAL_CHECK=1` checks the title's statement
 //! (`crate::finals`).
 
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};

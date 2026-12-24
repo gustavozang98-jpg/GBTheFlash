@@ -26,6 +26,7 @@ use crate::hostmem::Pool;
 mod cardwait;
 mod sweepfree;
 mod submit_state;
+mod vblanks;
 pub(crate) use submit_state::overlay_phases;
 pub(crate) mod sendprep;
 
@@ -267,7 +268,7 @@ pub(crate) struct Host {
     /// of the threads' own view heaps ([`TargetViews`]).
     rtv_size: u32,
     dsv_size: u32,
-    /// With `LARP_D3D12_DEBUG` set: the debug layer's messages.
+    /// With `GBTHEFLASH_D3D12_DEBUG` set: the debug layer's messages.
     messages: Option<ID3D12InfoQueue>,
     presenter: Mutex<Option<Presenter>>,
     /// The adapter the device is on, for its memory budget
@@ -325,8 +326,112 @@ static SMALL_COMPUTE_LISTS: Mutex<Vec<SmallList>> = Mutex::new(Vec::new());
 /// it went ahead of and the lease of the allocator it was recorded from:
 /// given back, and the list used again, once that submission has finished
 /// ([`FINISHED`]), which its queue ran behind the list's copies.
-type CopyList = (u64, Option<crate::allocators::Lease>, ID3D12GraphicsCommandList);
-static COPY_LISTS: Mutex<Vec<CopyList>> = Mutex::new(Vec::new());
+/// Copy lists are submitted in submission-number order under the submission
+/// lock. Only the completed prefix needs to be examined when a list is
+/// acquired. Keep reusable lists separately so an in-flight tail is never
+/// scanned again for every upload.
+struct CopyListPool<L, A> {
+    pending: std::collections::VecDeque<(u64, A, L)>,
+    ready: Vec<L>,
+}
+
+/// Summarize live flights supplied newest first. Inspect only as many touch
+/// sets as needed to establish whether a dependency exists.
+fn newest_and_any<T>(mut live: impl Iterator<Item = (u64, T)>, mut needs: impl FnMut(T) -> bool) -> Option<(u64, bool)> {
+    let (newest, first) = live.next()?;
+    let named = needs(first) || live.any(|(_, item)| needs(item));
+    Some((newest, named))
+}
+
+#[cfg(test)]
+mod send_dependency_tests {
+    use super::newest_and_any;
+
+    #[test]
+    fn retains_newest_fence_even_when_an_older_flight_is_the_dependency() {
+        let flights = [(3, Some(false)), (5, None), (8, Some(false))];
+        assert_eq!(newest_and_any(flights.into_iter().rev(), |touch| touch.is_none_or(|v| v)), Some((8, true)));
+        assert_eq!(newest_and_any([(8, false), (5, false)].into_iter(), |v| v), Some((8, false)));
+        assert_eq!(newest_and_any(std::iter::empty::<(u64, bool)>(), |v| v), None);
+    }
+
+    #[test]
+    fn stops_building_touch_sets_after_a_match() {
+        let mut examined = Vec::new();
+        let result = newest_and_any([(9, 9), (6, 6), (2, 2)].into_iter(), |n| {
+            examined.push(n);
+            n == 6
+        });
+        assert_eq!(result, Some((9, true)));
+        assert_eq!(examined, [9, 6]);
+    }
+}
+
+impl<L, A> CopyListPool<L, A> {
+    const fn new() -> Self {
+        Self { pending: std::collections::VecDeque::new(), ready: Vec::new() }
+    }
+
+    fn push(&mut self, number: u64, allocator: A, list: L) {
+        // Normally append in O(1). Preserve ordering even if a future caller
+        // publishes a list for an older submission.
+        if self.pending.back().is_none_or(|(last, _, _)| *last <= number) {
+            self.pending.push_back((number, allocator, list));
+        } else {
+            let at = self.pending.iter().position(|(n, _, _)| *n > number).unwrap();
+            self.pending.insert(at, (number, allocator, list));
+        }
+    }
+
+    fn take(&mut self, finished: u64) -> Option<L> {
+        while self.pending.front().is_some_and(|(n, _, _)| *n <= finished) {
+            let (_, allocator, list) = self.pending.pop_front().unwrap();
+            // The allocator is released only after the submission finishes,
+            // exactly as in the previous full-pool scan.
+            drop(allocator);
+            self.ready.push(list);
+        }
+        self.ready.pop()
+    }
+}
+
+static COPY_LISTS: Mutex<CopyListPool<ID3D12GraphicsCommandList, crate::allocators::Lease>> =
+    Mutex::new(CopyListPool::new());
+
+#[cfg(test)]
+mod copy_list_pool_tests {
+    use super::CopyListPool;
+    use std::sync::Arc;
+
+    #[test]
+    fn releases_only_completed_allocators_and_reuses_lists() {
+        let allocator = Arc::new(());
+        let mut pool = CopyListPool::new();
+        pool.push(4, allocator.clone(), 40);
+        pool.push(7, allocator.clone(), 70);
+        assert_eq!(Arc::strong_count(&allocator), 3);
+        assert_eq!(pool.take(3), None);
+        assert_eq!(Arc::strong_count(&allocator), 3);
+        assert_eq!(pool.take(4), Some(40));
+        assert_eq!(Arc::strong_count(&allocator), 2);
+        assert_eq!(pool.take(6), None);
+        assert_eq!(pool.take(7), Some(70));
+        assert_eq!(Arc::strong_count(&allocator), 1);
+    }
+
+    #[test]
+    fn handles_out_of_order_and_multiple_lists_per_submission() {
+        let mut pool = CopyListPool::new();
+        pool.push(8, (), 80);
+        pool.push(3, (), 30);
+        pool.push(3, (), 31);
+        let first = pool.take(3).unwrap();
+        let second = pool.take(3).unwrap();
+        assert!(matches!((first, second), (30, 31) | (31, 30)));
+        assert_eq!(pool.take(7), None);
+        assert_eq!(pool.take(8), Some(80));
+    }
+}
 
 /// Keeps `small`, closed and sent ahead of submission `number`, with the
 /// copies it names ([`SMALL_LISTS`]).
@@ -349,13 +454,13 @@ fn keep_small_for(
 /// queue ([`COPY_LISTS`]).
 fn keep_copy(number: u64, (lease, list): Small) {
     lease.closed();
-    COPY_LISTS.lock().unwrap_or_else(|e| e.into_inner()).push((number, Some(lease), list));
+    COPY_LISTS.lock().unwrap_or_else(|e| e.into_inner()).push(number, lease, list);
 }
 
 /// Copy-queue work still needs a fence signal ([`Host::signal_copies`]).
 static COPIES_UNSIGNALLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-// Adapted from VGLALALA/vodka-rdna b6572d08, via iceboerg00/larp-amd
+// Adapted from VGLALALA/gbtheflash-rdna b6572d08, via iceboerg00/gbtheflash-amd
 // be97eb5 (GPL-3.0). Keep the extra ordering opt-in on other adapters.
 fn new_tiles_after_copies(amd: bool, setting: Option<&str>) -> bool {
     match setting.map(str::trim) {
@@ -658,8 +763,8 @@ pub(crate) fn available_commit_headroom() -> Option<u64> {
     ok.then_some(m.ullAvailPageFile)
 }
 
-/// Optional card mirrors only. Adapted from dazacode's VODKA #919
-/// (LarpCity #1162, Kelvaroq 0091/0099). Opt in with a positive MiB
+/// Optional card mirrors only. Adapted from dazacode's GBTHEFLASH #919
+/// (GBTheFlashCity #1162, Kelvaroq 0091/0099). Opt in with a positive MiB
 /// count. A system-only mirror can itself need a CPU snapshot on writes.
 fn host_ram_floor_mb(value: Option<&str>) -> u64 {
     value.and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(0).min(1 << 26)
@@ -808,14 +913,14 @@ pub(crate) fn started() -> u64 {
     STARTED.load(Ordering::Acquire)
 }
 
-/// `LARP_NOTE_BUFFERS=1`: whether host objects of 1 MiB or more are
+/// `GBTHEFLASH_NOTE_BUFFERS=1`: whether host objects of 1 MiB or more are
 /// logged as they are made and as they go ([`note_buffer`], [`note_texture`]).
 fn notes_on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("GBTHEFLASH_NOTE_BUFFERS").is_some_and(|v| v == "1"))
 }
 
-/// `LARP_NOTE_BUFFERS=1`: a log line for each host buffer of 1 MiB or
+/// `GBTHEFLASH_NOTE_BUFFERS=1`: a log line for each host buffer of 1 MiB or
 /// more as it is made (what it is for, its size, its address on the card),
 /// and one as the host destroys it ([`Gone`]), to name the objects whose
 /// memory a fault report's address lay in: the report lists every range
@@ -830,7 +935,7 @@ pub(crate) fn note_buffer(what: &'static str, buffer: &ID3D12Resource, size: u64
     Gone::attach(buffer, what, format!("size={size} at={at:#x}"));
 }
 
-/// `LARP_NOTE_BUFFERS=1`: as [`note_buffer`], for a host texture of 1 MiB
+/// `GBTHEFLASH_NOTE_BUFFERS=1`: as [`note_buffer`], for a host texture of 1 MiB
 /// or more (by the host's allocation size). D3D12 gives a texture no address
 /// on the card: the fault report names its range by the image's size, levels
 /// and format, so its line gives those.
@@ -1702,7 +1807,7 @@ pub fn on_failure(report: fn(&str) -> !) {
 }
 
 /// What the runtime prints with the diagnostics report, after the GPU side's
-/// lines (`larp-hle`: the storage module's counts, the settings
+/// lines (`gbtheflash-hle`: the storage module's counts, the settings
 /// manager's update), in the order they were added.
 static ON_REPORT: Mutex<Vec<fn()>> = Mutex::new(Vec::new());
 
@@ -1712,7 +1817,7 @@ pub fn on_report(report: fn()) {
 }
 
 /// What the runtime prints with each report in every build, release too
-/// (`larp-hle` gameinput's line).
+/// (`gbtheflash-hle` gameinput's line).
 static ON_EVERY_REPORT: OnceLock<fn()> = OnceLock::new();
 
 /// Sets what the runtime prints with each report, in every build.
@@ -1721,7 +1826,7 @@ pub fn on_every_report(report: fn()) {
 }
 
 /// What each of the layer's threads that does a frame's work beside the
-/// title's threads calls first (`larp-hle`'s placement: binds it where
+/// title's threads calls first (`gbtheflash-hle`'s placement: binds it where
 /// the title's threads run).
 static ON_FRAME_THREAD: OnceLock<fn()> = OnceLock::new();
 
@@ -1788,7 +1893,7 @@ pub(crate) fn disable_thread_power_throttling() {
     }
 }
 
-/// Per-frame microsecond breakdown slots for hitch diagnostics (`LARP_HITCH_MS`).
+/// Per-frame microsecond breakdown slots for hitch diagnostics (`GBTHEFLASH_HITCH_MS`).
 pub(crate) const HITCH_PRESENT: usize = 0;
 pub(crate) const HITCH_DLSSFG: usize = 1;
 pub(crate) const HITCH_PREP: usize = 2;
@@ -1832,7 +1937,7 @@ pub(crate) fn frame_thread() {
 }
 
 /// Ends the run on a host GPU failure: what failed, the removal reason and
-/// the debug layer's first error, if any (`LARP_D3D12_DEBUG=1` names
+/// the debug layer's first error, if any (`GBTHEFLASH_D3D12_DEBUG=1` names
 /// the command, on a D3D12 that has the layer).
 pub(crate) fn fail(what: std::fmt::Arguments) -> ! {
     let mut text = what.to_string();
@@ -2135,6 +2240,10 @@ fn checked_device(
         // NVIDIA's interposers and profile must be ready before its device.
         static PREPARE: std::sync::Once = std::sync::Once::new();
         PREPARE.call_once(|| {
+            if usage == HostUse::Gameplay {
+                crate::streamline::load_mfg_unlocker();
+                crate::streamline::load_dlss_int8();
+            }
             #[cfg(feature = "aftermath")]
             crate::aftermath::enable();
             crate::nvprofile::apply();
@@ -2297,7 +2406,7 @@ fn create(usage: HostUse) -> Result<Host, DeviceFailure> {
                 Ok(()) => layer.iter().for_each(|l| l.EnableDebugLayer()),
                 Err(e) => tracing::warn!(error = %e, "D3D12 debug layer: not available (GBTHEFLASH_D3D12_DEBUG)"),
             }
-            // GPU-based validation (`LARP_D3D12_GBV`): out-of-range
+            // GPU-based validation (`GBTHEFLASH_D3D12_GBV`): out-of-range
             // descriptor heap indices and the like become messages naming
             // the command instead of page faults. Without state tracking
             // (directly indexed textures are not transitioned).
@@ -2346,7 +2455,7 @@ fn create(usage: HostUse) -> Result<Host, DeviceFailure> {
         let amd = desc.VendorId == 0x1002;
         let rdna2 = amd && gbtheflash_shader::emit::rdna2_device(desc.DeviceId);
         // Set these before any worker, heap probe, or translation cache key
-        // is made (vodka-rdna 830c64b, 48f5910). The console DXGI shim
+        // is made (gbtheflash-rdna 830c64b, 48f5910). The console DXGI shim
         // always reports AMD and is not the host's adapter.
         gbtheflash_shader::emit::set_host_nvidia(nvidia);
         gbtheflash_shader::emit::set_host_amd(amd);
@@ -2447,7 +2556,7 @@ fn create(usage: HostUse) -> Result<Host, DeviceFailure> {
             );
         }
         tracing::info!("host device: D3D12 device made");
-        // Before anything else has a static sampler (larpcity/larp #1858 + #3431).
+        // Before anything else has a static sampler (gbtheflashcity/gbtheflash #1858 + #3431).
         crate::pipeline::samplers::prime(&device);
         Ok(Host {
             device,
@@ -2613,7 +2722,7 @@ pub(crate) struct HostList {
     /// (`crate::barriers`): cast once when the list is made.
     pub(crate) list7: ID3D12GraphicsCommandList7,
     /// True when this host list is backed by a `D3D12_COMMAND_LIST_TYPE_COMPUTE`
-    /// allocator (`LARP_ASYNC_COMPUTE=1`).
+    /// allocator (`GBTHEFLASH_ASYNC_COMPUTE=1`).
     pub(crate) compute: bool,
     /// Work for submission time, in recorded order.
     deferred: Mutex<Deferred>,
@@ -2698,7 +2807,7 @@ pub(crate) struct HostList {
     /// Whether this list recorded ray-tracing traversal reads (`rt::structure`
     /// or `rt::heap_structures`) or acceleration-structure/positions writes
     /// (`rt::record_jobs` or `rt::copied`), for cross-queue ordering in [`Touch`]
-    /// (larp #5507).
+    /// (gbtheflash #5507).
     rt_read: std::sync::atomic::AtomicBool,
     rt_write: std::sync::atomic::AtomicBool,
     /// What the title's list holds that this host list does not show, as
@@ -2734,7 +2843,7 @@ pub(crate) struct HostList {
     /// at `ExecuteCommandLists` (`Host::submit`).
     gpu_work: std::sync::atomic::AtomicU8,
     /// What depth/twin copies made equal on this list when `gpu_work` is
-    /// GPU_TWIN_SYNCED (tracks up to 8 concurrent pairs under `LARP_TWIN_VERSIONING`).
+    /// GPU_TWIN_SYNCED (tracks up to 8 concurrent pairs under `GBTHEFLASH_TWIN_VERSIONING`).
     synced_twin: Mutex<TwinSyncTracker>,
     /// Title barriers can be replayed on a submission prelude when the
     /// list only records barriers and no depth-twin work or other commands.
@@ -2760,7 +2869,7 @@ pub(crate) struct HostList {
     /// (for device-removed data without marker texts), with the host GPU
     /// range a copy reads.
     notes: Mutex<Vec<Note>>,
-    /// With `LARP_GPU_TIMING`: a GPU timestamp before each noted command
+    /// With `GBTHEFLASH_GPU_TIMING`: a GPU timestamp before each noted command
     /// and at the end, and where they are read back.
     #[cfg(feature = "diagnostics")]
     stamps: OnceLock<Option<(ID3D12QueryHeap, ID3D12Resource)>>,
@@ -3341,7 +3450,7 @@ fn record_twin_copy(
     true
 }
 
-/// Whether device-removed data is on (`LARP_D3D12_DRED`, in every
+/// Whether device-removed data is on (`GBTHEFLASH_D3D12_DRED`, in every
 /// build): the runtime keeps each list's commands by kind and how far the
 /// card came in it, and names what a faulting address lies in. A diagnostics
 /// build notes every command for it ([`HostList::note_op`]); a build
@@ -3358,7 +3467,7 @@ pub(crate) fn dred_on() -> bool {
 
 /// Hardware DRED (auto-breadcrumbs + page-fault allocation data + resource
 /// names) without disabling `fold_barriers` / `can_park` or emitting markers:
-/// enabled by either `LARP_D3D12_DRED=1` or `LARP_D3D12_DRED=hw`.
+/// enabled by either `GBTHEFLASH_D3D12_DRED=1` or `GBTHEFLASH_D3D12_DRED=hw`.
 pub(crate) fn dred_hw_on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("GBTHEFLASH_D3D12_DRED").is_some())
@@ -3385,8 +3494,8 @@ static GATHER_ASKED: [std::sync::atomic::AtomicU64; 2] = [const { std::sync::ato
 static CLAMP_NOTES: [std::sync::atomic::AtomicU64; 2] = [const { std::sync::atomic::AtomicU64::new(0) }; 2];
 
 /// Whether each list of a submission runs and is timed on its own, slow
-/// ones logged with their commands (`LARP_GPU_TIMING`, diagnostics
-/// builds; the commands are noted with `LARP_D3D12_DRED` on).
+/// ones logged with their commands (`GBTHEFLASH_GPU_TIMING`, diagnostics
+/// builds; the commands are noted with `GBTHEFLASH_D3D12_DRED` on).
 #[cfg(feature = "diagnostics")]
 fn timing() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
@@ -3435,7 +3544,7 @@ pub(crate) fn heap_kind(resource: &ID3D12Resource) -> String {
 /// Whether host objects are named: with device-removed data on, whose
 /// report names the allocations a page fault hit; with NVIDIA's Aftermath
 /// on (`crate::aftermath`, a build with the `aftermath` feature), whose dump names the resource a faulting
-/// address lay in, alive or destroyed; or with `LARP_NAME_OBJECTS` set
+/// address lay in, alive or destroyed; or with `GBTHEFLASH_NAME_OBJECTS` set
 /// (in every build), for a report taken outside the program: the same dump
 /// through Nsight's crash-dump monitor (under vkd3d-proton the names reach
 /// the driver only with `debug_utils` in `VKD3D_CONFIG`).
@@ -4583,7 +4692,7 @@ struct CardPlan {
 }
 
 /// One dispatch of CARD_COMPARE_WIDE and, when enabled, CARD_FETCH.
-/// Only GPU work is joined (Xyzstk, larpcity/larp#3392). Each CardRange
+/// Only GPU work is joined (Xyzstk, gbtheflashcity/gbtheflash#3392). Each CardRange
 /// still lands just its own bytes, even when it shares a flag and ticket.
 struct CardCompare {
     /// Index of the first CardRange for this shadow in the plan.
@@ -5014,7 +5123,7 @@ impl Drop for Deferred {
 }
 
 /// Whether a queue's submissions go to the card without a wait for each:
-/// always but in the timing run (`LARP_GPU_TIMING`, which waits for
+/// always but in the timing run (`GBTHEFLASH_GPU_TIMING`, which waits for
 /// every list on its own).
 ///
 /// Every submission was prepared, sent, waited for and copied back before
@@ -5658,7 +5767,7 @@ struct Touch {
     /// The host copies the fills of [`fill_late`] read in the preludes.
     fills: FastSet<usize>,
     /// Whether any list in this submission read or wrote host ray-tracing
-    /// acceleration structures / positions pools (larp #5507).
+    /// acceleration structures / positions pools (gbtheflash #5507).
     rt_read: bool,
     rt_write: bool,
     /// The value of its host queue's fence signalled last before its
@@ -5831,7 +5940,7 @@ fn meet(a: &Touch, b: &Touch) -> Shared {
     }
     // Order cross-queue ray-tracing structure/positions writes against any RT
     // read or write on the other queue (non-RT compute still overlaps freely;
-    // larp #5507).
+    // gbtheflash #5507).
     if (a.rt_write && (b.rt_read || b.rt_write)) || (b.rt_write && a.rt_read) {
         s.order = true;
     }
@@ -6115,7 +6224,7 @@ impl ReadSettle {
             for step in &list.deferred().copies {
                 if before.is_none()
                     && let Some(item) = CardStep::of(0, 0, step)
-                    && blocked_by(&written, &by_copy, &[item], false).is_some()
+                    && PLANNED.with(|p| blocked_by_steps(&written, &by_copy, &[item], &p.borrow()).is_some())
                 {
                     before = Some(total);
                     read_first(step, &written, &by_copy);
@@ -7838,10 +7947,10 @@ impl Drop for MmcssGuard {
     }
 }
 
-/// Elevates the current worker thread (`larp-relay` / `larp-land`): defaults
+/// Elevates the current worker thread (`gbtheflash-relay` / `gbtheflash-land`): defaults
 /// to `THREAD_PRIORITY_ABOVE_NORMAL` on all CPUs to avoid Windows MMCSS
 /// real-time priority inversions (especially on hybrid P+E CPUs; credit:
-/// Xmarc / @recompdev). Set `LARP_MMCSS_RELAY=1` to opt into `avrt.dll`
+/// Xmarc / @recompdev). Set `GBTHEFLASH_MMCSS_RELAY=1` to opt into `avrt.dll`
 /// MMCSS `"Games"` registration.
 fn boost_mmcss_games() -> MmcssGuard {
     static USE_MMCSS: OnceLock<bool> = OnceLock::new();
@@ -8474,6 +8583,28 @@ fn declared_writes(runs: &[&HostList], writes: &[(usize, usize)]) -> Vec<Declare
 /// ([`late`]) did not, at any stage: the flights' lists were settled
 /// without it, so the title read a buffer nobody wrote, as before read-backs
 /// were made (the exposure metering's two small float targets, every frame).
+/// Rows can be copied together only when both the D3D12 footprint and the
+/// title's destination are tightly packed. Keep padded rows on the row path.
+fn contiguous_readback_bytes(row: usize, rows: usize, pitch: usize) -> Option<usize> {
+    (rows > 1 && row == pitch && row % 256 == 0)
+        .then(|| row.checked_mul(rows))
+        .flatten()
+}
+
+#[cfg(test)]
+mod readback_layout_tests {
+    use super::contiguous_readback_bytes;
+
+    #[test]
+    fn copies_only_tightly_packed_rows_together() {
+        assert_eq!(contiguous_readback_bytes(512, 4, 512), Some(2048));
+        assert_eq!(contiguous_readback_bytes(513, 4, 513), None);
+        assert_eq!(contiguous_readback_bytes(512, 4, 768), None);
+        assert_eq!(contiguous_readback_bytes(512, 1, 512), None);
+        assert_eq!(contiguous_readback_bytes(usize::MAX & !255, 2, usize::MAX & !255), None);
+    }
+}
+
 fn read_backs(list: &HostList) {
     #[cfg(feature = "replay")]
     crate::sharpen::replay::record::land(list);
@@ -8504,8 +8635,12 @@ fn read_backs(list: &HostList) {
         unsafe {
             if buffer.Map(0, None, Some(&mut data)).is_ok() && !data.is_null() {
                 let from = data.cast::<u8>().cast_const();
-                for line in 0..*rows {
-                    std::ptr::copy_nonoverlapping(from.add(line * row.next_multiple_of(256)), (*at as *mut u8).add(line * pitch), *row);
+                if let Some(bytes) = contiguous_readback_bytes(*row, *rows, *pitch) {
+                    std::ptr::copy_nonoverlapping(from, *at as *mut u8, bytes);
+                } else {
+                    for line in 0..*rows {
+                        std::ptr::copy_nonoverlapping(from.add(line * row.next_multiple_of(256)), (*at as *mut u8).add(line * pitch), *row);
+                    }
                 }
                 buffer.Unmap(0, None);
             }
@@ -8560,7 +8695,7 @@ fn hand_back(back: &[Declared]) {
 /// Whether pre-submission helper lists on `GRAPHICS` (`object_send`,
 /// `texture_drain`, `mips_send`, `readback_up`) coalesce into the submission's
 /// `ExecuteCommandLists` batch instead of submitting separate
-/// `ExecuteCommandLists` calls (`LARP_COALESCE_SENDS`: default on; set `0`/`off` to disable).
+/// `ExecuteCommandLists` calls (`GBTHEFLASH_COALESCE_SENDS`: default on; set `0`/`off` to disable).
 fn coalesce_sends() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
@@ -9422,11 +9557,7 @@ impl Host {
         let finished = FINISHED.load(Ordering::Acquire);
         let kept = {
             let mut pool = COPY_LISTS.lock().unwrap_or_else(|e| e.into_inner());
-            // Those whose submission has finished give their allocators back.
-            for (_, lease, _) in pool.iter_mut().filter(|(n, ..)| *n <= finished) {
-                *lease = None;
-            }
-            pool.iter().position(|(n, ..)| *n <= finished).map(|i| pool.swap_remove(i).2)
+            pool.take(finished)
         };
         let list = match kept {
             Some(list) => list,
@@ -9480,7 +9611,7 @@ impl Host {
         for (dst, _) in zeros { retire(dst); }
         COPY_COUNTS[COPY_LIST_COUNT].fetch_add(1, Ordering::Relaxed);
         COPIES_UNSIGNALLED.store(true, Ordering::Relaxed);
-        // gbtheflash has direct graphics prelude sends as well as coalesced
+        // PortGB has direct graphics prelude sends as well as coalesced
         // sends. Put graphics behind these clears immediately; the title
         // submission on either queue waits again before actual execution.
         self.behind_copies(crate::queues::GRAPHICS);
@@ -9775,14 +9906,14 @@ impl Host {
             keep_small(number, (lease, list), Vec::new());
         }
         // Until this submission has finished (it is counted started).
-        // Each arena buffer once: uploads share them (larpcity/larp#5399).
+        // Each arena buffer once: uploads share them (gbtheflashcity/gbtheflash#5399).
         retire_unique_upload_buffers(
             drained.uploads.into_iter().filter_map(|upload| upload.buffer()),
         );
         for handle in drained.mirrors {
             crate::descriptor::remake(handle, crate::descriptor::host::By::Drain);
         }
-        // (`LARP_FILLED_LEVELS`) Slots whose texture's first level with bytes changed.
+        // (`GBTHEFLASH_FILLED_LEVELS`) Slots whose texture's first level with bytes changed.
         for handle in drained.remakes {
             crate::descriptor::remake(handle, crate::descriptor::host::By::Drain);
         }
@@ -9819,7 +9950,7 @@ impl Host {
             texture: ID3D12Resource,
             state: D3D12_RESOURCE_STATES,
         }
-        // Keep the Arc pointer identity used by the batch index (larpcity #4404).
+        // Keep the Arc pointer identity used by the batch index (gbtheflashcity #4404).
         fn find(
             seen: &mut Vec<Seen>,
             seen_idx: &mut FastMap<usize, usize>,
@@ -10116,7 +10247,7 @@ impl Host {
         }
         keep_small(number, (lease, list), Vec::new());
         // Until this submission has finished (it is counted started).
-        // Each arena buffer once: uploads share them (larpcity/larp#5399).
+        // Each arena buffer once: uploads share them (gbtheflashcity/gbtheflash#5399).
         retire_unique_upload_buffers(buffers);
         // The GPU detiles' scratch outputs, each arena once: the hold beside
         // each buffer keeps its arena alive until this
@@ -11787,6 +11918,32 @@ impl Host {
         Some(f(&flights, waited))
     }
 
+    /// Find the newest flight and whether any live flight names the resource.
+    /// Unlike `flights`, this does not build every flight's touch set before
+    /// the first match. A missing touch set remains a conservative match.
+    fn send_dependency(&self, of: usize, touches: impl Fn(&Touch) -> bool) -> Option<(u64, bool)> {
+        let latest = self.signalled[of].load(Ordering::Acquire);
+        if latest == 0 {
+            return None;
+        }
+        // SAFETY: a plain query.
+        let done = unsafe { self.fences[of].GetCompletedValue() };
+        if latest <= done {
+            return None;
+        }
+        let waited = self.waited.lock().unwrap_or_else(|e| e.into_inner())[crate::queues::other(of)];
+        let floor = done.max(waited);
+        if latest <= floor {
+            return None;
+        }
+        let line = line();
+        let live = line.line.iter().rev().filter_map(|item| match item {
+            Late::Run(flight) if flight.queue == of && flight.fence > floor => Some((flight.fence, flight)),
+            _ => None,
+        });
+        newest_and_any(live, |flight| flight.touch_ref().is_none_or(&touches))
+    }
+
     /// Before a send of the layer's to the graphics queue (title bytes,
     /// textures, tile mappings, copies on the card): behind every compute
     /// flight in the air, as what the title's shaders read through views
@@ -11796,12 +11953,7 @@ impl Host {
     /// marked for the compute queue's lists ([`Host::sends_signal`]).
     fn graphics_send(&self, kind: usize, touches: impl Fn(&Touch) -> bool) {
         self.sends_made.store(true, Ordering::Relaxed);
-        let decided = self.flights(crate::queues::COMPUTE, 0, |flights, waited| {
-            let live = |fence| fence > waited;
-            let latest = flights.iter().rev().find(|f| live(f.0))?.0;
-            Some((latest, flights.iter().any(|(fence, t)| live(*fence) && t.is_none_or(&touches))))
-        });
-        if let Some(Some((latest, named))) = decided {
+        if let Some((latest, named)) = self.send_dependency(crate::queues::COMPUTE, touches) {
             let why = if named { crate::queues::WHY_SEND } else { crate::queues::WHY_UNTOLD };
             if self.order(crate::queues::GRAPHICS, latest, why) && !named {
                 crate::queues::untold_send(kind);
@@ -11840,7 +11992,7 @@ impl Host {
     /// that holds nothing of the tiles may still read or write them there.
     /// Even a new mapping can race a copy to another chunk of the same
     /// resource (D3D12 message 1047). Order these on AMD by default, with
-    /// `LARP_TILES_AFTER_COPIES=0` or `1` overriding new mappings only.
+    /// `GBTHEFLASH_TILES_AFTER_COPIES=0` or `1` overriding new mappings only.
     /// Under the submission lock, publish prior copies before the graphics
     /// wait. Only after the mapping can a later copy wait on its tile fence.
     /// Every compute submission goes behind the send ([`Host::sends_signal`]).
@@ -12747,7 +12899,7 @@ impl Host {
         if crate::heapfeed::queued() {
             self.heap_send(this_submission, prelude_sends.as_mut());
         }
-        // `LARP_HEAP_DIRECT` / `LARP_OBJECT_DIRECT`: past the last take of
+        // `GBTHEFLASH_HEAP_DIRECT` / `GBTHEFLASH_OBJECT_DIRECT`: past the last take of
         // queued heap copies and object uploads, cut this submission so writes
         // in place decided before it land before the GPU sees it.
         crate::heapfeed::cut(this_submission);
@@ -12762,7 +12914,7 @@ impl Host {
         // graphics queue ahead of them.
         crate::sparse::send(self);
         // Tile mappings of the alias pool's reserved copies (`crate::poolheap`),
-        // likewise ahead of the lists (larpcity/larp#5693).
+        // likewise ahead of the lists (gbtheflashcity/gbtheflash#5693).
         crate::poolheap::send(self);
         crate::submitzones::to(crate::submitzones::Place::CardBefore);
         let back = declared_writes(runs, &copies.writes);
@@ -12928,7 +13080,7 @@ impl Host {
             working(was_working);
             return Some((submitted, sent));
         }
-        // Diagnostics: each list on its own, timed (`LARP_GPU_TIMING`).
+        // Diagnostics: each list on its own, timed (`GBTHEFLASH_GPU_TIMING`).
         #[cfg(feature = "diagnostics")]
         let groups: Vec<&[Option<ID3D12CommandList>]> = if let Some(firsts) = &firsts {
             firsts
@@ -13146,7 +13298,7 @@ impl Host {
         None
     }
 
-    /// With `LARP_D3D12_DRED`: the faulting address and the allocations
+    /// With `GBTHEFLASH_D3D12_DRED`: the faulting address and the allocations
     /// it lies in (by the names we give them) or the title memory copy just
     /// below it; for each list that did not finish, the command it stopped
     /// at and what the draws and dispatches in flight there run (the whole
@@ -13857,7 +14009,7 @@ impl HostList {
     }
 
     /// Invalidates tracked depth/twin sync proofs touching `tex_raw` while
-    /// preserving synchronized proofs of unrelated depth/twin pairs (`LARP_TWIN_VERSIONING`).
+    /// preserving synchronized proofs of unrelated depth/twin pairs (`GBTHEFLASH_TWIN_VERSIONING`).
     pub(crate) fn invalidate_twin_for(&self, tex_raw: usize) {
         if !self.has_dirty(DIRTY_SYNCED_TWIN) {
             return;
@@ -15763,7 +15915,7 @@ struct Gathered {
     to: usize,
     /// The ranges to bring up to date exactly (`Step::Exact`).
     exact: Vec<(usize, usize)>,
-    /// With `LARP_ASK_WHY=1`: the plain refreshes (address, bytes, who
+    /// With `GBTHEFLASH_ASK_WHY=1`: the plain refreshes (address, bytes, who
     /// asked) and the exact ones (`crate::askwhy`), in order.
     #[cfg(feature = "diagnostics")]
     members: Vec<(usize, usize, Ask)>,
@@ -16155,7 +16307,7 @@ fn flights_of(line: &Line) -> Vec<&Flight> {
 /// pipelines (the title's programs it binds, and of the layer's own passes
 /// the host ray-tracing builds and position copies) and, for the
 /// first `noted` flights in a diagnostics build, the commands it noted
-/// (`LARP_D3D12_DRED`). `what` heads every line; `error` says them as
+/// (`GBTHEFLASH_D3D12_DRED`). `what` heads every line; `error` says them as
 /// errors, else as warnings.
 fn say_flights(flights: &[&Flight], what: &str, noted: usize, error: bool) {
     macro_rules! say {
@@ -16598,7 +16750,7 @@ pub(crate) fn present_flags() -> DXGI_PRESENT {
     if TEARING.load(Ordering::Relaxed) { DXGI_PRESENT_ALLOW_TEARING } else { DXGI_PRESENT(0) }
 }
 
-/// Whether explicit VSync (`LARP_VSYNC=1`) was requested.
+/// Whether explicit VSync (`GBTHEFLASH_VSYNC=1`) was requested.
 pub(crate) fn vsync_requested() -> bool {
     static VSYNC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *VSYNC.get_or_init(|| {
@@ -16609,7 +16761,7 @@ pub(crate) fn vsync_requested() -> bool {
 }
 
 /// Resolved `(sync_interval, flags)` for `IDXGISwapChain::Present`.
-/// When `LARP_VSYNC=1`, uses `Present(1, 0)` on plain/FSR/XeSS paths and on
+/// When `GBTHEFLASH_VSYNC=1`, uses `Present(1, 0)` on plain/FSR/XeSS paths and on
 /// Streamline DLSS-G when `is_vsync_support_available` is supported (falling
 /// back to `Present(0, 0)` if Streamline explicitly reports VSync unsupported).
 pub(crate) fn present_params() -> (u32, DXGI_PRESENT) {
@@ -16632,6 +16784,46 @@ pub(crate) fn present_params() -> (u32, DXGI_PRESENT) {
     (0, present_flags())
 }
 
+fn present_vblanks(hwnd: HWND, sync: u32, flags: DXGI_PRESENT, generating: bool) -> u32 {
+    let presenting = vblanks::Presenting {
+        vsync: sync == 1,
+        tearing: flags.contains(DXGI_PRESENT_ALLOW_TEARING),
+        generating: generating || crate::dlssfg::dlss_wanted() || crate::dlssfg::running().is_some(),
+        warping: crate::framewarp::active(),
+        cap_pacing: !crate::frame::adaptive_holding(),
+    };
+    let interval = std::time::Duration::from_micros(u64::from(crate::frame::interval_us()));
+    let held = vblanks::held(
+        presenting,
+        || crate::outputrate::exact_refresh(hwnd.0 as usize),
+        || interval,
+    );
+    crate::frame::hold_to_vblanks(held.map(|(k, refresh)| vblanks::hold_period(refresh, k)));
+    let k = held.map_or(1, |(k, _)| k);
+    vblanks::say(k, held.map(|(_, refresh)| refresh), interval);
+    k
+}
+
+fn drain_flips(swap_chain: &IDXGISwapChain3, vblanks: u32) {
+    let mut output = None;
+    // SAFETY: the presenter owns the live swap chain during this bounded wait.
+    unsafe {
+        vblanks::drain_flips(
+            vblanks,
+            || {
+                let presents = swap_chain.GetLastPresentCount().ok()?;
+                let mut stats = DXGI_FRAME_STATISTICS::default();
+                swap_chain.GetFrameStatistics(&mut stats).ok()?;
+                Some(presents.wrapping_sub(stats.PresentCount))
+            },
+            || {
+                output.get_or_insert_with(|| swap_chain.GetContainingOutput().ok())
+                    .as_ref().is_some_and(|output: &IDXGIOutput| output.WaitForVBlank().is_ok())
+            },
+        );
+    }
+}
+
 struct Presenter {
     swap_chain: IDXGISwapChain3,
     width: u32,
@@ -16646,7 +16838,7 @@ struct Presenter {
     meter: Meter,
 }
 
-/// The profiler's plots (`larp_tracy`), at each present: the frame's
+/// The profiler's plots (`gbtheflash_tracy`), at each present: the frame's
 /// time and its share of counters, some of which the lines below take
 /// every second (`Second`) or every five (`Lines`, diagnostics builds).
 /// Each is read at every present and the difference plotted; a counter
@@ -17425,19 +17617,7 @@ impl Host {
         // the Series S 4K UI, are sampled at that size when composed.
         let scene_size = [desc.Width as u32, desc.Height];
         SCENE_SIZE.store((u64::from(scene_size[0]) << 32) | u64::from(scene_size[1]), Ordering::Release);
-        let requested = PRESENTATION_REQUEST.load(Ordering::Acquire);
-        let mut size = presentation_size(scene_size, requested);
-        // XeSS FG owns its swap chain and requires the tagged scene at its size.
-        // Scaling requires a shader-readable source and a working compositor.
-        if size != scene_size && (crate::xefg::presents()
-            || (desc.Flags & D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE).0 != 0
-            || !crate::planes::scaling_ready(self, format)) {
-            static SAID: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-            if !SAID.swap(true, Ordering::Relaxed) {
-                tracing::warn!(?scene_size, ?size, "presentation scaling unavailable; following the scene");
-            }
-            size = scene_size;
-        }
+        let size = scene_size;
         let [width, height] = size;
         if !over.is_empty() {
             static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -17701,13 +17881,18 @@ impl Host {
                 if xefg {
                     crate::xefg::before_present();
                 }
-                let (sync_interval, flags) = present_params();
+                let (base, flags) = present_params();
+                let held = present_vblanks(p.hwnd, base, flags, xefg);
+                let sync_interval = vblanks::effective_sync(base, held);
                 let present_t0 = std::time::Instant::now();
                 crate::hdr::refresh_metadata(&p.swap_chain);
                 let result = p.swap_chain.Present(sync_interval, flags);
                 crate::dlssfg::after_streamline_present(result.0 == 0);
                 presented(result);
                 note_hitch_us(HITCH_PRESENT, present_t0.elapsed().as_micros() as u64);
+                if held > 1 && result.0 == 0 && !crate::frame::adaptive_holding() {
+                    drain_flips(&p.swap_chain, held);
+                }
                 if xefg {
                     crate::xefg::after_present();
                 }
@@ -17747,7 +17932,7 @@ impl Host {
             // Streamline's proxy may accept the association without forwarding it.
             #[cfg(windows)]
             let plain = factory.clone();
-            // Intel's XeSS frame generation swap chain when requested (`LARP_XESS_FG=2..4`);
+            // Intel's XeSS frame generation swap chain when requested (`GBTHEFLASH_XESS_FG=2..4`);
             // otherwise Streamline's factory proxy, else our plain swap chain.
             if !crate::xefg::on() {
                 if let Some(proxy) = crate::streamline::upgrade_factory(&factory) {
@@ -17844,7 +18029,7 @@ impl Host {
             // Apply startup window mode asynchronously via PostMessageW to the
             // window thread so we never deadlock the Win32 message loop from
             // the render thread. Defaults to borderless fullscreen unless
-            // windowed was requested via settings or LARP_DISPLAY_MODE.
+            // windowed was requested via settings or GBTHEFLASH_DISPLAY_MODE.
             let asked = DISPLAY_ASKED.load(Ordering::Acquire);
             let env_mode = std::env::var("GBTHEFLASH_DISPLAY_MODE").ok();
             if startup_borderless(asked, env_mode.as_deref()) {
@@ -17985,7 +18170,7 @@ mod window_close_tests {
 }
 
 /// What ends the run when the window the picture is shown in is gone
-/// ([`window_gone`]): the runtime's (`larp-hle` lifecycle: the title
+/// ([`window_gone`]): the runtime's (`gbtheflash-hle` lifecycle: the title
 /// suspended as the console ends it, the pipeline cache saved, the process
 /// terminated).
 static ON_WINDOW_GONE: OnceLock<fn()> = OnceLock::new();
@@ -18187,7 +18372,7 @@ impl Host {
 
     /// Whether the host adapter is an AMD one (VendorId 0x1002): the alias
     /// pool's tiled copies are measured on other cards so far
-    /// (larpcity/larp#5693).
+    /// (gbtheflashcity/gbtheflash#5693).
     pub(crate) fn is_amd(&self) -> bool {
         gbtheflash_shader::emit::host_is_amd()
     }
@@ -18513,7 +18698,7 @@ impl Host {
     }
 
     /// [`Host::owned_title_buffer`]'s buffer reserved, its memory the tiles
-    /// its caller maps (`crate::poolheap::map`) (larpcity/larp#5693).
+    /// its caller maps (`crate::poolheap::map`) (gbtheflashcity/gbtheflash#5693).
     pub(crate) fn owned_title_buffer_reserved(&self, size: u64) -> Option<ID3D12Resource> {
         let device = self.device.cast::<ID3D12Device10>().ok()?;
         let desc = crate::poolheap::buffer_desc(size);
@@ -18578,7 +18763,7 @@ impl Host {
     /// [`Host::uav_buffer_in_heap`] in card memory the CPU maps
     /// (`D3D12_HEAP_TYPE_GPU_UPLOAD`, where the host has it), the buffer
     /// mapped: what the CPU writes there the card reads in place, with no
-    /// copy (`LARP_HEAP_DIRECT=1`, `crate::heapfeed`; LarpCity #5707). `None`
+    /// copy (`GBTHEFLASH_HEAP_DIRECT=1`, `crate::heapfeed`; GBTheFlashCity #5707). `None`
     /// where the host has no such heaps (Windows 11 before 24H2, or no large
     /// BAR), or one could not be made or mapped: the caller then makes the
     /// default one and feeds it through the copy queue.
@@ -18658,7 +18843,7 @@ impl Host {
 
 /// For adapters without device-removed data (the software one): the last
 /// commands each list of the failed submission noted (with
-/// `LARP_D3D12_DRED`).
+/// `GBTHEFLASH_D3D12_DRED`).
 fn last_notes(runs: &[&HostList]) -> String {
     let mut text = String::new();
     for (i, r) in runs.iter().enumerate() {
@@ -18870,7 +19055,7 @@ pub(crate) fn uav_barrier_for(resource: &ID3D12Resource) -> D3D12_RESOURCE_BARRI
     }
 }
 
-/// What the input side (`larp-hle` gameinput's mouse and keyboard) does
+/// What the input side (`gbtheflash-hle` gameinput's mouse and keyboard) does
 /// with a window message: `Some(result)` when it handled it (the procedure
 /// returns that), `None` to go on.
 pub type WindowInput = fn(hwnd: *mut std::ffi::c_void, message: u32, wparam: usize, lparam: isize) -> Option<isize>;
@@ -18882,7 +19067,7 @@ pub fn on_window_input(f: WindowInput) {
     let _ = WINDOW_INPUT.set(f);
 }
 
-/// For the procedure of a window (the title's, through `larp-hle`, or
+/// For the procedure of a window (the title's, through `gbtheflash-hle`, or
 /// ours), after [`alt_enter`]: what the input side made of `message`.
 pub fn window_input(hwnd: *mut std::ffi::c_void, message: u32, wparam: usize, lparam: isize) -> Option<isize> {
     WINDOW_INPUT.get().and_then(|f| f(hwnd, message, wparam, lparam))
@@ -18941,7 +19126,7 @@ const ASKED_WINDOWED: u8 = 1;
 const ASKED_BORDERLESS: u8 = 2;
 
 /// Whether the window should start in borderless fullscreen given any setting
-/// (`DISPLAY_ASKED`) and `LARP_DISPLAY_MODE` environment variable. Defaults to
+/// (`DISPLAY_ASKED`) and `GBTHEFLASH_DISPLAY_MODE` environment variable. Defaults to
 /// borderless fullscreen unless windowed is explicitly requested.
 fn startup_borderless(asked: u8, env_mode: Option<&str>) -> bool {
     match asked {
@@ -18987,7 +19172,7 @@ pub fn display_mode_status() -> String {
     }
 }
 
-/// For the procedure of a window (the title's, through `larp-hle`, or
+/// For the procedure of a window (the title's, through `gbtheflash-hle`, or
 /// ours), before anything else sees `message`: handles our display-mode
 /// message, topmost Z-order maintenance on `WM_ACTIVATE`, and Alt+Enter in
 /// the window the picture is shown in. Returns `true` when `message` was
@@ -19096,7 +19281,10 @@ pub fn alt_enter(hwnd: *mut std::ffi::c_void, message: u32, wparam: usize, lpara
                 }
                 // The title's own procedure may still move the window for these:
                 // fit again once it has.
-                WM_DISPLAYCHANGE | WM_DPICHANGED => post_refit(window),
+                WM_DISPLAYCHANGE | WM_DPICHANGED => {
+                    crate::outputrate::display_changed();
+                    post_refit(window)
+                }
                 WM_WINDOWPOSCHANGED => {
                     use windows::Win32::Graphics::Gdi::{
                         MONITOR_DEFAULTTONEAREST, MonitorFromWindow,
@@ -19154,15 +19342,6 @@ static WINDOWED: Mutex<Option<Windowed>> = Mutex::new(None);
 /// Packed swapchain dimensions `(width << 32) | height` for borderless aspect fitting.
 static SWAPCHAIN_SIZE: AtomicU64 = AtomicU64::new(0);
 static SCENE_SIZE: AtomicU64 = AtomicU64::new(0);
-static PRESENTATION_REQUEST: AtomicU64 = AtomicU64::new(0);
-
-/// Request a DXGI back-buffer size, independently of the title's render size.
-/// Zero follows the title's scene. Changes are applied by the next present.
-pub fn ask_presentation_size(size: Option<(u32, u32)>) {
-    let packed = size.filter(|&(w, h)| w > 0 && h > 0 && w <= 8192 && h <= 8192)
-        .map_or(0, |(w, h)| (u64::from(w) << 32) | u64::from(h));
-    PRESENTATION_REQUEST.store(packed, Ordering::Release);
-}
 
 pub(crate) fn swapchain_size() -> Option<[u32; 2]> {
     let packed = SWAPCHAIN_SIZE.load(Ordering::Acquire);
@@ -19174,9 +19353,6 @@ pub(crate) fn presented_scene_size() -> Option<[u32; 2]> {
     (packed != 0).then_some([(packed >> 32) as u32, packed as u32])
 }
 
-fn presentation_size(scene: [u32; 2], requested: u64) -> [u32; 2] {
-    if requested == 0 { scene } else { [(requested >> 32) as u32, requested as u32] }
-}
 /// Full-monitor black backdrop window behind a letterboxed borderless game window.
 static BACKDROP: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
@@ -19290,11 +19466,11 @@ fn ensure_backdrop() -> Option<HWND> {
 /// monitor ([`Borderless::stays_short`]).
 #[derive(Clone, Copy)]
 struct Borderless {
-    /// `LARP_BORDERLESS_EXACT`: always cover the whole monitor.
+    /// `GBTHEFLASH_BORDERLESS_EXACT`: always cover the whole monitor.
     exact: bool,
-    /// `LARP_BORDERLESS_COMPOSED`: only on request. A window a pixel short
+    /// `GBTHEFLASH_BORDERLESS_COMPOSED`: only on request. A window a pixel short
     /// shows the taskbar along the bottom row and squeezes the frame one row,
-    /// so neither `LARP_NO_TEARING` (flip presents without `ALLOW_TEARING`
+    /// so neither `GBTHEFLASH_NO_TEARING` (flip presents without `ALLOW_TEARING`
     /// never tear, Independent Flip included) nor a swap chain bigger than
     /// the monitor (DWM composes it anyway when it cannot scale it in
     /// hardware) turns it on.
@@ -19706,7 +19882,7 @@ fn opt_flag(name: &str) -> bool {
     })
 }
 
-/// `LARP_TWIN_VERSIONING` (default on): multi-pair depth/twin sync tracking
+/// `GBTHEFLASH_TWIN_VERSIONING` (default on): multi-pair depth/twin sync tracking
 /// and per-resource invalidation so unrelated writes and buffer-only compute
 /// dispatches do not force redundant 4K depth/twin copies.
 pub(crate) fn twin_versioning() -> bool {
@@ -19721,7 +19897,7 @@ pub(crate) fn shadow_pad_elide() -> bool {
 }
 
 /// Tracks up to 8 simultaneously synchronized `(depth, colour)` pairs on a
-/// single command list (`LARP_TWIN_VERSIONING`).
+/// single command list (`GBTHEFLASH_TWIN_VERSIONING`).
 #[derive(Default, Debug, Clone)]
 struct TwinSyncTracker {
     entries: Vec<TwinSync>,
@@ -20925,7 +21101,7 @@ mod borderless_tests {
 }
 
 /// Deduplicates upload buffers by key and sums each unique buffer's width
-/// once (larpcity/larp#5399).
+/// once (gbtheflashcity/gbtheflash#5399).
 fn dedup_buffers_by_key<T>(
     buffers: impl IntoIterator<Item = T>,
     mut key_of: impl FnMut(&T) -> usize,
@@ -20948,7 +21124,7 @@ fn dedup_buffers_by_key<T>(
 /// count its `GetDesc().Width` twice for the reaper budget and drop it
 /// twice. The reaper (`renderopt::reap`) measures every resource it takes, so
 /// one retirement each counts each unique buffer's width once. `retire`
-/// itself is unchanged (larpcity/larp#5399).
+/// itself is unchanged (gbtheflashcity/gbtheflash#5399).
 fn retire_unique_upload_buffers(buffers: impl IntoIterator<Item = ID3D12Resource>) {
     let (unique, _bytes) = dedup_buffers_by_key(
         buffers,

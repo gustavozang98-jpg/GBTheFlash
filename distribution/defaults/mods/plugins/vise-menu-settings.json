@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "ui": {
+    "toggle_vk": 115,
+    "show_telemetry_hud": false,
+    "gamepad_enabled": true,
+    "sound_haptics": true,
+    "language": "pt-BR"
+  },
+  "tuning": {
+    "save_toggles": false,
+    "noclip_hotkey_vk": 0,
+    "freecam_hotkey_vk": 0,
+    "waypoint_tp_hotkey_vk": 0,
+    "heal_hotkey_vk": 0,
+    "firstperson_hotkey_vk": 0
+  },
+  "bookmarks": [],
+  "row_key_bindings": {
+    "enabled": false,
+    "items": []
+  }
+}

@@ -225,7 +225,7 @@ fn tier(device: &ID3D12Device) -> i32 {
         TIER.store(0, Ordering::Relaxed);
         return 0;
     }
-    // `LARP_RT_WHOLE`: the buffers are made whole whatever the device has, for a frame
+    // `GBTHEFLASH_RT_WHOLE`: the buffers are made whole whatever the device has, for a frame
     // capture: a replay builds the structures again in buffers it maps itself, and one of a
     // capture with reserved buffers stopped the card in a structure build (NVIDIA Nsight
     // Graphics 2026.4 under Proton; whether the mappings are why is not shown).

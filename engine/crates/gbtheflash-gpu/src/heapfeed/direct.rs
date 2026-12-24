@@ -1,4 +1,4 @@
-//! `LARP_HEAP_DIRECT` (automatic; LarpCity #5707, after Nipeno's
+//! `GBTHEFLASH_HEAP_DIRECT` (automatic; GBTheFlashCity #5707, after Nipeno's
 //! `RicerBoy/DropItLikeItsHot#289` design): the fed heap's card buffer in
 //! card memory the CPU maps (GPU_UPLOAD, `Shadow::fed_copy`), and an
 //! announcement written into it in place where that is as safe as the
@@ -59,8 +59,8 @@ use std::sync::atomic::{AtomicU64, Ordering::Acquire, Ordering::Relaxed, Orderin
 /// size from address 0.
 const SPAN: usize = 64 << 10;
 
-/// Opt-in CPU-mapped card memory (`LARP_HEAP_DIRECT=1|on|true|auto`;
-/// adapted from VGLALALA/vodka-rdna#79, @ddxsuperman). Defaults off because
+/// Opt-in CPU-mapped card memory (`GBTHEFLASH_HEAP_DIRECT=1|on|true|auto`;
+/// adapted from VGLALALA/gbtheflash-rdna#79, @ddxsuperman). Defaults off because
 /// the parallel `written_sharded` path measured higher mean/1%-low FPS and
 /// lower P95/P99 latency on 6C/12T CPU-bound city runs. Read once.
 pub(crate) fn wanted() -> bool {

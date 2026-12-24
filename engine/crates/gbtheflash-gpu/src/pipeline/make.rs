@@ -51,7 +51,7 @@ const TIER_NO_DEPTH_OTHER: u8 = 3;
 /// Optional predictions are never counted as prior draws.
 const TIER_PREDICTED: u8 = 4;
 
-/// `LARP_PRELOAD_NO_DEPTH` policy for keeping non-async graphics pipelines
+/// `GBTHEFLASH_PRELOAD_NO_DEPTH` policy for keeping non-async graphics pipelines
 /// resident in RAM during startup to eliminate mid-gameplay draw stalls.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum PreloadNoDepthMode {
@@ -1008,14 +1008,14 @@ pub(crate) fn ready(p: &Arc<Pending>) -> Option<&HostPipeline> {
     result?.as_ref()
 }
 
-/// `LARP_WAIT_PIPELINES=1` forces synchronous waits even on depth-tested world
+/// `GBTHEFLASH_WAIT_PIPELINES=1` forces synchronous waits even on depth-tested world
 /// geometry and shadow PSOs (useful for deterministic benchmarks or debugging).
 fn wait_all_graphics() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("GBTHEFLASH_WAIT_PIPELINES").is_some_and(|v| v == "1"))
 }
 
-/// `LARP_QUAD_VARIANT_WAIT=1` restores synchronous waiting on non-lasting quad
+/// `GBTHEFLASH_QUAD_VARIANT_WAIT=1` restores synchronous waiting on non-lasting quad
 /// mask PSO variants (#1640). Off by default so draws fall back to the base PSO
 /// while background workers compile unseen variants.
 fn quad_variant_waits() -> bool {
@@ -1059,7 +1059,7 @@ fn waits_for_all() -> bool {
 /// The title's watchdog heartbeat (0: not known for this build).
 static HEARTBEAT: AtomicUsize = AtomicUsize::new(0);
 
-/// The title's watchdog heartbeat is at `at` (`larp_loader::watchdog_heartbeat`).
+/// The title's watchdog heartbeat is at `at` (`gbtheflash_loader::watchdog_heartbeat`).
 pub(crate) fn feed_watchdog_at(at: usize) {
     HEARTBEAT.store(at, Ordering::Relaxed);
     feeder();
@@ -1067,7 +1067,7 @@ pub(crate) fn feed_watchdog_at(at: usize) {
 
 /// Whether the watchdog is fed for the whole run and not only while a title
 /// thread waits for a pipeline: with GPU-based validation on
-/// (`LARP_D3D12_GBV` with the debug layer; `crate::host`). Validation
+/// (`GBTHEFLASH_D3D12_GBV` with the debug layer; `crate::host`). Validation
 /// patches every shader, a pipeline's first use then takes a third of a
 /// second to a second with no title thread in [`wait_for`], and the
 /// world's first frame outlasts the watchdog's 30 seconds (one run
@@ -1148,8 +1148,9 @@ fn wait_for(p: &Arc<Pending>, frame: u64) {
         }
     }
     let started = Instant::now();
-    let made_here_flag = claim(p);
-    if made_here_flag {
+    let title_claim = claim(p);
+    let made_here_flag = title_claim.is_some();
+    if let Some(_claim) = title_claim {
         let _noted = crate::stall::doing(crate::stall::Doing::PipelineMake, frame);
         make_here(p);
     } else if p.made.get().is_none() {
@@ -1303,7 +1304,7 @@ fn feeder() {
                         || feeds_always())
                 {
                     // SAFETY: the heartbeat of this build of the title
-                    // (`larp_loader::watchdog_heartbeat`), an aligned
+                    // (`gbtheflash_loader::watchdog_heartbeat`), an aligned
                     // 8-byte value in its mapped data; the title only
                     // stores times there and compares them.
                     unsafe { (*(at as *const AtomicU64)).fetch_add(1, Ordering::Relaxed) };
@@ -1377,14 +1378,28 @@ fn bump(p: &Arc<Pending>) {
 /// Takes `p` from the queue for the calling thread to make, if it is queued
 /// and no worker has taken it ([`Queue::pop`] passes it over then); whether
 /// it did.
-fn claim(p: &Pending) -> bool {
-    let _queue = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
+fn claim(p: &Pending) -> Option<TitleClaim> {
+    let mut queue = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
     let state = p.queue_state.load(Ordering::Relaxed);
     if state != QUEUED && state != REQUESTED {
-        return false;
+        return None;
     }
-    p.queue_state.store(MAKING, Ordering::Relaxed);
-    true
+    // Title threads can claim a job before a worker does. Register their
+    // first-use shaders too, so other workers can choose independent work
+    // instead of blocking on the same shader's OnceLock.
+    static NEXT_TITLE_CLAIM: AtomicUsize = AtomicUsize::new(0);
+    let token = usize::MAX - NEXT_TITLE_CLAIM.fetch_add(1, Ordering::Relaxed);
+    queue.begin(token, p);
+    Some(TitleClaim(token))
+}
+
+/// Keeps a title thread's first-use shader claims visible until creation ends.
+struct TitleClaim(usize);
+
+impl Drop for TitleClaim {
+    fn drop(&mut self) {
+        QUEUE.lock().unwrap_or_else(|e| e.into_inner()).done(self.0);
+    }
 }
 
 /// Makes `p` on this thread ([`claim`]ed): counted as a worker counts it,
@@ -1419,7 +1434,7 @@ const LASTING_FRAME: Duration = Duration::from_secs(4);
 /// or dispatch writes would be lost for good: up to [`LASTING_FRAME`] for
 /// all of a frame's such waits together, and what is banked
 /// ([`LASTING_BANK`]), so no frame is held anywhere near the title's watchdog (about 30 s
-/// without its main thread advancing, `larp-loader` `hooks`). A compute
+/// without its main thread advancing, `gbtheflash-loader` `hooks`). A compute
 /// pipeline is waited for, not made here: one can take a driver many
 /// seconds, and a wait can end.
 fn wait_lasting(p: &Arc<Pending>, frame: u64) {
@@ -1456,7 +1471,7 @@ fn wait_lasting(p: &Arc<Pending>, frame: u64) {
         return;
     }
     let started = Instant::now();
-    if !p.computes() && claim(p) {
+    if !p.computes() && let Some(_claim) = claim(p) {
         make_here(p);
     } else {
         bump(p);
@@ -1528,7 +1543,7 @@ pub(crate) fn shared(p: Pending) -> Arc<Pending> {
 }
 
 /// Hands `p` to the workers unless it is queued or made, or one of its
-/// shaders is skipped (`LARP_SKIP_PIPELINES`).
+/// shaders is skipped (`GBTHEFLASH_SKIP_PIPELINES`).
 fn queue(p: &Arc<Pending>) {
     // One made and released already has its blob: its first draw makes it.
     if p.warmed.load(Ordering::Relaxed) {
@@ -1720,7 +1735,7 @@ pub(crate) fn created(p: Pending) -> Arc<Pending> {
 
 /// Quad history names the recorded stages. A shared shader keeps the stage
 /// it was first resolved under, which can differ from this record's stage.
-/// Reuse the completed key only for identical inputs (mlmarcus, LarpCity #2905).
+/// Reuse the completed key only for identical inputs (mlmarcus, GBTheFlashCity #2905).
 fn listed_quad_key<'a>(recorded: &[(&str, String)], p: &'a Pending) -> Cow<'a, str> {
     let names = recorded.iter().map(|(stage, hash)| (*stage, hash.as_str()));
     if names.clone().eq(p.shaders.iter().map(|s| (s.stage, s.hash.as_str()))) {
@@ -1785,7 +1800,7 @@ fn select_lazy(
 /// creations do. Lazy replay uses exact mask history. Optional predictions
 /// add only bounded base keys before loading any shader containers.
 fn listed(lazy: bool, replay_drawn: bool, plan: Predictions) {
-// Reconstructed from the gbtheflash launcher contract. Only reorders records
+// Reconstructed from the PortGB launcher contract. Only reorders records
 // already selected for replay; it does not expand the warmup working set.
 fn prioritize_gb_costly(list: &mut [super::created::Listed]) {
     fn keys(name: &str, width: usize, limit: usize) -> Vec<String> {
@@ -2112,7 +2127,7 @@ fn finished() {
     }
 }
 
-/// `LARP_HIDE_PIPELINE_BANNER`: hides the top-of-screen "Compiling pipelines"
+/// `GBTHEFLASH_HIDE_PIPELINE_BANNER`: hides the top-of-screen "Compiling pipelines"
 /// progress banner while keeping startup holding and background compilation intact.
 fn hide_pipeline_banner() -> bool {
     static HIDE: OnceLock<bool> = OnceLock::new();
@@ -2358,7 +2373,7 @@ fn wait(p: &Pending, frame: u64) {
     let started = Instant::now();
     // (A graphics pipeline takes a driver well under the budget mostly;
     // one made here can take longer, and the frame's budget is spent then.)
-    if !p.computes() && claim(p) {
+    if !p.computes() && let Some(_claim) = claim(p) {
         make_here(p);
     } else {
         until_made(p, left);
@@ -2636,7 +2651,7 @@ impl Queue {
 
     /// The first queued graphics pipeline in `lane` none of whose shaders
     /// another worker is compiling for the first time, within [`GRAPHICS_SCAN`]
-    /// of the front; else the front one (larpcity/larp#4434: -14% cold CPU).
+    /// of the front; else the front one (gbtheflashcity/gbtheflash#4434: -14% cold CPU).
     fn pop_from_graphics(
         lane: &mut VecDeque<Arc<Pending>>,
         compiling: &[(usize, usize)],
@@ -2748,7 +2763,7 @@ fn start(p: &Arc<Pending>, priority: u8) {
 
 /// How many pipeline workers may run concurrently during active gameplay
 /// (`!bulk_building()`): `(logical / 6).clamp(1, 3)` (MiniXS #501 — 2 on 6C/12T),
-/// overrideable via `LARP_IN_WORLD_PIPELINE_WORKERS`.
+/// overrideable via `GBTHEFLASH_IN_WORLD_PIPELINE_WORKERS`.
 fn in_world_worker_cap() -> usize {
     static CAP: OnceLock<usize> = OnceLock::new();
     *CAP.get_or_init(|| {
@@ -2864,7 +2879,7 @@ fn total_ram_gib() -> Option<u64> {
     memory_status().filter(|m| m.ull_total_phys > 0).map(|m| (m.ull_total_phys >> 30).min(16))
 }
 
-// VGLALALA #1161, vodka-rdna #27 and v1.3.0 (#41, #47). The breakable-glass
+// VGLALALA #1161, gbtheflash-rdna #27 and v1.3.0 (#41, #47). The breakable-glass
 // prepass can hang or crash amdxc64 on RDNA 2 and 4. Offline preparation
 // and live creation must skip the same shader even with a cached blob.
 static GLASS: GlassPolicy = GlassPolicy { device: AtomicU32::new(0), asked: OnceLock::new() };
@@ -2954,13 +2969,13 @@ fn default_workers_for(logical: usize, ram_gib: Option<u64>) -> usize {
 
 /// Startup menu-hold burst worker count: up to 100% of logical processors
 /// (capped at 24 and by RAM) while the title waits at its menu; extra workers
-/// past `steady` exit once the hold ends (`larpcity/larp`).
+/// past `steady` exit once the hold ends (`gbtheflashcity/gbtheflash`).
 fn hold_workers_for(logical: usize, ram_gib: Option<u64>) -> usize {
     logical.clamp(2, 24).min(memory_cap(ram_gib)).max(default_workers_for(logical, ram_gib))
 }
 
 // AMD's driver compiler can crash with more than eight jobs in flight
-// (larp #208). Keep explicit overrides and the lower memory caps.
+// (gbtheflash #208). Keep explicit overrides and the lower memory caps.
 fn worker_limits(logical: usize, ram_gib: Option<u64>, asked: Option<usize>, amd: bool) -> (usize, usize) {
     if let Some(n) = asked {
         return (n, n);
@@ -3014,7 +3029,7 @@ fn worker_plan(
     }
 }
 
-/// `LARP_PIPELINE_WORKERS` (or `LARP_PRELOAD_THREADS` / `LARP_PRELOAD_CPU`:
+/// `GBTHEFLASH_PIPELINE_WORKERS` (or `GBTHEFLASH_PRELOAD_THREADS` / `GBTHEFLASH_PRELOAD_CPU`:
 /// `low`, `medium`, `high`, `max`, or a number) overrides both counts.
 fn worker_count() -> WorkerPlan {
     let logical = std::thread::available_parallelism().map_or(4, |n| n.get());
@@ -3180,9 +3195,9 @@ pub(super) fn sync_worker_priority(bulk: bool, current_bulk: &mut Option<bool>) 
     crate::host::background_thread(!bulk);
 }
 
-/// Opt-in driver shader compiler thread throttling (`LARP_THROTTLE_NV_COMPILER=1`).
+/// Opt-in driver shader compiler thread throttling (`GBTHEFLASH_THROTTLE_NV_COMPILER=1`).
 /// Disabled by default: lowering `"D3D Background Thread 0..N"` below `NORMAL`
-/// causes multi-second priority-inversion stalls whenever `larp-list-*` waits
+/// causes multi-second priority-inversion stalls whenever `gbtheflash-list-*` waits
 /// synchronously inside `CreateGraphicsPipelineState`.
 fn sync_driver_compiler_priority(bulk: bool) {
     static ENABLED: OnceLock<bool> = OnceLock::new();
@@ -4131,6 +4146,24 @@ mod tests {
         let normal = Arc::new(Pending::new(base.shaders.clone(), None));
         queue.push(&normal, QUEUED);
         assert!(Arc::ptr_eq(&queue.pop(0).unwrap(), &normal));
+        assert!(queue.compiling.is_empty());
+    }
+
+    #[test]
+    fn title_claims_are_visible_to_graphics_worker_scheduling() {
+        let vertex = test_shader("vertex", "title-vertex");
+        let pixel = test_shader("pixel", "title-pixel");
+        let title = Arc::new(Pending::new(vec![vertex.clone(), pixel], None));
+        let shared = Arc::new(Pending::new(vec![vertex], None));
+        let independent = Arc::new(Pending::new(vec![test_shader("vertex", "other")], None));
+        let mut queue = Queue::new();
+        queue.begin(usize::MAX, &title);
+        queue.push(&shared, QUEUED);
+        queue.push(&independent, QUEUED);
+        assert!(Arc::ptr_eq(&queue.pop(0).unwrap(), &independent));
+        queue.done(usize::MAX);
+        queue.done(0);
+        assert!(Arc::ptr_eq(&queue.pop(0).unwrap(), &shared));
         assert!(queue.compiling.is_empty());
     }
 

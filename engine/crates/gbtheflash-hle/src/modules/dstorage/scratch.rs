@@ -1,5 +1,5 @@
 //! Reuse initialized file and inflate buffers (adapted from eyyun's
-//! larpcity/larp #1544). Archive reads and decoded store hits use the same
+//! gbtheflashcity/gbtheflash #1544). Archive reads and decoded store hits use the same
 //! slot. Both slots together retain at most the old store reader's allowance.
 
 use std::cell::RefCell;

@@ -16,8 +16,8 @@
 //!
 //! So the pair is copied where the view is, right after the prepare
 //! ([`prepared`]), and the build's two reads are pointed at the copy
-//! ([`read`]). The hooks: `apps/larp` `hooks.rs` `rain_height_range`;
-//! their table: `larp_game::hooks::RainHeightRange`.
+//! ([`read`]). The hooks: `apps/gbtheflash` `hooks.rs` `rain_height_range`;
+//! their table: `gbtheflash_game::hooks::RainHeightRange`.
 
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};

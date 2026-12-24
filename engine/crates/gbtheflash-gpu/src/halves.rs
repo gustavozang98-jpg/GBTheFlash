@@ -1,5 +1,5 @@
 //! Buffer views a translated program moves 16-bit halves through as
-//! unsigned integers (`larp_shader::emit::HostShader::half_views`).
+//! unsigned integers (`gbtheflash_shader::emit::HostShader::half_views`).
 //! The translation reads and writes such a view
 //! through an unsigned handle, which an unsigned 16-bit view (the title's
 //! `R16G16B16A16_UINT` and `R16_UINT` buffers) carries as it is. A 16-bit

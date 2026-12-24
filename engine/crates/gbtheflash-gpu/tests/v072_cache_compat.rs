@@ -1,5 +1,5 @@
-//! Release guard for v0.7.2 (eeb86ae). Run after building larp with the release DXC.
-//! Set VODKA_SHADER_REPLACE_DIR to check a staged package instead of the build tree.
+//! Release guard for v0.7.2 (eeb86ae). Run after building gbtheflash with the release DXC.
+//! Set GBTHEFLASH_SHADER_REPLACE_DIR to check a staged package instead of the build tree.
 //! Before building, use `-- --skip shipped_replacements` to check just the source invariants.
 //! A new executable still changes the manifest identity. These checks guard the
 //! formats and key inputs, not actual driver acceptance or a warm launch.
@@ -224,7 +224,7 @@ fn replacement_inputs() {
     );
 }
 
-// larp-gpu has no SHA-256 dependency. Use one batch of the platform's
+// gbtheflash-gpu has no SHA-256 dependency. Use one batch of the platform's
 // checksum tool, with file names passed as data, never as shell code.
 fn sha256(dir: &Path, names: &[String]) -> Vec<String> {
     #[cfg(windows)]
@@ -300,7 +300,7 @@ fn shipped_replacements() {
         ) {
             continue;
         }
-        // apps/larp builds retired shaders too. Only the packager excludes them.
+        // apps/gbtheflash builds retired shaders too. Only the packager excludes them.
         if package.is_none() && RETIRED.contains(&stem) {
             continue;
         }
@@ -326,7 +326,7 @@ fn shipped_replacements() {
     }
 }
 
-// From the published vodka-win64.zip (SHA-256
+// From the published gbtheflash-win64.zip (SHA-256
 // 1409b689d96a380bb0b36298226e581eb538212732ccae8a753325f211e23760).
 const SHA256SUMS: &str = "\
 29a9b3b7e9771f6f13161212b82cc83ec6afad7132f9e17a9f675b0e4d6799e3  002e93a6cc2aa355.compute.dxil

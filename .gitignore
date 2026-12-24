@@ -1,4 +1,5 @@
 .build/
+/Release/
 **/target/
 **/node_modules/
 **/.pnpm-store/
@@ -10,3 +11,4 @@ launcher/src-tauri/gen/
 *.zip
 *.exe
 *.dll
+!distribution/defaults/mods/**/*.dll

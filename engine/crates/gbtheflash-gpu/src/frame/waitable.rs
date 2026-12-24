@@ -1,5 +1,5 @@
 //! Per-thread high-resolution frame waits.
-//! Adapted from VODKA v0.9.0-rc.2, frame.rs (GPL-3.0-or-later).
+//! Adapted from GBTHEFLASH v0.9.0-rc.2, frame.rs (GPL-3.0-or-later).
 
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::sync::{Once, OnceLock};

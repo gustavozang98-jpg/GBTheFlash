@@ -1,0 +1,22 @@
+{
+  "prone": {
+    "key": 226
+  },
+  "cidade-viva": {
+    "interval": 4,
+    "drivers": true,
+    "looks": true
+  },
+  "menu": {
+    "toggle": 115,
+    "gamepad": true,
+    "haptics": true
+  },
+  "living-traffic": {
+    "enabled": true,
+    "master": 0.85,
+    "cap": 1.35,
+    "hud": false,
+    "audio": true
+  }
+}

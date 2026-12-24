@@ -1,6 +1,6 @@
 //! `d3d12_xs.dll`: virtual memory setup, device creation, root signature
 //! serialization. The device and everything it creates live in
-//! `larp-gpu`.
+//! `gbtheflash-gpu`.
 
 use std::ffi::c_void;
 
@@ -44,7 +44,7 @@ pub fn use_shader_cache(dir: std::path::PathBuf) {
 }
 
 pub use gbtheflash_gpu::pipeline::{save_pipeline_cache, stacks_at_stall, wait_until_all_made};
-/// Offline shader cache warming helpers (`larp prepare-shaders`).
+/// Offline shader cache warming helpers (`gbtheflash prepare-shaders`).
 pub use gbtheflash_gpu::shader_cache::{
     prepare_host_for_cache, stats as shader_cache_stats, warm_container,
 };

@@ -1,5 +1,5 @@
 //! DLSS Ray Reconstruction (`NVSDK_NGX_Feature_SuperSamplingDenoising = 13`) in place of
-//! DLSS Super Resolution when `LARP_RR=1` or `settings.ini` enables `ray_reconstruction`.
+//! DLSS Super Resolution when `GBTHEFLASH_RR=1` or `settings.ini` enables `ray_reconstruction`.
 //!
 //! Converts the title's G-buffer targets into linear diffuse albedo (`RGBA16F`),
 //! integrated specular albedo (`RGBA16F`, `EnvBRDFApprox2`), and world-space normals + linear
@@ -403,7 +403,7 @@ pub(crate) fn snapshot_hit(list: &HostList, source: Option<usize>, dimensions: O
     }
 }
 
-/// Whether `LARP_RR_<name>` (or `DARNER_RR_<name>`) turns a part of the
+/// Whether `GBTHEFLASH_RR_<name>` (or `DARNER_RR_<name>`) turns a part of the
 /// guides off: read once, as the environment is the launch's.
 fn turned_off(cell: &OnceLock<bool>, gbtheflash: &str, darner: Option<&str>) -> bool {
     *cell.get_or_init(|| env_flag(gbtheflash).or_else(|| darner.and_then(env_flag)) == Some(false))

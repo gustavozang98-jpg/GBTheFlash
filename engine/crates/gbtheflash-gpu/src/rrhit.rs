@@ -15,7 +15,7 @@
 //! queue execution order and the `REST -> COPY_DEST -> REST` barriers serialize each frame's copy before its
 //! decode even when parallel CPU subrender threads record Frame `N+1` before Frame `N`'s decode.
 //!
-//! Ported from rickestrickster/larp v1.3.0-rr-release (GPL-3.0-or-later, `crates/larp-gpu/src/dlssrr.rs`
+//! Ported from rickestrickster/gbtheflash v1.3.0-rr-release (GPL-3.0-or-later, `crates/gbtheflash-gpu/src/dlssrr.rs`
 //! `snapshot_hit_distance`), its camera and specular motion vector parts left out.
 
 use std::sync::{Mutex, OnceLock};
@@ -36,13 +36,13 @@ pub(crate) const VIEW: (usize, u64) = (1, 16);
 pub(crate) const REFL_CBV: (usize, u64) = (0, 1032);
 /// Its GPU-synchronous camera constant buffer view: second root table, 152 dwords (+608 bytes) in.
 /// Holds 51 `u32` words: row-major RH rotation (`0..16`), projection scale (`16, 21`),
-/// transpose inverse (`32..48`), and world camera position (`48..51`) (verified against Vodka `rr.rs:318-346`).
+/// transpose inverse (`32..48`), and world camera position (`48..51`) (verified against GBTheFlash `rr.rs:318-346`).
 pub(crate) const CAMERA_CBV: (usize, u64) = (1, 152);
 /// Minimum dword count read from [`CAMERA_CBV`].
 pub(crate) const CAMERA_CBV_WORDS: usize = 51;
 /// Scene depth SRV read by the resolve at the selected full-resolution pixel.
 pub(crate) const CAMERA_DEPTH: (usize, u64) = (0, 752);
-/// The pre-spatial reflection filter (`CS_SpatialFilter_Std`) for optional `LARP_RR_HIT_SOURCE=prespatial`.
+/// The pre-spatial reflection filter (`CS_SpatialFilter_Std`) for optional `GBTHEFLASH_RR_HIT_SOURCE=prespatial`.
 pub(crate) const SPATIAL: &str = "63381c3250b287fa";
 /// Pre-spatial raw hit-distance view on `CS_SpatialFilter_Std`: second root table, 56 dwords (+224 bytes) in.
 pub(crate) const PRESPATIAL_VIEW: (usize, u64) = (1, 56);
@@ -62,7 +62,7 @@ const CAMERA_RING: usize = 4;
 /// The snapshot texture's state between copies: compute shader read only (legal on both Direct and Compute lists).
 pub(crate) const REST: D3D12_RESOURCE_STATES = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
 
-/// Where the hit-distance snapshot is captured (`LARP_RR_HIT_SOURCE=postspatial|prespatial`).
+/// Where the hit-distance snapshot is captured (`GBTHEFLASH_RR_HIT_SOURCE=postspatial|prespatial`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum HitSource {
     /// Default: `CS_TemporalResolve2_Opaque_FrameStatistics` (`71883e40620a567a`) `(1, 16)` (`RGBA16F`).
@@ -356,7 +356,7 @@ fn ensure_hit_distance_init() {
     });
 }
 
-/// Returns whether specular hit-distance capture and binding are enabled (`LARP_RR_HIT_DISTANCE`, default `true`).
+/// Returns whether specular hit-distance capture and binding are enabled (`GBTHEFLASH_RR_HIT_DISTANCE`, default `true`).
 pub fn hit_distance_enabled() -> bool {
     ensure_hit_distance_init();
     HIT_DISTANCE_ENABLED.load(Relaxed)
@@ -372,7 +372,7 @@ pub fn set_hit_distance_enabled(enabled: bool) {
     }
 }
 
-/// `LARP_RR_HIT_DISTANCE=0` turns the guide off (on by default while ray reconstruction runs).
+/// `GBTHEFLASH_RR_HIT_DISTANCE=0` turns the guide off (on by default while ray reconstruction runs).
 pub(crate) fn wanted() -> bool {
     hit_distance_enabled()
 }

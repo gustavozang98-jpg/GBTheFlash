@@ -8,13 +8,26 @@ import zipfile
 MAGIC = b"GBTFSETUP0000001"
 OPENNR_SHA256 = "cdfa6c1ec784867182164c7836f324f087b5c9f374d0c9fe46f54999feabf3ed"
 REQUIRED = {
-    "GBTheFlash.exe", "bindings.ini", "gbtheflash.ini", "options.ini",
+    'bin/profiles/1.0.2.1.json', 'bin/profiles/natives.1.0.2.1.json',
+    'portgb.ini', 'GBTheFlash.ico', 'bin/ViceHook.dll', 'bin/ViceHook.ini', 'bin/vise-bundle.json', 'bin/vise.ini', 'bin/vise_core.dll', 'bin/xinput1_4.dll', 'bin/d3dcompiler_47.dll', 'bin/mfg/MFGUnlocker.dll', 'bin/mfg/README.md', 'bin/LICENSE-LivelyNPCs.txt',
+    "GBTheFlash.exe", "bindings.ini", "controls.ini", "gbtheflash.ini", "options.ini", "gbtheflash.ini",
+    "viscord-pt-br.ini",
     "data/7952987A/settings.ini", "bin/gbtheflash-runtime.exe", "bin/runtime.sha256",
+    "bin/portgb-save-runtime.sha256",
     "bin/python/python.exe", "bin/iniciar.py", "bin/perfil_f10.py", "bin/perfil_fidelidade.py",
     "bin/launcher_api.py", "bin/portgb_arquivos.py", "bin/gerenciar_mods.py",
     "bin/perfis_saves.py", "bin/perfil_preferido.py", "bin/controles_launcher.py",
-    "bin/mod_configuracoes.py",
+    "bin/mod_configuracoes.py", "bin/mod-configuracoes.json", "bin/perfil-preferido.json",
     "bin/mod_f10.py", "bin/schema-f10.json",
+    "bin/mods-portgb.json",
+    "bin/plugins/portgb-vise-keys.asi", "bin/plugins/Viscord.asi", "bin/plugins/Viscord.ini",
+    "bin/plugins/vise-luau.asi",
+    "bin/plugins/vise-menu.asi", "bin/plugins/vise-textures.asi", "bin/plugins/vise-vfs.asi",
+    "bin/plugins/Dismemberment.asi", "bin/plugins/spotify_phone.asi", "bin/plugins/vi_radio.asi",
+    "bin/scripts/ProneLab.luau", "bin/scripts/portgb_cidade_viva.luau",
+    "bin/scripts/portgb_living_traffic.luau", "bin/scripts/portgb_population.luau",
+    "bin/scripts/portgb_random_weather.luau", "bin/scripts/spotify_phone.luau",
+    "bin/mods/BriansMarina.dll", "bin/mods/BriansMarina/stream/clients/marina/client.ini",
     "bin/sessao_job.py", "bin/sessao_processos.py", "bin/ultrawide/uw-options.ini",
     "bin/dlss-nr-compat/nvngx_dlssnr.dll", "bin/SDL3.dll", "bin/msvcp140.dll",
     "bin/vcruntime140.dll", "bin/vcruntime140_1.dll",
@@ -63,6 +76,38 @@ def inspect_zip(path, prefix):
             runtime_hash = file_hash(f)
         if z.read(prefix + "bin/runtime.sha256").decode("ascii").strip() != runtime_hash:
             raise ValueError("SHA-256 do runtime inválido.")
+        if z.read(prefix + "bin/portgb-save-runtime.sha256").decode("ascii").strip() != runtime_hash:
+            raise ValueError("Os perfis de jogada não correspondem ao runtime empacotado.")
+        import json
+        with z.open(prefix + "bin/perfil-preferido.json") as f:
+            preferred = json.load(f)
+        preferred_files = preferred.get("files", {})
+        if preferred.get("version") != 1 or not all(
+            key in preferred_files
+            for key in ("picture", "startup", "options", "bindings", "controls", "mod_settings", "menu_settings")
+        ):
+            raise ValueError("Perfil padrão de configurações incompleto.")
+        for key, packaged in (("picture", "data/7952987A/settings.ini"),
+                              ("startup", "gbtheflash.ini"), ("options", "options.ini"),
+                              ("bindings", "bindings.ini"), ("controls", "controls.ini"),
+                              ("mod_settings", "bin/mod-configuracoes.json"),
+                              ("menu_settings", "bin/plugins/vise-menu-settings.json")):
+            if preferred_files[key].lstrip("\ufeff") != z.read(prefix + packaged).decode("utf-8-sig"):
+                raise ValueError(f"Perfil padrão diverge do arquivo empacotado: {key}.")
+        if any(name.startswith(("data/7952987A/saves/", "data/7952987A/perfis-jogadas/"))
+               for name in entries):
+            raise ValueError("O pacote deve começar sem arquivos de jogada.")
+        with z.open(prefix + "bin/mods-portgb.json") as f:
+            defaults = json.load(f)
+        expected_mods = {
+            "prone": True, "cidade-viva": True, "living-traffic": True,
+            "viscord": True, "brians-marina": True, "spotify": True, "weather": True,
+            "dismemberment": True, "menu": True,
+        }
+        if defaults != expected_mods:
+            raise ValueError("Seleção padrão dos mods não corresponde ao perfil PortGB.")
+        if json.loads(preferred_files.get("mods", "{}")) != defaults:
+            raise ValueError("Seleção padrão dos mods diverge do perfil de restauração.")
         with z.open(prefix + "bin/dlss-nr-compat/nvngx_dlssnr.dll") as f:
             if file_hash(f) != OPENNR_SHA256:
                 raise ValueError("SHA-256 de openNR inválido.")

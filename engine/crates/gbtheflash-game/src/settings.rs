@@ -1,5 +1,5 @@
 //! The title's graphics settings the layer offers the player (the
-//! settings file and the menu over the game, `larp_hle::settings`):
+//! settings file and the menu over the game, `gbtheflash_hle::settings`):
 //! where each lies in the title's settings block, its type, the values
 //! offered, and when a change reaches the picture.
 //!
@@ -11,6 +11,14 @@
 
 /// The size of a settings block.
 pub const BLOCK_SIZE: usize = 0x6F8;
+
+/// Recognize the name used by older PortGB profiles for this title setting.
+pub fn canonical_key(key: &str) -> &str {
+    match key {
+        "vehicle_texture_limit" => "vehicle_max_texture_quality",
+        _ => key,
+    }
+}
 
 
 /// How a field is stored.
@@ -29,22 +37,22 @@ pub enum Target {
     /// A field of the title's settings block, at this offset.
     Field { at: usize, kind: Kind },
     /// The render size while an upscaler of ours answers the title's, as
-    /// a part of the output size (`apps/larp` `fsr_render_size`).
+    /// a part of the output size (`apps/gbtheflash` `fsr_render_size`).
     UpscalerScale,
     /// Optional per-backend render scale. 1 = DLSS, 2 = FSR, 3 = XeSS.
     BackendScale(u32),
-    /// The driver's low latency mode (`larp_gpu::reflex`): 0 off, 1 on,
+    /// The driver's low latency mode (`gbtheflash_gpu::reflex`): 0 off, 1 on,
     /// 2 on with boost.
     Reflex,
     /// Experimental NVIDIA Reflex 2 Frame Warp: 0 off (default), 1 on.
     FrameWarp,
     /// The most Frame Warp turns a frame, in degrees
-    /// (`larp_gpu::framewarp::set_reach`).
+    /// (`gbtheflash_gpu::framewarp::set_reach`).
     FrameWarpReach,
-    /// What answers the title's upscaler (`larp_gpu::dlss`): 0 the
+    /// What answers the title's upscaler (`gbtheflash_gpu::dlss`): 0 the
     /// title's own, 1 DLSS, 2 FSR.
     Upscaler,
-    /// The upscaled picture's sharpening (`larp_gpu::sharpen`): 0 off
+    /// The upscaled picture's sharpening (`gbtheflash_gpu::sharpen`): 0 off
     /// to 1.
     Sharpening,
     /// Independent XeSS adjustment, from gentle smoothing to sharpening.
@@ -65,7 +73,7 @@ pub enum Target {
     XessExposure,
     XessVelocity,
     XessJitter,
-    /// Which sharpening filter runs on DLSS and XeSS output (`larp_gpu::sharpen`):
+    /// Which sharpening filter runs on DLSS and XeSS output (`gbtheflash_gpu::sharpen`):
     /// 0 AMD RCAS (default), 1 AMD CAS.
     Sharpener,
     DlssPreset,
@@ -73,7 +81,7 @@ pub enum Target {
     /// DLSS Ray Reconstruction: 0 off, 1 on.
     RayReconstruction,
     /// DLSS 5 neural rendering on the finished picture
-    /// (`larp_gpu::dlss::nr`, experimental): 0 off, 1 on.
+    /// (`gbtheflash_gpu::dlss::nr`, experimental): 0 off, 1 on.
     NeuralRendering,
     /// Optional preset applied by the startup script.
     FidelityProfile,
@@ -84,17 +92,17 @@ pub enum Target {
     NeuralTuning(u8),
     /// Neural rendering look parameter (style, intensity, structure, tone, skin, mask).
     /// The size its model works at, each side as a part of the picture's
-    /// (`larp_gpu::dlss::nr::ask_scale`): 1, 0.75, 0.5 or 0.25.
+    /// (`gbtheflash_gpu::dlss::nr::ask_scale`): 1, 0.75, 0.5 or 0.25.
     NeuralRenderingScale,
     /// The pictures frame generation makes to each of the title's frames
-    /// (`larp_gpu::dlssfg`): 0 none, 1 to 3.
+    /// (`gbtheflash_gpu::dlssfg`): 0 none, 1 to 3.
     FrameGeneration,
-    /// What generates them (`larp_gpu::dlssfg`): 1 DLSS, 2 FSR.
+    /// What generates them (`gbtheflash_gpu::dlssfg`): 1 DLSS, 2 FSR.
     FrameGenerator,
     /// Camera used for frame interpolation, independent of Frame Warp.
     FrameCamera,
     /// The levels below the title's choice every streamed texture is asked
-    /// for (`larp_gpu::cardmem` `ask_texture_drop`): 0 to 2.
+    /// for (`gbtheflash_gpu::cardmem` `ask_texture_drop`): 0 to 2.
     TextureDetail,
     /// The title's first-person camera: 0 off, 1 on.
     FirstPerson,
@@ -107,10 +115,10 @@ pub enum Target {
     /// `width_at`, the height at `height_at`. Its choices' values are
     /// [`size`]'s.
     OutputSize { width_at: usize, height_at: usize },
-    /// How the presentation window is shown (`larp_gpu::ask_display_mode`):
+    /// How the presentation window is shown (`gbtheflash_gpu::ask_display_mode`):
     /// 0 windowed, 1 borderless fullscreen (default; Alt+Enter toggles).
     DisplayMode,
-    /// HDR10 output (`larp_gpu::hdr::ask_hdr`): 0 off (SDR), 1 on (HDR10).
+    /// HDR10 output (`gbtheflash_gpu::hdr::ask_hdr`): 0 off (SDR), 1 on (HDR10).
     Hdr,
     /// Reference white and peak luminance for HDR10, in nits.
     HdrPaperWhite,
@@ -118,16 +126,24 @@ pub enum Target {
     /// Composite draw distance scale (`lod_scale`, `grass_lod`, and inverse
     /// `small_cull_threshold` for `< 100%`) applied dynamically to un-overridden fields.
     DrawScale,
-    /// Live ambient & scenario pedestrian crowd density multiplier (`larp_hle::population`).
+    /// Live ambient & scenario pedestrian crowd density multiplier (`gbtheflash_hle::population`).
     CrowdDensity,
-    /// Live road & parked vehicle traffic density multiplier (`larp_hle::population`).
+    /// Interior scenario density requested through the bundled native bridge.
+    InteriorScenarioDensity,
+    /// Live road vehicle density multiplier (`gbtheflash_hle::population`).
     TrafficDensity,
+    /// Live parked vehicle density, optionally following road traffic.
+    ParkedDensity,
     /// F9 performance overlay size relative to the monitor's text scale.
     PanelScale,
-    /// Independent DXGI presentation size, or zero to follow the scene.
-    PresentationSize,
-    /// Live override of the launcher rain fix. Default follows LARP_RAIN_FIX.
+    /// Live rain fix toggle, enabled by default.
     RainFix,
+    /// Scales the falling rain intensity requested by the rain fix.
+    RainDensity,
+    /// Controls the Random Weather Luau script through the mod manager.
+    RandomWeather,
+    /// PortGB mod setting shared with the local launcher.
+    PortMod(u8),
     /// Experimental early release of completely idle card heaps at startup.
     IdleHeapTrim,
     /// Prioriza o neural interno diante da previsão de pressão de memória.
@@ -138,6 +154,8 @@ pub enum Target {
     DualSenseFeel,
     /// Haptics, speaker, radio and their two gain controls.
     DualSenseAudio(u8),
+    /// Optional external MFG interposer, loaded at startup.
+    MfgUnlocker,
 }
 
 impl Target {
@@ -147,7 +165,6 @@ impl Target {
     pub const fn layer_default(self) -> Option<&'static str> {
         match self {
         Target::Field { .. } | Target::OutputSize { .. } => None,
-            Target::PresentationSize => Some("jogo"),
             Target::Upscaler => Some("DLSS where the card has it, else FSR"),
             Target::UpscalerScale => Some("performance"),
             Target::BackendScale(4) => Some("jogo"),
@@ -170,11 +187,14 @@ impl Target {
             Target::NeuralTuning(1 | 2) => Some("1"),
             Target::NeuralTuning(3) => Some("0"),
             Target::NeuralTuning(4) => Some("-1"),
-    Target::NeuralTuning(6) => Some("75%"),
-    Target::NeuralTuning(7) => Some("90%"),
+    Target::NeuralTuning(6) => Some("0%"),
+    Target::NeuralTuning(7) => Some("0%"),
     Target::NeuralTuning(8) => Some("on"),
+            Target::NeuralTuning(9) => Some("Sem limite"),
+        Target::NeuralTuning(10) => Some("1"),
+        Target::NeuralTuning(11 | 12 | 13) => Some("75%"),
             Target::NeuralTuning(_) => Some("on"),
-            Target::NeuralRenderingScale => Some("100%"),
+            Target::NeuralRenderingScale => Some("native"),
             Target::Sharpener => Some("cas"),
             Target::DlssPreset => Some("K"),
             Target::Exposure => Some("0.00"),
@@ -191,12 +211,17 @@ impl Target {
             Target::DisplayMode => Some("borderless"),
             Target::Hdr => Some("off"),
             Target::HdrPaperWhite | Target::HdrPeakNits => Some("auto"),
-            Target::RainFix => Some("launcher"),
+            Target::RainFix => Some("on"),
+            Target::RainDensity => Some("100%"),
+            Target::PortMod(_) => None,
+            Target::RandomWeather => Some("launcher"),
             Target::IdleHeapTrim => Some("off"),
             Target::NeuralPriority => Some("on"),
             Target::VramLimit => Some("off"),
             Target::DualSenseFeel => Some("auto"),
-            Target::DualSenseAudio(_) => Some("auto"),
+            Target::DualSenseAudio(_) | Target::MfgUnlocker => Some("auto"),
+            Target::ParkedDensity => Some("Seguir trânsito"),
+            Target::InteriorScenarioDensity => Some("100%"),
             Target::DrawScale | Target::CrowdDensity | Target::TrafficDensity | Target::PanelScale => Some("100%"),
         }
     }
@@ -241,10 +266,11 @@ impl Target {
             | Target::HdrPaperWhite
             | Target::HdrPeakNits
             | Target::CrowdDensity
+            | Target::InteriorScenarioDensity
             | Target::TrafficDensity
+            | Target::ParkedDensity
             | Target::PanelScale
-            | Target::PresentationSize
-            | Target::RainFix | Target::IdleHeapTrim | Target::NeuralPriority | Target::VramLimit | Target::DualSenseFeel | Target::DualSenseAudio(_) | Target::RawRr | Target::RawRrTitle | Target::RawRrLive => false,
+            | Target::PortMod(_) | Target::RainFix | Target::RainDensity | Target::RandomWeather | Target::IdleHeapTrim | Target::NeuralPriority | Target::VramLimit | Target::DualSenseFeel | Target::DualSenseAudio(_) | Target::MfgUnlocker | Target::RawRr | Target::RawRrTitle | Target::RawRrLive => false,
         }
     }
 }
@@ -274,17 +300,17 @@ impl FovView {
 /// One of the title's screen effects the layer can leave out ([`Target::ScreenEffect`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ScreenEffect {
-    /// Depth of field: the circle of confusion made 0 (`larp_gpu::shader_cache`).
+    /// Depth of field: the circle of confusion made 0 (`gbtheflash_gpu::shader_cache`).
     DepthOfField,
-    /// The vignette of the final composite (`larp_gpu::shader_cache`).
+    /// The vignette of the final composite (`gbtheflash_gpu::shader_cache`).
     Vignette,
-    /// The darker vignette when aiming or moving fast (`apps/larp` `hooks::aim_vignette`).
+    /// The darker vignette when aiming or moving fast (`apps/gbtheflash` `hooks::aim_vignette`).
     AimVignette,
     /// The screen gradient behind the dark screen edges, in the composite and the
-    /// local-exposure grid (`larp_gpu::shader_cache`).
+    /// local-exposure grid (`gbtheflash_gpu::shader_cache`).
     DarkEdges,
     /// Heat-haze shimmer distortion in `PS_EarlyComposite_HeatHaze_*` and
-    /// `CS_*ApplyDiffusionInScattering_HeatHaze` (`larp_gpu::shader_cache`).
+    /// `CS_*ApplyDiffusionInScattering_HeatHaze` (`gbtheflash_gpu::shader_cache`).
     HeatHaze,
 }
 
@@ -302,7 +328,7 @@ pub fn size_of(v: f64) -> (u32, u32) {
 }
 
 /// The output sizes in the title's own fixed mode list (all 16:9). Any
-/// other size of the Resolution option needs `larp-ultrawide`'s
+/// other size of the Resolution option needs `gbtheflash-ultrawide`'s
 /// any-resolution patches to be shown at that size.
 pub const TITLE_SIZES: [(u32, u32); 5] = [
     (3840, 2160),
@@ -319,10 +345,10 @@ pub fn title_lists(width: u32, height: u32) -> bool {
 
 /// The largest the title's UI plane (its second set of back buffers) gets
 /// for a `width` x `height` output, for the back-buffer budget: 3840x2160
-/// for the sizes it lists; for any other, the size `larp-ultrawide` lays
+/// for the sizes it lists; for any other, the size `gbtheflash-ultrawide` lays
 /// the UI out at with default HUD scale, including the pause map adjustment
 /// at native scale. On Series S the patches set the plane's target to this
-/// size while `larp_hle` keeps `uiResolution` at 3840x2160.
+/// size while `gbtheflash_hle` keeps `uiResolution` at 3840x2160.
 pub fn ui_plane(width: u32, height: u32) -> (u32, u32) {
     if width == 0 || height == 0 || title_lists(width, height) {
         return (3840, 2160);
@@ -341,7 +367,7 @@ pub fn ui_plane(width: u32, height: u32) -> (u32, u32) {
     ((w * k).round() as u32, (h * k).round() as u32)
 }
 
-/// The size a `LARP_RESOLUTION`-style text names, if it is one of the
+/// The size a `GBTHEFLASH_RESOLUTION`-style text names, if it is one of the
 /// Resolution option's choices (case ignored, e.g. `2560x1600`).
 pub fn output_choice(text: &str) -> Option<(u32, u32)> {
     let def = SETTINGS
@@ -450,6 +476,11 @@ macro_rules! degrees {
 }
 
 const SWITCH: &[Choice] = &[c("off", 0.0), c("on", 1.0)];
+const RAIN_DENSITY_STEPS: &[Choice] = &[
+    c("0%", 0.0), c("10%", 0.1), c("20%", 0.2), c("30%", 0.3),
+    c("40%", 0.4), c("50%", 0.5), c("60%", 0.6), c("70%", 0.7),
+    c("80%", 0.8), c("90%", 0.9), c("100%", 1.0),
+];
 const PERCENT_STEPS: &[Choice] = &[
     c("25%", 25.0 / 100.0),
     c("26%", 26.0 / 100.0),
@@ -528,6 +559,29 @@ const PERCENT_STEPS: &[Choice] = &[
     c("99%", 99.0 / 100.0),
     c("100%", 100.0 / 100.0),
 ];
+// O modo nativo usa toda a resolução da apresentação. As demais escolhas
+// mantêm a escala manual, em incrementos de 1%.
+const fn neural_scale_steps() -> [Choice; 76] {
+    let mut choices = [c("native", 1.0); 76];
+    let mut i = 0;
+    while i < 75 {
+        choices[i + 1] = PERCENT_STEPS[i];
+        i += 1;
+    }
+    choices
+}
+const NEURAL_SCALE_STEPS: [Choice; 76] = neural_scale_steps();
+// A escala comum é uma escolha explícita que remove a escala específica.
+const fn backend_scale_steps() -> [Choice; 77] {
+    let mut choices = [c("modo comum", 0.0); 77];
+    let mut i = 0;
+    while i < PERCENT_STEPS.len() {
+        choices[i + 1] = PERCENT_STEPS[i];
+        i += 1;
+    }
+    choices
+}
+const BACKEND_SCALE_STEPS: [Choice; 77] = backend_scale_steps();
 const MODE_NAMES: [Choice; 11] = [
     c("native", 1.0), c("ultra quality", 0.77), c("quality", 2.0 / 3.0),
     c("balanced", 0.58), c("performance", 0.5), c("ultra performance", 1.0 / 3.0),
@@ -560,14 +614,21 @@ const CALIBRATION_STEPS: &[Choice] = &[
     c("0.5", 0.5), c("0.75", 0.75), c("1", 1.0), c("1.25", 1.25), c("1.5", 1.5), c("1.75", 1.75), c("2", 2.0),
 ];
 const NEURAL_STRENGTH: &[Choice] = &[
-    c("0", 0.0), c("0.25", 0.25), c("0.5", 0.5), c("0.75", 0.75), c("1", 1.0),
-    c("1.25", 1.25), c("1.5", 1.5), c("1.75", 1.75), c("2", 2.0),
+    c("0", 0.00), c("0.25", 0.25), c("0.5", 0.50), c("0.75", 0.75), c("1", 1.00),
+    c("1.25", 1.25), c("1.5", 1.50), c("1.75", 1.75), c("2", 2.00), c("2.25", 2.25),
+    c("2.5", 2.50), c("2.75", 2.75), c("3", 3.00), c("3.25", 3.25), c("3.5", 3.50),
+    c("3.75", 3.75), c("4", 4.00), c("4.25", 4.25), c("4.5", 4.5),
+    c("4.75", 4.75), c("5", 5.0),
 ];
 const NEURAL_INTENSITY: &[Choice] = &[
-    c("0", 0.0), c("0.25", 0.25), c("0.5", 0.5), c("0.75", 0.75), c("1", 1.0),
-    c("1.25", 1.25), c("1.5", 1.5), c("1.75", 1.75), c("2", 2.0),
-    c("2.25", 2.25), c("2.5", 2.5), c("2.75", 2.75), c("3", 3.0),
+    c("0", 0.00), c("0.25", 0.25), c("0.5", 0.50), c("0.75", 0.75), c("1", 1.00),
+    c("1.25", 1.25), c("1.5", 1.50), c("1.75", 1.75), c("2", 2.00), c("2.25", 2.25),
+    c("2.5", 2.50), c("2.75", 2.75), c("3", 3.00),
 ];
+const NEURAL_DETAIL: &[Choice] = &[c("0", 0.0), c("0.5", 0.5), c("1", 1.0)];
+const NEURAL_PROTECT: &[Choice] = &[c("0%", 0.0), c("25%", 0.25), c("50%", 0.5), c("75%", 0.75), c("100%", 1.0)];
+const NEURAL_FADE: &[Choice] = &[c("0%", 0.0), c("25%", 0.25), c("50%", 0.5), c("60%", 0.6), c("75%", 0.75), c("85%", 0.85), c("95%", 0.95), c("99%", 0.99)];
+const NEURAL_DISTANCE: &[Choice] = &[c("Sem limite", 0.0), c("10", 10.0), c("20", 20.0), c("30", 30.0), c("40", 40.0), c("50", 50.0), c("75", 75.0), c("100", 100.0), c("150", 150.0), c("200", 200.0), c("300", 300.0), c("500", 500.0), c("750", 750.0), c("1000", 1000.0), c("1500", 1500.0), c("2000", 2000.0)];
 const NEURAL_PRESERVATION: &[Choice] = &[
     c("0%", 0.0), c("25%", 0.25), c("50%", 0.5), c("75%", 0.75),
     c("90%", 0.90), c("100%", 1.0),
@@ -625,6 +686,32 @@ const DENSITY_SCALE: &[Choice] = &[
     c("150%", 1.50),
 ];
 
+const PARKED_DENSITY_SCALE: &[Choice] = &[
+    c("0%", 0.0),
+    c("10%", 0.10),
+    c("25%", 0.25),
+    c("40%", 0.40),
+    c("50%", 0.50),
+    c("65%", 0.65),
+    c("75%", 0.75),
+    c("85%", 0.85),
+    c("100%", 1.0),
+    c("125%", 1.25),
+    c("150%", 1.50),
+];
+
+const INTERIOR_DENSITY_SCALE: &[Choice] = &[
+    c("0%", 0.0),
+    c("10%", 0.10),
+    c("25%", 0.25),
+    c("40%", 0.40),
+    c("50%", 0.50),
+    c("65%", 0.65),
+    c("75%", 0.75),
+    c("85%", 0.85),
+    c("100%", 1.0),
+];
+
 const fn field(at: usize, kind: Kind) -> Target {
     Target::Field { at, kind }
 }
@@ -649,6 +736,16 @@ const fn untested(
 /// fields (the layer's swap chain is not an HDR one).
 const DUALSENSE_GAINS: &[Choice] = &[c("-24 dB", -24.0), c("-23 dB", -23.0), c("-22 dB", -22.0), c("-21 dB", -21.0), c("-20 dB", -20.0), c("-19 dB", -19.0), c("-18 dB", -18.0), c("-17 dB", -17.0), c("-16 dB", -16.0), c("-15 dB", -15.0), c("-14 dB", -14.0), c("-13 dB", -13.0), c("-12 dB", -12.0), c("-11 dB", -11.0), c("-10 dB", -10.0), c("-9 dB", -9.0), c("-8 dB", -8.0), c("-7 dB", -7.0), c("-6 dB", -6.0), c("-5 dB", -5.0), c("-4 dB", -4.0), c("-3 dB", -3.0), c("-2 dB", -2.0), c("-1 dB", -1.0), c("0 dB", 0.0), c("1 dB", 1.0), c("2 dB", 2.0), c("3 dB", 3.0), c("4 dB", 4.0), c("5 dB", 5.0), c("6 dB", 6.0), c("7 dB", 7.0), c("8 dB", 8.0), c("9 dB", 9.0), c("10 dB", 10.0), c("11 dB", 11.0), c("12 dB", 12.0), c("13 dB", 13.0), c("14 dB", 14.0), c("15 dB", 15.0), c("16 dB", 16.0), c("17 dB", 17.0), c("18 dB", 18.0), c("19 dB", 19.0), c("20 dB", 20.0), c("21 dB", 21.0), c("22 dB", 22.0), c("23 dB", 23.0), c("24 dB", 24.0)];
 
+const PORTGB_MOD_CHOICES_0: &[Choice] = &[c("off", 0.0), c("on", 1.0)];
+const PORTGB_MOD_CHOICES_1: &[Choice] = &[c("0", 0.0), c("1", 1.0), c("2", 2.0), c("3", 3.0), c("4", 4.0), c("5", 5.0), c("6", 6.0), c("7", 7.0), c("8", 8.0), c("9", 9.0), c("10", 10.0), c("11", 11.0), c("12", 12.0), c("13", 13.0), c("14", 14.0), c("15", 15.0), c("16", 16.0), c("17", 17.0), c("18", 18.0), c("19", 19.0), c("20", 20.0), c("21", 21.0), c("22", 22.0), c("23", 23.0), c("24", 24.0), c("25", 25.0), c("26", 26.0), c("28", 28.0), c("29", 29.0), c("30", 30.0), c("31", 31.0), c("32", 32.0), c("33", 33.0), c("34", 34.0), c("35", 35.0), c("36", 36.0), c("37", 37.0), c("38", 38.0), c("39", 39.0), c("40", 40.0), c("41", 41.0), c("42", 42.0), c("43", 43.0), c("44", 44.0), c("45", 45.0), c("47", 47.0), c("48", 48.0), c("49", 49.0), c("50", 50.0), c("51", 51.0), c("52", 52.0), c("53", 53.0), c("54", 54.0), c("55", 55.0), c("56", 56.0), c("57", 57.0), c("58", 58.0), c("59", 59.0), c("60", 60.0), c("61", 61.0), c("62", 62.0), c("63", 63.0), c("64", 64.0), c("65", 65.0), c("66", 66.0), c("67", 67.0), c("68", 68.0), c("69", 69.0), c("70", 70.0), c("71", 71.0), c("72", 72.0), c("73", 73.0), c("74", 74.0), c("75", 75.0), c("76", 76.0), c("77", 77.0), c("78", 78.0), c("79", 79.0), c("80", 80.0), c("81", 81.0), c("82", 82.0), c("83", 83.0), c("84", 84.0), c("85", 85.0), c("86", 86.0), c("87", 87.0), c("88", 88.0), c("89", 89.0), c("90", 90.0), c("91", 91.0), c("92", 92.0), c("93", 93.0), c("94", 94.0), c("95", 95.0), c("96", 96.0), c("97", 97.0), c("98", 98.0), c("99", 99.0), c("100", 100.0), c("101", 101.0), c("102", 102.0), c("103", 103.0), c("104", 104.0), c("105", 105.0), c("106", 106.0), c("107", 107.0), c("108", 108.0), c("109", 109.0), c("110", 110.0), c("111", 111.0), c("112", 112.0), c("113", 113.0), c("114", 114.0), c("115", 115.0), c("116", 116.0), c("117", 117.0), c("118", 118.0), c("119", 119.0), c("120", 120.0), c("121", 121.0), c("122", 122.0), c("123", 123.0), c("124", 124.0), c("125", 125.0), c("126", 126.0), c("127", 127.0), c("128", 128.0), c("129", 129.0), c("130", 130.0), c("131", 131.0), c("132", 132.0), c("133", 133.0), c("134", 134.0), c("135", 135.0), c("136", 136.0), c("137", 137.0), c("138", 138.0), c("139", 139.0), c("140", 140.0), c("141", 141.0), c("142", 142.0), c("143", 143.0), c("144", 144.0), c("145", 145.0), c("146", 146.0), c("147", 147.0), c("148", 148.0), c("149", 149.0), c("150", 150.0), c("151", 151.0), c("152", 152.0), c("153", 153.0), c("154", 154.0), c("155", 155.0), c("156", 156.0), c("157", 157.0), c("158", 158.0), c("159", 159.0), c("160", 160.0), c("161", 161.0), c("162", 162.0), c("163", 163.0), c("164", 164.0), c("165", 165.0), c("166", 166.0), c("167", 167.0), c("168", 168.0), c("169", 169.0), c("170", 170.0), c("171", 171.0), c("172", 172.0), c("173", 173.0), c("174", 174.0), c("175", 175.0), c("176", 176.0), c("177", 177.0), c("178", 178.0), c("179", 179.0), c("180", 180.0), c("181", 181.0), c("182", 182.0), c("183", 183.0), c("184", 184.0), c("185", 185.0), c("186", 186.0), c("187", 187.0), c("188", 188.0), c("189", 189.0), c("190", 190.0), c("191", 191.0), c("192", 192.0), c("193", 193.0), c("194", 194.0), c("195", 195.0), c("196", 196.0), c("197", 197.0), c("198", 198.0), c("199", 199.0), c("200", 200.0), c("201", 201.0), c("202", 202.0), c("203", 203.0), c("204", 204.0), c("205", 205.0), c("206", 206.0), c("207", 207.0), c("208", 208.0), c("209", 209.0), c("210", 210.0), c("211", 211.0), c("212", 212.0), c("213", 213.0), c("214", 214.0), c("215", 215.0), c("216", 216.0), c("217", 217.0), c("218", 218.0), c("219", 219.0), c("220", 220.0), c("221", 221.0), c("222", 222.0), c("223", 223.0), c("224", 224.0), c("225", 225.0), c("226", 226.0), c("227", 227.0), c("228", 228.0), c("229", 229.0), c("230", 230.0), c("231", 231.0), c("232", 232.0), c("233", 233.0), c("234", 234.0), c("235", 235.0), c("236", 236.0), c("237", 237.0), c("238", 238.0), c("239", 239.0), c("240", 240.0), c("241", 241.0), c("242", 242.0), c("243", 243.0), c("244", 244.0), c("245", 245.0), c("246", 246.0), c("247", 247.0), c("248", 248.0), c("249", 249.0), c("250", 250.0), c("251", 251.0), c("252", 252.0), c("253", 253.0), c("254", 254.0)];
+const PORTGB_MOD_CHOICES_2: &[Choice] = &[c("2", 2.0), c("4", 4.0), c("8", 8.0)];
+const PORTGB_MOD_CHOICES_3: &[Choice] = &[c("0", 0.0), c("0.05", 0.05), c("0.1", 0.1), c("0.15", 0.15), c("0.2", 0.2), c("0.25", 0.25), c("0.3", 0.3), c("0.35", 0.35), c("0.4", 0.4), c("0.45", 0.45), c("0.5", 0.5), c("0.55", 0.55), c("0.6", 0.6), c("0.65", 0.65), c("0.7", 0.7), c("0.75", 0.75), c("0.8", 0.8), c("0.85", 0.85), c("0.9", 0.9), c("0.95", 0.95), c("1", 1.0), c("1.05", 1.05), c("1.1", 1.1), c("1.15", 1.15), c("1.2", 1.2), c("1.25", 1.25), c("1.3", 1.3), c("1.35", 1.35), c("1.4", 1.4), c("1.45", 1.45), c("1.5", 1.5)];
+const PORTGB_MOD_CHOICES_4: &[Choice] = &[c("0", 0.0), c("1", 1.0), c("2", 2.0), c("3", 3.0), c("4", 4.0), c("5", 5.0), c("6", 6.0), c("7", 7.0), c("8", 8.0), c("9", 9.0), c("10", 10.0), c("11", 11.0), c("12", 12.0), c("13", 13.0), c("14", 14.0), c("15", 15.0), c("16", 16.0), c("17", 17.0), c("18", 18.0), c("19", 19.0), c("20", 20.0)];
+const PORTGB_MOD_CHOICES_5: &[Choice] = &[c("0", 0.0), c("1", 1.0), c("2", 2.0), c("3", 3.0), c("4", 4.0), c("5", 5.0), c("6", 6.0), c("7", 7.0), c("8", 8.0), c("9", 9.0), c("10", 10.0), c("11", 11.0), c("12", 12.0), c("13", 13.0), c("14", 14.0), c("15", 15.0), c("16", 16.0), c("17", 17.0), c("18", 18.0), c("19", 19.0), c("20", 20.0), c("21", 21.0), c("22", 22.0), c("23", 23.0), c("24", 24.0), c("25", 25.0), c("26", 26.0), c("27", 27.0), c("28", 28.0), c("29", 29.0), c("30", 30.0)];
+const PORTGB_MOD_CHOICES_6: &[Choice] = &[c("0", 0.0), c("0.1", 0.1), c("0.2", 0.2), c("0.3", 0.3), c("0.4", 0.4), c("0.5", 0.5), c("0.6", 0.6), c("0.7", 0.7), c("0.8", 0.8), c("0.9", 0.9), c("1", 1.0), c("1.1", 1.1), c("1.2", 1.2), c("1.3", 1.3), c("1.4", 1.4), c("1.5", 1.5), c("1.6", 1.6), c("1.7", 1.7), c("1.8", 1.8), c("1.9", 1.9), c("2", 2.0)];
+const PORTGB_MOD_CHOICES_7: &[Choice] = &[c("0.4", 0.4), c("0.45", 0.45), c("0.5", 0.5), c("0.55", 0.55), c("0.6", 0.6), c("0.65", 0.65), c("0.7", 0.7), c("0.75", 0.75), c("0.8", 0.8), c("0.85", 0.85), c("0.9", 0.9), c("0.95", 0.95), c("1", 1.0), c("1.05", 1.05), c("1.1", 1.1), c("1.15", 1.15), c("1.2", 1.2), c("1.25", 1.25), c("1.3", 1.3), c("1.35", 1.35), c("1.4", 1.4), c("1.45", 1.45), c("1.5", 1.5)];
+const PORTGB_MOD_CHOICES_8: &[Choice] = &[c("1.1", 1.1), c("1.15", 1.15), c("1.2", 1.2), c("1.25", 1.25), c("1.3", 1.3), c("1.35", 1.35), c("1.4", 1.4), c("1.45", 1.45), c("1.5", 1.5), c("1.55", 1.55), c("1.6", 1.6), c("1.65", 1.65), c("1.7", 1.7), c("1.75", 1.75), c("1.8", 1.8)];
+
 pub const SETTINGS: &[Setting] = &[
     Setting {
         key: "resolution",
@@ -662,7 +759,7 @@ pub const SETTINGS: &[Setting] = &[
         // setting as it is). rdev_init makes the window and the back
         // buffers at the config's size, once; nothing makes the back
         // buffers again for a changed size. For unlisted sizes (16:10
-        // and 3440x1440), `apps/larp` starts `larp-ultrawide`'s any-resolution
+        // and 3440x1440), `apps/gbtheflash` starts `gbtheflash-ultrawide`'s any-resolution
         // patches for them, which put the size in the list and give the
         // camera, the UI and the render pools its aspect.
         target: Target::OutputSize { width_at: 0x654, height_at: 0x658 },
@@ -681,27 +778,6 @@ pub const SETTINGS: &[Setting] = &[
         ],
         when: When::Start("the title makes its window and back buffers at this size once, at start"),
         env: Some("GBTHEFLASH_RESOLUTION"),
-    },
-    Setting {
-        key: "presentation_resolution",
-        page: Page::Picture,
-        label: "Resolução de apresentação",
-        about: "Define os buffers DXGI independentemente da resolução do jogo e da escala TAAU. A imagem é redimensionada para esta saída. Jogo acompanha a cena. XeSS FG usa a saída do jogo.",
-        target: Target::PresentationSize,
-        choices: &[
-            c("jogo", 0.0),
-            c("3840x2160", size(3840, 2160)),
-            c("3440x1440", size(3440, 1440)),
-            c("2560x1600", size(2560, 1600)),
-            c("2560x1440", size(2560, 1440)),
-            c("1920x1200", size(1920, 1200)),
-            c("1920x1080", size(1920, 1080)),
-            c("1680x1050", size(1680, 1050)),
-            c("1280x800", size(1280, 800)),
-            c("1280x720", size(1280, 720)),
-        ],
-        when: When::Now,
-        env: None,
     },
     Setting {
         key: "display_mode",
@@ -792,7 +868,7 @@ pub const SETTINGS: &[Setting] = &[
         label: "Escala DLSS",
         about: "Escala interna por lado para este reconstrutor. Padrão usa o modo comum. Muda no próximo reset de renderização.",
         target: Target::BackendScale(1),
-        choices: PERCENT_STEPS,
+        choices: &BACKEND_SCALE_STEPS,
         when: When::Reset,
         env: None,
     },
@@ -802,7 +878,7 @@ pub const SETTINGS: &[Setting] = &[
         label: "Escala FSR",
         about: "Escala interna por lado para este reconstrutor. Padrão usa o modo comum. Muda no próximo reset de renderização.",
         target: Target::BackendScale(2),
-        choices: PERCENT_STEPS,
+        choices: &BACKEND_SCALE_STEPS,
         when: When::Reset,
         env: None,
     },
@@ -812,7 +888,7 @@ pub const SETTINGS: &[Setting] = &[
         label: "Escala XeSS",
         about: "Escala interna por lado para este reconstrutor. Padrão usa o modo comum. Muda no próximo reset de renderização.",
         target: Target::BackendScale(3),
-        choices: PERCENT_STEPS,
+        choices: &BACKEND_SCALE_STEPS,
         when: When::Reset,
         env: None,
     },
@@ -963,8 +1039,8 @@ pub const SETTINGS: &[Setting] = &[
     Setting {
         key: "neural_rendering",
         page: Page::Picture,
-        label: "Renderização neural (DLSS 5)",
-        about: "Realce neural interno. Requer upscaler e runtime compatível. A prioridade tenta manter a rede sob pressão de VRAM.",
+        label: "Renderização neural",
+        about: "Realce neural interno. Requer upscaler e runtime compatível.",
         target: Target::NeuralRendering,
         choices: &[c("off", 0.0), c("on", 1.0)],
         when: When::Now,
@@ -993,10 +1069,10 @@ pub const SETTINGS: &[Setting] = &[
     Setting {
         key: "neural_rendering_scale",
         page: Page::Picture,
-        label: "Resolução neural",
-        about: "Escala do modelo ao vivo. Valores menores reduzem custo e detalhes. A resolução de saída permanece.",
+        label: "Modo geral neural",
+        about: "Nativo usa 100% da resolução do jogo. As porcentagens ajustam a resolução do modelo neural.",
         target: Target::NeuralRenderingScale,
-        choices: PERCENT_STEPS,
+        choices: &NEURAL_SCALE_STEPS,
         when: When::Now,
         env: None,
     },
@@ -1007,12 +1083,12 @@ pub const SETTINGS: &[Setting] = &[
     },
     Setting {
         key: "neural_intensity", page: Page::Picture, label: "Intensidade neural",
-        about: "Até 1 solicita intensidade ao modelo. Acima de 1 acrescenta detalhes locais de luminância na composição. Valores altos podem acentuar ruído. Muda ao vivo.",
+        about: "Intensidade de 0 a 3. Acima de 1, o PortGB reforça detalhes locais na composição.",
         target: Target::NeuralTuning(1), choices: NEURAL_INTENSITY, when: When::Now, env: None,
     },
     Setting {
         key: "neural_structure", page: Page::Picture, label: "Estrutura neural",
-        about: "Ajusta a força dos detalhes locais. O padrão é 1. Muda ao vivo.",
+        about: "Ajusta a estrutura neural de 0 a 5. De 4 a 5, o reforço local usa limites de luminância.",
         target: Target::NeuralTuning(2), choices: NEURAL_STRENGTH, when: When::Now, env: None,
     },
     Setting {
@@ -1032,18 +1108,43 @@ pub const SETTINGS: &[Setting] = &[
     },
     Setting {
         key: "neural_keep_luma", page: Page::Picture, label: "Preservar luz neural",
-        about: "Preserva a luminosidade da imagem original na composição neural. 100% reduz mudanças de iluminação. Atua na imagem inteira.",
+        about: "Mistura a luminosidade original. Em 0% o efeito neural mantém a alteração de luz. Em 100% prioriza a luz original.",
         target: Target::NeuralTuning(6), choices: NEURAL_PRESERVATION, when: When::Now, env: None,
     },
     Setting {
         key: "neural_keep_color", page: Page::Picture, label: "Preservar cor neural",
-        about: "Preserva a cor da imagem original na composição neural. 100% reduz alterações de tonalidade. Atua na imagem inteira.",
+        about: "Mistura a cor original. Em 0% o efeito neural mantém a alteração de cor. Em 100% prioriza a cor original.",
         target: Target::NeuralTuning(7), choices: NEURAL_PRESERVATION, when: When::Now, env: None,
     },
     Setting {
         key: "neural_temporal", page: Page::Picture, label: "Guias temporais TAAU",
         about: "Usa profundidade e movimento reais no neural quando as dimensões coincidem. Sem guias compatíveis, usa o passe espacial. Pode aumentar uso de memória e GPU.",
         target: Target::NeuralTuning(8), choices: SWITCH, when: When::Now, env: None,
+    },
+    Setting {
+        key: "neural_distance", page: Page::Picture, label: "Distância do efeito neural",
+        about: "Limita visualmente o efeito por profundidade em unidades da cena, com transição suave. Sem profundidade válida, mantém o efeito completo. O modelo continua processando a imagem inteira.",
+        target: Target::NeuralTuning(9), choices: NEURAL_DISTANCE, when: When::Now, env: None,
+    },
+    Setting {
+        key: "neural_detail_gain", page: Page::Picture, label: "Microcontraste local",
+        about: "Reforça detalhes locais na composição, com ajuste de 0 a 1.",
+        target: Target::NeuralTuning(10), choices: NEURAL_DETAIL, when: When::Now, env: None,
+    },
+    Setting {
+        key: "neural_edge_protection", page: Page::Picture, label: "Proteção de bordas",
+        about: "Reduz o reforço local em bordas de alto contraste.",
+        target: Target::NeuralTuning(11), choices: NEURAL_PROTECT, when: When::Now, env: None,
+    },
+    Setting {
+        key: "neural_shadow_protection", page: Page::Picture, label: "Proteção de sombras",
+        about: "Reduz o reforço de detalhe em sombras.",
+        target: Target::NeuralTuning(12), choices: NEURAL_PROTECT, when: When::Now, env: None,
+    },
+    Setting {
+        key: "neural_fade_start", page: Page::Picture, label: "Transição de distância",
+        about: "Percentual da distância escolhida em que o efeito começa a desaparecer. Depende de profundidade válida.",
+        target: Target::NeuralTuning(13), choices: NEURAL_FADE, when: When::Now, env: None,
     },
     Setting {
         key: "frame_generation",
@@ -1110,6 +1211,26 @@ pub const SETTINGS: &[Setting] = &[
         choices: &[c("full", 0.0), c("1 level down", 1.0), c("2 levels down", 2.0)],
         when: When::Now,
         env: Some("GBTHEFLASH_TEXTURE_DETAIL"),
+    },
+    Setting {
+        key: "vehicle_max_texture_quality",
+        page: Page::Picture,
+        label: "Texturas de veículos",
+        about: "Limite de qualidade das texturas de veículos. O efeito no runtime ainda precisa de teste. Padrão mantém a escolha do jogo.",
+        target: field(0x5d8, Kind::I32),
+        choices: QUALITY,
+        when: When::Now,
+        env: None,
+    },
+    Setting {
+        key: "vehicle_lod_bias", page: Page::Picture, label: "Detalhe de veículos",
+        about: "Solicita ao jogo um desvio no detalhe de veículos. Valores negativos favorecem mais detalhe. O efeito depende do streaming.",
+        target: field(0x5d4, Kind::F32), choices: &[c("-1", -1.0), c("-0.5", -0.5), c("0", 0.0), c("0.5", 0.5), c("1", 1.0)], when: When::Now, env: None,
+    },
+    Setting {
+        key: "vehicle_hd_count", page: Page::Picture, label: "Limite de veículos HD",
+        about: "Solicita ao jogo a quantidade de veículos em alta definição. Valores menores podem reduzir o detalhe. O efeito ainda precisa de teste na sessão.",
+        target: field(0x5dc, Kind::I32), choices: &[c("0", 0.0), c("1", 1.0), c("2", 2.0), c("3", 3.0), c("4", 4.0), c("6", 6.0), c("8", 8.0)], when: When::Now, env: None,
     },
     Setting {
         key: "depth_of_field",
@@ -1210,6 +1331,26 @@ pub const SETTINGS: &[Setting] = &[
         env: Some("GBTHEFLASH_TRAFFIC_DENSITY"),
     },
     Setting {
+        key: "interior_scenario_ped_density",
+        page: Page::Picture,
+        label: "NPCs de cenário em interiores",
+        about: "Solicita ao jogo a densidade de cenários em interiores. 100% preserva o comportamento normal. Pedestres gerais e NPCs de missão podem ter controles próprios.",
+        target: Target::InteriorScenarioDensity,
+        choices: INTERIOR_DENSITY_SCALE,
+        when: When::Now,
+        env: None,
+    },
+    Setting {
+        key: "parked_vehicle_density",
+        page: Page::Picture,
+        label: "Densidade de veículos estacionados",
+        about: "Ajusta o multiplicador de veículos estacionados usado pelo jogo. Seguir trânsito mantém o comportamento anterior. A alteração vale para novas criações.",
+        target: Target::ParkedDensity,
+        choices: PARKED_DENSITY_SCALE,
+        when: When::Now,
+        env: None,
+    },
+    Setting {
         key: "scaling_mode",
         page: Page::Picture,
         label: "Escala de renderização do jogo",
@@ -1307,6 +1448,16 @@ pub const SETTINGS: &[Setting] = &[
         env: None,
     },
     Setting {
+        key: "mfg_unlocker",
+        page: Page::Picture,
+        label: "MFG Unlocker",
+        about: "Auto segue a configuração do launcher. On solicita o interposer externo configurado. Off impede seu carregamento. Reinicie para aplicar.",
+        target: Target::MfgUnlocker,
+        choices: &[c("auto", 0.0), c("on", 1.0), c("off", 2.0)],
+        when: When::Start("o interposer é carregado antes da criação do dispositivo"),
+        env: None,
+    },
+    Setting {
         key: "dualsense_haptics",
         page: Page::Picture,
         label: "Áudio háptico DualSense",
@@ -1379,7 +1530,7 @@ pub const SETTINGS: &[Setting] = &[
     Setting {
         key: "neural_priority",
         page: Page::Picture,
-        label: "Prioridade neural",
+        label: "Manter neural na VRAM",
         about: "Tenta manter o neural interno ativo sob pressão de VRAM. Muda ao vivo. Pode causar pausas do driver ou falha de alocação.",
         target: Target::NeuralPriority,
         choices: SWITCH,
@@ -1397,12 +1548,32 @@ pub const SETTINGS: &[Setting] = &[
         env: None,
     },
     Setting {
+        key: "random_weather",
+        page: Page::Picture,
+        label: "Clima aleatório",
+        about: "Liga ou desliga a variação automática do clima.",
+        target: Target::RandomWeather,
+        choices: SWITCH,
+        when: When::Now,
+        env: None,
+    },
+    Setting {
         key: "rain_fix",
         page: Page::Picture,
         label: "Correção de chuva",
-        about: "Padrão segue o início. Ligado ou desligado altera a correção ao vivo.",
+        about: "Restaura os presets de precipitação em clima chuvoso fora de missões. Desligar devolve o controle ao jogo.",
         target: Target::RainFix,
         choices: SWITCH,
+        when: When::Now,
+        env: None,
+    },
+    Setting {
+        key: "rain_density",
+        page: Page::Picture,
+        label: "Densidade da chuva",
+        about: "Escala a intensidade da chuva que cai pela correção. 100% mantém o efeito original. 0% reduz essa chuva a zero. Requer a correção ligada.",
+        target: Target::RainDensity,
+        choices: RAIN_DENSITY_STEPS,
         when: When::Now,
         env: None,
     },
@@ -1479,9 +1650,6 @@ pub const SETTINGS: &[Setting] = &[
     untested("tree_quality", "Qualidade das árvores", "Ajusta qualidade das árvores. Efeito em teste.", 0x5c8, Kind::I32, QUALITY, When::Now),
     untested("tree_tessellation_enabled", "Tesselação de árvores", "Ajusta tesselação de árvores. Efeito em teste.", 0x5cc, Kind::Bool, SWITCH, When::Now),
     untested("imposter_quality", "Qualidade de modelos distantes", "Ajusta qualidade de modelos distantes. Efeito em teste.", 0x5d0, Kind::I32, QUALITY, When::Now),
-    untested("vehicle_lod_bias", "Desvio de detalhe de veículos", "Ajusta desvio de detalhe de veículos. Efeito em teste.", 0x5d4, Kind::F32, &[c("-1", -1.0), c("-0.5", -0.5), c("0", 0.0), c("0.5", 0.5), c("1", 1.0)], When::Now),
-    untested("vehicle_max_texture_quality", "Limite de textura de veículos", "Ajusta limite de textura de veículos. Efeito em teste.", 0x5d8, Kind::I32, QUALITY, When::Now),
-    untested("vehicle_hd_count", "Veículos em alta definição", "Ajusta veículos em alta definição. Efeito em teste.", 0x5dc, Kind::I32, &[c("0", 0.0), c("1", 1.0), c("2", 2.0), c("3", 3.0), c("4", 4.0), c("6", 6.0), c("8", 8.0)], When::Now),
     untested("volumetrics_lighting_quality", "Iluminação volumétrica", "Ajusta iluminação volumétrica. Efeito em teste.", 0x5e0, Kind::I32, QUALITY, When::Reset),
     untested("volumetrics_raymarch_resolution_unclamped", "Volumétricos em resolução plena", "Ajusta volumétricos em resolução plena. Efeito em teste.", 0x5e8, Kind::Bool, SWITCH, When::Reset),
     untested("water_lighting_quality", "Iluminação da água", "Ajusta iluminação da água. Efeito em teste.", 0x5ec, Kind::I32, QUALITY, When::Reset),
@@ -1497,6 +1665,104 @@ pub const SETTINGS: &[Setting] = &[
     untested("vrs_enabled", "Taxa variável de sombreamento", "Ajusta taxa variável de sombreamento. Efeito em teste.", 0x619, Kind::Bool, SWITCH, When::Now),
     untested("timecycle_quality", "Qualidade do ciclo diário", "Ajusta qualidade do ciclo diário. Efeito em teste.", 0x61c, Kind::I32, QUALITY, When::Now),
     untested("manual_mip_bias", "Desvio de nível de textura", "Valores negativos tornam texturas mais nítidas. Positivos suavizam.", 0x620, Kind::F32, &[c("-2", -2.0), c("-1", -1.0), c("-0.5", -0.5), c("0", 0.0), c("0.5", 0.5), c("1", 1.0)], When::Now),
+    // Opções dos mods PortGB. Geradas por lixo/gerar_f10_mods.py.
+    Setting {
+        key: "portgb_mod_prone_active", page: Page::Picture,
+        label: "ProneToggle · Ativo",
+        about: "Ativa o mod na próxima inicialização.",
+        target: Target::PortMod(0), choices: PORTGB_MOD_CHOICES_0, when: When::Start("carregamento do mod"), env: None,
+    },
+    Setting {
+        key: "portgb_mod_prone_key", page: Page::Picture,
+        label: "ProneToggle · Tecla para alternar posição",
+        about: "Ajusta esta opção do mod PortGB. A disponibilidade depende de o mod estar ativo.",
+        target: Target::PortMod(1), choices: PORTGB_MOD_CHOICES_1, when: When::Now, env: None,
+    },
+    Setting {
+        key: "portgb_mod_cidade_viva_active", page: Page::Picture,
+        label: "Cidade Viva · Ativo",
+        about: "Ativa o mod na próxima inicialização.",
+        target: Target::PortMod(6), choices: PORTGB_MOD_CHOICES_0, when: When::Start("carregamento do mod"), env: None,
+    },
+    Setting {
+        key: "portgb_mod_cidade_viva_interval", page: Page::Picture,
+        label: "Cidade Viva · Intervalo de observação (segundos)",
+        about: "Ajusta esta opção do mod PortGB. A disponibilidade depende de o mod estar ativo.",
+        target: Target::PortMod(7), choices: PORTGB_MOD_CHOICES_2, when: When::Now, env: None,
+    },
+    Setting {
+        key: "portgb_mod_cidade_viva_drivers", page: Page::Picture,
+        label: "Cidade Viva · Ajustar motoristas ambientes",
+        about: "Ajusta esta opção do mod PortGB. A disponibilidade depende de o mod estar ativo.",
+        target: Target::PortMod(8), choices: PORTGB_MOD_CHOICES_0, when: When::Now, env: None,
+    },
+    Setting {
+        key: "portgb_mod_cidade_viva_looks", page: Page::Picture,
+        label: "Cidade Viva · Olhares ocasionais dos pedestres",
+        about: "Ajusta esta opção do mod PortGB. A disponibilidade depende de o mod estar ativo.",
+        target: Target::PortMod(9), choices: PORTGB_MOD_CHOICES_0, when: When::Now, env: None,
+    },
+    Setting {
+        key: "portgb_mod_menu_active", page: Page::Picture,
+        label: "VISE Menu · Ativo",
+        about: "Ativa o mod na próxima inicialização.",
+        target: Target::PortMod(10), choices: PORTGB_MOD_CHOICES_0, when: When::Start("carregamento do mod"), env: None,
+    },
+    Setting {
+        key: "portgb_mod_menu_toggle", page: Page::Picture,
+        label: "VISE Menu · Tecla do VISE Menu",
+        about: "Ajusta esta opção do mod PortGB. A disponibilidade depende de o mod estar ativo.",
+        target: Target::PortMod(11), choices: PORTGB_MOD_CHOICES_1, when: When::Start("carregamento do mod"), env: None,
+    },
+    Setting {
+        key: "portgb_mod_menu_gamepad", page: Page::Picture,
+        label: "VISE Menu · Navegação do menu pelo controle",
+        about: "Ajusta esta opção do mod PortGB. A disponibilidade depende de o mod estar ativo.",
+        target: Target::PortMod(12), choices: PORTGB_MOD_CHOICES_0, when: When::Start("carregamento do mod"), env: None,
+    },
+    Setting {
+        key: "portgb_mod_menu_haptics", page: Page::Picture,
+        label: "VISE Menu · Sensação sonora do menu",
+        about: "Ajusta esta opção do mod PortGB. A disponibilidade depende de o mod estar ativo.",
+        target: Target::PortMod(13), choices: PORTGB_MOD_CHOICES_0, when: When::Start("carregamento do mod"), env: None,
+    },
+    Setting {
+        key: "portgb_mod_living_traffic_active", page: Page::Picture,
+        label: "Living Leonida · Ativo",
+        about: "Ativa o mod na próxima inicialização.",
+        target: Target::PortMod(21), choices: PORTGB_MOD_CHOICES_0, when: When::Start("carregamento do mod"), env: None,
+    },
+    Setting {
+        key: "portgb_mod_living_traffic_enabled", page: Page::Picture,
+        label: "Living Leonida · Densidade dinâmica",
+        about: "Ajusta esta opção do mod PortGB. A disponibilidade depende de o mod estar ativo.",
+        target: Target::PortMod(22), choices: PORTGB_MOD_CHOICES_0, when: When::Now, env: None,
+    },
+    Setting {
+        key: "portgb_mod_living_traffic_master", page: Page::Picture,
+        label: "Living Leonida · Densidade geral",
+        about: "Ajusta esta opção do mod PortGB. A disponibilidade depende de o mod estar ativo.",
+        target: Target::PortMod(23), choices: PORTGB_MOD_CHOICES_7, when: When::Now, env: None,
+    },
+    Setting {
+        key: "portgb_mod_living_traffic_cap", page: Page::Picture,
+        label: "Living Leonida · Limite de pico",
+        about: "Ajusta esta opção do mod PortGB. A disponibilidade depende de o mod estar ativo.",
+        target: Target::PortMod(24), choices: PORTGB_MOD_CHOICES_8, when: When::Now, env: None,
+    },
+    Setting {
+        key: "portgb_mod_living_traffic_hud", page: Page::Picture,
+        label: "Living Leonida · Mostrar informações na tela",
+        about: "Ajusta esta opção do mod PortGB. A disponibilidade depende de o mod estar ativo.",
+        target: Target::PortMod(25), choices: PORTGB_MOD_CHOICES_0, when: When::Now, env: None,
+    },
+    Setting {
+        key: "portgb_mod_living_traffic_audio", page: Page::Picture,
+        label: "Living Leonida · Áudio ambiente de multidão",
+        about: "Ajusta esta opção do mod PortGB. A disponibilidade depende de o mod estar ativo.",
+        target: Target::PortMod(26), choices: PORTGB_MOD_CHOICES_0, when: When::Now, env: None,
+    },
+
 ];
 
 #[cfg(test)]
@@ -1576,8 +1842,11 @@ mod tests {
         assert_eq!(Target::NeuralRendering.layer_default(), Some("off"));
         let def = SETTINGS.iter().find(|s| s.key == "neural_rendering_scale").unwrap();
         assert_eq!(def.target, Target::NeuralRenderingScale);
-        assert_eq!(def.target.layer_default(), Some("100%"));
-        assert_eq!(def.choices, PERCENT_STEPS);
+        assert_eq!(def.target.layer_default(), Some("native"));
+        assert_eq!(def.choices[0].text, "native");
+        assert_eq!(def.choices[0].value, 1.0);
+        assert_eq!(def.choices.len(), PERCENT_STEPS.len());
+        assert!(!def.choices.iter().any(|c| c.value > 1.0));
     }
 
 
@@ -1597,7 +1866,7 @@ mod tests {
         assert_eq!(def.when, When::Now);
         assert_eq!(def.choices, SWITCH);
         assert_eq!(def.env, None, "the launcher must not lock the F10 switch");
-        assert_eq!(def.target.layer_default(), Some("launcher"));
+        assert_eq!(def.target.layer_default(), Some("on"));
         assert!(!def.target.in_block() && !def.at_launch() && !def.ini_only());
         assert!(def.label.len() < 32 && lines(def.about, 74) <= 2);
     }

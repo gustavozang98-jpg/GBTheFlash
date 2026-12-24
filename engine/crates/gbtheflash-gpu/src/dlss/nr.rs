@@ -1,7 +1,7 @@
 //! NVIDIA DLSS 5 neural rendering ("DLSS-NR") on the title's finished
 //! picture. Experimental and off by default. Enable via F10 or the launcher.
 //!
-//! Adapted from bangforyourbuck-sudo (VODKA #479, 27e8bae), with the
+//! Adapted from bangforyourbuck-sudo (GBTHEFLASH #479, 27e8bae), with the
 //! capability and debounce design from somacoder (#272, f83fb8d). Based on
 //! work by Git-Uzair and morphberry, HDR by Giuseppe Barchetta and
 //! resolution scaling by Jx275. GPL-3.0.
@@ -13,7 +13,7 @@
 //! NGX's search path must be Authenticode-signed by NVIDIA Corporation.
 //! Prefer the signed model when NGX reports support. The separate openNR
 //! backend accepts only the pinned build in dlss-nr-compat, outside NGX's
-//! folders (larpcity/larp#3157, @Git-Uzair, @morphberry, @clshortfuse).
+//! folders (gbtheflashcity/gbtheflash#3157, @Git-Uzair, @morphberry, @clshortfuse).
 //!
 //! It runs at the title's present ([`present`], from `Host::present`), on
 //! the picture the title hands to the display, before frame generation
@@ -87,7 +87,7 @@ const MAX_RATIO: f32 = 2.0;
 const GIVE_UP_AFTER: u32 = 8;
 
 // settings.ini drives activation and tuning. The separate process-level
-// LARP_NEURAL_PRIORITY controls the memory estimate preflight. The layer's
+// GBTHEFLASH_NEURAL_PRIORITY controls the memory estimate preflight. The layer's
 // default is to prioritize neural rendering; an explicit off still disables it.
 // Zero is off, one is waiting for the runtime check. Values above one
 // identify a specific activation, so a late probe cannot undo an F10 edit.
@@ -96,8 +96,10 @@ static ASKED_SCALE: AtomicU32 = AtomicU32::new(1.0_f32.to_bits());
 static EPOCH: AtomicU64 = AtomicU64::new(0);
 static NEEDS_CLEANUP: AtomicBool = AtomicBool::new(false);
 static GIVEN_UP: OnceLock<String> = OnceLock::new();
+static MODEL_FALLBACK: AtomicBool = AtomicBool::new(false);
 // Memory pressure can be temporary. Keep permanent driver failures separate.
 static MEMORY_PAUSED: AtomicBool = AtomicBool::new(false);
+static SUPER_REJECTED: AtomicBool = AtomicBool::new(false);
 static MEMORY_RETRY: Mutex<MemoryRetry> = Mutex::new(MemoryRetry {
     paused: false,
     ready_since: None,
@@ -146,6 +148,7 @@ pub fn ask(on: Option<bool>) {
     } else {
         EPOCH.store(0, Relaxed);
         ACTIVE_SCALE.store(0, Relaxed);
+        SUPER_REJECTED.store(false, Relaxed);
     }
 }
 
@@ -169,18 +172,25 @@ pub(crate) fn epoch() -> u64 {
 /// The model's working scale, each side as a part of the picture's: one
 /// of the scales it is offered ([`SCALES`]), the nearest to what is asked.
 static MODEL_PRESET: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-static TUNING: [std::sync::atomic::AtomicU32; 9] = [
+static TUNING: [std::sync::atomic::AtomicU32; 14] = [
     std::sync::atomic::AtomicU32::new(0),
     std::sync::atomic::AtomicU32::new(1.0_f32.to_bits()),
     std::sync::atomic::AtomicU32::new(1.0_f32.to_bits()),
     std::sync::atomic::AtomicU32::new(0.0_f32.to_bits()),
     std::sync::atomic::AtomicU32::new((-1.0_f32).to_bits()),
     std::sync::atomic::AtomicU32::new(1),
-    std::sync::atomic::AtomicU32::new(0.75_f32.to_bits()),
-    std::sync::atomic::AtomicU32::new(0.90_f32.to_bits()),
+    std::sync::atomic::AtomicU32::new(0.0_f32.to_bits()),
+    std::sync::atomic::AtomicU32::new(0.0_f32.to_bits()),
     std::sync::atomic::AtomicU32::new(1),
+    std::sync::atomic::AtomicU32::new(0.0_f32.to_bits()),
+    std::sync::atomic::AtomicU32::new(1.0_f32.to_bits()),
+    std::sync::atomic::AtomicU32::new(0.75_f32.to_bits()),
+    std::sync::atomic::AtomicU32::new(0.75_f32.to_bits()),
+    std::sync::atomic::AtomicU32::new(0.75_f32.to_bits()),
 ];
 static ACTIVE_NATIVE_TEMPORAL: AtomicBool = AtomicBool::new(false);
+static ACTIVE_DEPTH: AtomicBool = AtomicBool::new(false);
+static ACTIVE_SPATIAL: AtomicBool = AtomicBool::new(false);
 
 pub(crate) fn native_temporal_active() -> bool {
     ACTIVE_NATIVE_TEMPORAL.load(Relaxed)
@@ -189,16 +199,20 @@ pub(crate) fn native_temporal_active() -> bool {
 pub fn ask_tuning(index: u8, value: Option<f64>) {
     let d = Tuning::DEFAULT;
     let defaults = [d.style as f64, d.intensity as f64, d.local_structure as f64, d.local_tone as f64,
-        d.skin_structure as f64, f64::from(u8::from(d.auto_mask)), 0.75, 0.90, 1.0];
+        d.skin_structure as f64, f64::from(u8::from(d.auto_mask)), d.keep_luma as f64, d.keep_color as f64, 1.0, 0.0, 1.0, 0.75, 0.75, 0.75];
     let Some(slot) = TUNING.get(index as usize) else { return };
     let v = value.filter(|v| v.is_finite()).unwrap_or(defaults[index as usize]) as f32;
     let bits = match index {
         0 => v.clamp(0.0, 2.0) as u32,
         1 => v.clamp(0.0, 3.0).to_bits(),
-        2 => v.clamp(0.0, 2.0).to_bits(),
+        2 => v.clamp(0.0, 10.0).to_bits(),
         3 => v.clamp(-1.0, 2.0).to_bits(),
         4 => v.clamp(-1.0, 2.0).to_bits(),
         6 | 7 => v.clamp(0.0, 1.0).to_bits(),
+        9 => v.clamp(0.0, 2000.0).to_bits(),
+        10 => v.clamp(0.0, 4.0).to_bits(),
+        11 | 12 => v.clamp(0.0, 1.0).to_bits(),
+        13 => v.clamp(0.0, 0.99).to_bits(),
         _ => u32::from(v >= 0.5),
     };
     slot.store(bits, Relaxed);
@@ -207,6 +221,9 @@ pub fn ask_tuning(index: u8, value: Option<f64>) {
 /// Capture native motion guides only while the neural pass requests them.
 pub(crate) fn native_temporal_wanted() -> bool {
     epoch() != 0 && TUNING[8].load(Relaxed) != 0
+}
+pub(crate) fn native_depth_wanted() -> bool {
+    epoch() != 0 && f32::from_bits(TUNING[9].load(Relaxed)) > 0.0
 }
 pub fn ask_model(preset: u32) {
     MODEL_PRESET.store(preset.min(2), Relaxed);
@@ -225,6 +242,7 @@ pub fn ask_scale(scale: Option<f64>) {
 }
 
 fn nearest_scale(v: f32) -> f32 {
+    if !v.is_finite() { return 1.0; }
     (v.clamp(0.25, 1.0) * 100.0).round() / 100.0
 }
 
@@ -263,12 +281,17 @@ impl Resolution {
 }
 
 /// The model's working size for a picture of `size` at `scale`: even, and
-/// at least 64 pixels a side (the picture's own size at a scale of 1).
+/// at least 64 pixels a side where possible. Above 1 the model works on an
+/// interpolated picture and the resolve filters it back to the output size.
 fn work_size(size: [u32; 2], scale: f32) -> [u32; 2] {
-    if scale >= 1.0 {
+    if scale == 1.0 || !scale.is_finite() {
         return size;
     }
-    let side = |v: u32| (((v as f32 * scale).round() as u32) & !1).clamp(64.min(v), v);
+    let scale = scale.clamp(0.25, 4.0);
+    let side = |v: u32| {
+        let upper = v.saturating_mul(4);
+        (((v as f32 * scale).round() as u32) & !1).clamp(64.min(v).min(upper), upper)
+    };
     [side(size[0]), side(size[1])]
 }
 
@@ -285,9 +308,30 @@ struct Tuning {
     keep_luma: f32,
     keep_color: f32,
     native_temporal: bool,
+    distance: f32,
+    detail: f32,
+    edge_protection: f32,
+    shadow_protection: f32,
+    fade_start: f32,
 }
 
 impl Tuning {
+    fn same_model(self, other: Self) -> bool {
+        self.preset == other.preset && self.style == other.style
+            && self.local_structure.min(4.0) == other.local_structure.min(4.0)
+            && self.local_tone.clamp(-2.0, 4.0) == other.local_tone.clamp(-2.0, 4.0)
+            && self.skin_structure == other.skin_structure && self.auto_mask == other.auto_mask
+    }
+
+    fn with_model(self, model: Self) -> Self {
+        Self {
+            preset: model.preset, style: model.style,
+            intensity: self.intensity,
+            local_structure: model.local_structure,
+            local_tone: model.local_tone,
+            skin_structure: model.skin_structure, auto_mask: model.auto_mask, ..self
+        }
+    }
     fn current() -> Self {
         let values = TUNING.each_ref().map(|v| v.load(Relaxed));
         Self {
@@ -295,7 +339,9 @@ impl Tuning {
             local_structure: f32::from_bits(values[2]), local_tone: f32::from_bits(values[3]),
             skin_structure: f32::from_bits(values[4]), auto_mask: values[5] != 0,
             keep_luma: f32::from_bits(values[6]), keep_color: f32::from_bits(values[7]),
-            native_temporal: values[8] != 0,
+            native_temporal: values[8] != 0, distance: f32::from_bits(values[9]),
+            detail: f32::from_bits(values[10]), edge_protection: f32::from_bits(values[11]),
+            shadow_protection: f32::from_bits(values[12]), fade_start: f32::from_bits(values[13]),
         }
     }
     const DEFAULT: Tuning = Tuning {
@@ -306,23 +352,51 @@ impl Tuning {
         local_tone: 0.0,
         skin_structure: -1.0,
         auto_mask: true,
-        keep_luma: 0.75,
-        keep_color: 0.90,
+        keep_luma: 0.0,
+        keep_color: 0.0,
         native_temporal: true,
+        distance: 0.0,
+        detail: 1.0,
+        edge_protection: 0.75,
+        shadow_protection: 0.75,
+        fade_start: 0.75,
     };
 
     /// Read by the model when the feature is made, and given again at
     /// every evaluation.
     fn set(&self, map: &Map) {
-        // The runtime clamps intensity to 1. The resolve pass handles the
-        // additional gain requested by the user.
-        map.set_f32(c"DLSSNR.Intensity", self.intensity.min(1.0));
+        // The composition owns the full intensity range, including 0..1.
+        // Keeping the model fixed avoids a feature rebuild for each adjustment.
+        map.set_f32(c"DLSSNR.Intensity", 1.0);
         map.set_u32(c"DLSSNR.Style", self.style);
-        map.set_f32(c"DLSSNR.LocalStructureStrength", self.local_structure);
-        map.set_f32(c"DLSSNR.LocalToneStrength", self.local_tone);
+        // Send the selected structure and tone to the model.
+        map.set_f32(c"DLSSNR.LocalStructureStrength", self.local_structure.min(4.0));
+        map.set_f32(c"DLSSNR.LocalToneStrength", self.local_tone.clamp(-2.0, 4.0));
+        // The model owns the skin mask.
         map.set_f32(c"DLSSNR.SkinStructureStrength", self.skin_structure);
         map.set_u32(c"DLSSNR.UseAutoMask", u32::from(self.auto_mask));
     }
+}
+
+/// Avoid changing NGX's inputs or recreating a feature on every menu step.
+/// Resolve-only controls stay responsive while the model choice settles.
+fn stable_tuning(requested: Tuning, previous: Option<Tuning>,
+                 pending: &mut Option<(Tuning, Instant)>, now: Instant) -> Tuning {
+    let Some(previous) = previous else { *pending = None; return requested };
+    if requested.same_model(previous) {
+        *pending = None;
+        return requested;
+    }
+    match pending {
+        Some((candidate, since)) if candidate.same_model(requested) => {
+            if now.duration_since(*since) >= Duration::from_millis(600) {
+                *pending = None;
+                return requested;
+            }
+        }
+        _ => *pending = Some((requested, now)),
+    }
+    requested.with_model(previous)
 }
 
 fn feature_creation_error(result: u32) -> String {
@@ -363,22 +437,35 @@ pub fn status() -> String {
         };
     }
     let mut text = format!("Ativo em {}.", scale_name(applied));
-    if crate::dlss::taau_active() {
-        text.push_str(" TAAU: espacial, histórico reiniciado a cada quadro.");
+    if MODEL_FALLBACK.load(Relaxed) {
+        text.push_str(" Modelo alternativo após recusa do runtime. A intensidade local continua disponível.");
+    }
+    if SUPER_REJECTED.load(Relaxed) {
+        text.push_str(" Superamostragem recusada. Usando 100%.");
+    }
+    if ACTIVE_SPATIAL.load(Relaxed) {
+        text.push_str(" Passe espacial, histórico reiniciado a cada quadro.");
+    }
+    if native_depth_wanted() {
+        text.push_str(if ACTIVE_DEPTH.load(Relaxed) { " Distância: profundidade disponível." }
+            else { " Distância: aguardando profundidade válida." });
     }
     let requested = scale();
-    if requested != applied {
+    if requested != applied && !SUPER_REJECTED.load(Relaxed) {
         text.push_str(&format!(" Pendente {}.", scale_name(requested)));
     }
     text
 }
 
 fn scale_name(scale: f32) -> String {
-    format!("{:.0}% de resolução", scale.min(1.0) * 100.0)
+    format!("{:.0}% de resolução", scale * 100.0)
 }
 
 /// Keep the saved preference, but require fresh guides when upscaling resumes.
 fn suspend() {
+    ACTIVE_DEPTH.store(false, Relaxed);
+    ACTIVE_SPATIAL.store(false, Relaxed);
+    MODEL_FALLBACK.store(false, Relaxed);
     let _ = EPOCH.fetch_update(Relaxed, Relaxed, |current| {
         (current > PENDING).then_some(PENDING)
     });
@@ -612,6 +699,18 @@ fn native_guides(host: &Host, state: &mut State, size: [u32; 2]) -> Option<Arc<N
     Some(guides)
 }
 
+/// A spatial evaluation remains possible when the upscaler has not supplied
+/// fresh guides. Neutral inputs must never accumulate temporal history.
+fn spatial_inputs(host: &Host, state: &mut State, size: [u32; 2]) -> Option<crate::dlssfg::NrInputs> {
+    let guides = native_guides(host, state, size)?;
+    static SERIAL: AtomicU64 = AtomicU64::new(1 << 63);
+    Some(crate::dlssfg::NrInputs {
+        depth: guides.depth.clone(), vectors: guides.vectors.clone(), render: size,
+        vectors_size: size, vectors_scale: [1.0; 2], reset: true, depth_inverted: false,
+        planes: None, serial: SERIAL.fetch_add(1, Relaxed), hold: Box::new(guides),
+    })
+}
+
 /// What the textures and the feature are made for: made again when any of
 /// it changes.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -628,6 +727,7 @@ struct Pass {
     device: ID3D12Device,
     root: ID3D12RootSignature,
     pipeline: ID3D12PipelineState,
+    guide_pipeline: ID3D12PipelineState,
     views: ID3D12DescriptorHeap,
     cpu: usize,
     gpu: u64,
@@ -638,6 +738,7 @@ struct Pass {
 }
 
 const SHADER: &str = include_str!("nr/shader.hlsl");
+const GUIDE_SHADER: &str = include_str!("nr/guides.hlsl");
 
 /// The shader's constants, as its `Params`.
 #[repr(C)]
@@ -655,14 +756,25 @@ struct Constants {
     gain: f32,
     keep_luma: f32,
     keep_color: f32,
+    depth_near: f32,
+    depth_ratio: f32,
+    distance: f32,
+    depth_inverted: u32,
+    depth_size: [u32; 2],
+    detail: f32,
+    edge_protection: f32,
+    shadow_protection: f32,
+    fade_start: f32,
+    structure_extra: f32,
+    tone_extra: f32,
+    reserved: [f32; 2],
 }
 
 const CONSTANT_WORDS: u32 = (size_of::<Constants>() / 4) as u32;
-const _: () = assert!(CONSTANT_WORDS == 14);
+const _: () = assert!(CONSTANT_WORDS == 28);
 
-/// Descriptors a frame takes: three views read and one written, for each
-/// of the two passes.
-const VIEWS_PER_FRAME: u32 = 8;
+/// Three passes, each with four SRVs and two UAVs.
+const VIEWS_PER_FRAME: u32 = 18;
 /// Frames whose descriptors are kept before they are written again: more
 /// than lists of ours are ever in flight.
 const VIEW_RING: u32 = 16;
@@ -672,17 +784,17 @@ impl Pass {
         let ranges = [
             D3D12_DESCRIPTOR_RANGE {
                 RangeType: D3D12_DESCRIPTOR_RANGE_TYPE_SRV,
-                NumDescriptors: 3,
+                NumDescriptors: 4,
                 BaseShaderRegister: 0,
                 RegisterSpace: 0,
                 OffsetInDescriptorsFromTableStart: 0,
             },
             D3D12_DESCRIPTOR_RANGE {
                 RangeType: D3D12_DESCRIPTOR_RANGE_TYPE_UAV,
-                NumDescriptors: 1,
+                NumDescriptors: 2,
                 BaseShaderRegister: 0,
                 RegisterSpace: 0,
-                OffsetInDescriptorsFromTableStart: 3,
+                OffsetInDescriptorsFromTableStart: 4,
             },
         ];
         let params = [
@@ -732,6 +844,12 @@ impl Pass {
             windows::core::s!("cs_5_1"),
         )
         .map_err(|e| format!("its shader did not compile ({e})"))?;
+        let guide_code = crate::host::compile(
+            GUIDE_SHADER,
+            windows::core::s!("main"),
+            windows::core::s!("cs_5_1"),
+        )
+        .map_err(|e| format!("the guide shader did not compile ({e})"))?;
         let kind = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
         // SAFETY: the descriptions point at live parameters, ranges, sampler
         // and code; the blob's bytes are used before it is dropped.
@@ -757,6 +875,16 @@ impl Pass {
                     ..Default::default()
                 })
                 .map_err(|e| format!("its pipeline was not made ({e})"))?;
+            let guide_pipeline: ID3D12PipelineState = device
+                .CreateComputePipelineState(&D3D12_COMPUTE_PIPELINE_STATE_DESC {
+                    pRootSignature: std::mem::transmute_copy(&root),
+                    CS: D3D12_SHADER_BYTECODE {
+                        pShaderBytecode: guide_code.as_ptr().cast(),
+                        BytecodeLength: guide_code.len(),
+                    },
+                    ..Default::default()
+                })
+                .map_err(|e| format!("the guide pipeline was not made ({e})"))?;
             let views: ID3D12DescriptorHeap = device
                 .CreateDescriptorHeap(&D3D12_DESCRIPTOR_HEAP_DESC {
                     Type: kind,
@@ -772,6 +900,7 @@ impl Pass {
                 step: device.GetDescriptorHandleIncrementSize(kind),
                 root,
                 pipeline,
+                guide_pipeline,
                 views,
                 written: Arc::new(Mutex::new(vec![None; (VIEWS_PER_FRAME * VIEW_RING) as usize])),
             })
@@ -794,8 +923,9 @@ impl Pass {
         &self,
         list: &ID3D12GraphicsCommandList,
         slot: u32,
-        read: [Option<(&ID3D12Resource, DXGI_FORMAT)>; 3],
+        read: [Option<(&ID3D12Resource, DXGI_FORMAT)>; 4],
         target: (&ID3D12Resource, DXGI_FORMAT),
+        second_target: Option<(&ID3D12Resource, DXGI_FORMAT)>,
         constants: &Constants,
         groups_of: [u32; 2],
     ) {
@@ -824,7 +954,7 @@ impl Pass {
                 // t0 is the title's rotating picture. t1 and t2 are our
                 // persistent textures or null. The caller only reuses a slot
                 // after its fence has completed.
-                if at != 0 && written[index] == Some(key) {
+                if constants.mode != 2 && at != 0 && written[index] == Some(key) {
                     continue;
                 }
                 let at = cpu(at as u32);
@@ -858,26 +988,41 @@ impl Pass {
                     },
                 },
             };
-            let index = (slot + 3) as usize;
+            let index = (slot + 4) as usize;
             let key = (target.0.as_raw() as usize, target.1.0);
             if written[index] != Some(key) {
                 self.device.CreateUnorderedAccessView(
                     target.0,
                     None::<&ID3D12Resource>,
                     Some(&uav),
-                    cpu(3),
+                    cpu(4),
                 );
                 crate::shows::wrote(
-                    cpu(3),
+                    cpu(4),
                     Some(target.0),
                     "as the target of neural rendering's passes",
+                );
+                written[index] = Some(key);
+            }
+            let second = D3D12_UNORDERED_ACCESS_VIEW_DESC {
+                Format: second_target.map_or(DXGI_FORMAT_R16G16_FLOAT, |(_, f)| f),
+                ..uav
+            };
+            let index = (slot + 5) as usize;
+            let key = (second_target.map_or(0, |(r, _)| r.as_raw() as usize), second.Format.0);
+            if written[index] != Some(key) {
+                self.device.CreateUnorderedAccessView(
+                    second_target.map(|(r, _)| r),
+                    None::<&ID3D12Resource>,
+                    Some(&second),
+                    cpu(5),
                 );
                 written[index] = Some(key);
             }
             drop(written);
             list.SetDescriptorHeaps(&[Some(self.views.clone())]);
             list.SetComputeRootSignature(&self.root);
-            list.SetPipelineState(&self.pipeline);
+            list.SetPipelineState(if constants.mode == 2 { &self.guide_pipeline } else { &self.pipeline });
             list.SetComputeRoot32BitConstants(0, CONSTANT_WORDS, (&raw const *constants).cast(), 0);
             list.SetComputeRootDescriptorTable(
                 1,
@@ -913,6 +1058,9 @@ struct OwnList {
 /// Everything neural rendering has on the host, under one lock.
 struct State {
     last_tuning: Option<Tuning>,
+    pending_tuning: Option<(Tuning, Instant)>,
+    /// Keep local controls while using the default model after a refusal.
+    fallback_for: Option<Tuning>,
     fence: ID3D12Fence,
     /// The value last signalled behind a list of ours.
     sent: u64,
@@ -923,8 +1071,11 @@ struct State {
     pass: Option<Pass>,
     textures: Option<Textures>,
     native_guides: Option<Arc<NativeGuides>>,
+    scaled_guides: Option<Arc<ScaledGuides>>,
     native_temporal: bool,
     native_temporal_streak: u8,
+    spatial_fallback: bool,
+    last_external_serial: u64,
     session: Option<Arc<runtime::Backend>>,
     feature: Option<Feature>,
     /// Things lists of ours name, each until our fence passes its value.
@@ -933,6 +1084,8 @@ struct State {
     last_serial: u64,
     epoch: u64,
     resolution: Resolution,
+    effective_scale: f32,
+    rejected_supersample: Option<([u32; 2], [u32; 2])>,
     timer: Option<timing::Timer>,
     /// The last present was not evaluated: the model's history is not of
     /// the frame before this one.
@@ -967,6 +1120,8 @@ impl State {
         .ok()?;
         Some(State {
             last_tuning: None,
+            pending_tuning: None,
+            fallback_for: None,
             fence,
             sent: 0,
             lists: Vec::new(),
@@ -974,14 +1129,19 @@ impl State {
             pass: None,
             textures: None,
             native_guides: None,
+            scaled_guides: None,
             native_temporal: false,
             native_temporal_streak: 0,
+            spatial_fallback: false,
+            last_external_serial: 0,
             session: None,
             feature: None,
             retiring: Vec::new(),
             last_serial: 0,
             epoch: epoch(),
             resolution: Resolution::new(scale()),
+            effective_scale: 1.0,
+            rejected_supersample: None,
             timer: timing::Timer::new(host),
             gap: true,
             failures: 0,
@@ -1021,7 +1181,33 @@ impl State {
         if let Some(textures) = self.textures.take() {
             self.retire(Box::new(textures));
         }
+        if let Some(guides) = self.scaled_guides.take() {
+            self.retire(Box::new(guides));
+        }
         self.made_for = None;
+        self.gap = true;
+    }
+
+    fn fallback_model(&mut self, requested: Tuning, reason: &str) -> bool {
+        if self.fallback_for.is_some() || requested.same_model(Tuning::DEFAULT) {
+            return false;
+        }
+        self.fallback_for = Some(requested);
+        if let Some(feature) = self.feature.take() {
+            self.retire(Box::new(feature));
+        }
+        self.failures = 0;
+        self.gap = true;
+        MODEL_FALLBACK.store(true, Relaxed);
+        tracing::warn!(reason, "DLSS neural rendering: retrying with the default model and retaining local controls");
+        true
+    }
+
+    fn reject_supersample(&mut self, size: [u32; 2], work: [u32; 2], why: &str) {
+        tracing::warn!(?size, ?work, why, "Neural supersampling rejected; retrying at output resolution");
+        self.rejected_supersample = Some((size, work));
+        SUPER_REJECTED.store(true, Relaxed);
+        self.retire_made();
         self.gap = true;
     }
 
@@ -1309,7 +1495,7 @@ pub(crate) fn present(
     evaluate(host, shown, size, format, &mut guard, &mut enhanced);
     NEEDS_CLEANUP.store(true, Relaxed);
     let applied = if enhanced.is_some() {
-        guard.as_ref().map_or(0, |s| s.resolution.applied.to_bits())
+        guard.as_ref().map_or(0, |s| s.effective_scale.to_bits())
     } else {
         0
     };
@@ -1359,10 +1545,6 @@ fn evaluate(
     }
     let native = crate::dlss::taau_active();
     let inputs = if native { None } else { crate::dlssfg::peek_for_nr(current) };
-    if guard.is_none() && inputs.is_none() && !native {
-        NO_INPUTS.fetch_add(1, Relaxed);
-        return;
-    }
     if guard.is_none() {
         *guard = State::new(host);
     }
@@ -1376,24 +1558,65 @@ fn evaluate(
         s.gap = true;
     }
     let applied = s.resolution.update(scale(), Instant::now());
-    let work = work_size(size, applied);
+    let requested_work = work_size(size, applied);
+    let supersampled = requested_work[0] > size[0] || requested_work[1] > size[1];
+    if s.rejected_supersample != Some((size, requested_work)) {
+        s.rejected_supersample = None;
+        SUPER_REJECTED.store(false, Relaxed);
+    }
+    if supersampled && requested_work.iter().any(|&v| v > 16384) {
+        if s.rejected_supersample.is_none() {
+            s.reject_supersample(size, requested_work, "D3D12 texture dimension limit");
+        }
+    }
+    let fallback = s.rejected_supersample == Some((size, requested_work));
+    let work = if fallback { size } else { requested_work };
+    s.effective_scale = if fallback { 1.0 } else { applied };
+    // Check before allocating even the neutral guide textures.
+    if supersampled && !fallback && s.made_for.is_none_or(|m| m.size != size || m.work != work)
+        && !budget::permits(host.video_memory(), size, work, neural_priority()) {
+        s.reject_supersample(size, requested_work, "orçamento de VRAM insuficiente ou desconhecido");
+        return;
+    }
+    let tuning = stable_tuning(Tuning::current(), s.last_tuning, &mut s.pending_tuning, Instant::now());
+    if s.fallback_for.is_some_and(|previous| !previous.same_model(tuning)) {
+        s.fallback_for = None;
+        MODEL_FALLBACK.store(false, Relaxed);
+        if let Some(feature) = s.feature.take() {
+            s.retire(Box::new(feature));
+        }
+        s.gap = true;
+    }
+    let model_tuning = if s.fallback_for.is_some() { Tuning::DEFAULT } else { tuning };
+    let mut distance_inputs = None;
+    let mut resampled = None;
     let inputs = if native {
         // Real guides are only used when their pixel grid matches the
         // neural model. A different grid needs an explicit guide resample.
-        let candidate = if native_temporal_wanted() {
+        let mut candidate = if native_temporal_wanted() || native_depth_wanted() {
             crate::dlssfg::peek_for_nr(current)
-                .filter(|i| i.render == work && i.vectors_size == work)
-        } else {
-            None
-        };
+        } else { None };
+        let candidate_scaled = if native_temporal_wanted() {
+            candidate.as_ref()
+                .filter(|i| i.render != work || i.vectors_size != work)
+                .and_then(|i| scaled_guides(host, s, work, i))
+        } else { None };
+        let temporal_candidate = native_temporal_wanted()
+            && candidate.as_ref().is_some_and(|i| {
+                (i.render == work && i.vectors_size == work) || candidate_scaled.is_some()
+            });
         // Require a short uninterrupted run before switching from the spatial
         // pass. An intermittent guide must not toggle the model every frame.
-        s.native_temporal_streak = if candidate.is_some() {
+        s.native_temporal_streak = if temporal_candidate {
             s.native_temporal_streak.saturating_add(1)
         } else {
             0
         };
-        let captured = candidate.filter(|_| s.native_temporal || s.native_temporal_streak >= 8);
+        let captured = if temporal_candidate && (s.native_temporal || s.native_temporal_streak >= 8) {
+            candidate.take()
+        } else { None };
+        if captured.is_some() { resampled = candidate_scaled; }
+        if tuning.distance > 0.0 { distance_inputs = candidate; }
         let temporal = captured.is_some();
         if temporal != s.native_temporal {
             s.native_temporal = temporal;
@@ -1405,33 +1628,39 @@ fn evaluate(
             }
             Some(inputs)
         } else {
-        let Some(guides) = native_guides(host, s, work) else {
+        let Some(guides) = spatial_inputs(host, s, work) else {
             NO_INPUTS.fetch_add(1, Relaxed);
             s.gap = true;
             return;
         };
         // No external dispatch exists for native TAAU. Reset the model each
         // frame so neutral guides cannot accumulate false motion history.
-        static SERIAL: AtomicU64 = AtomicU64::new(1 << 63);
-        Some(crate::dlssfg::NrInputs {
-            depth: guides.depth.clone(),
-            vectors: guides.vectors.clone(),
-            render: work,
-            vectors_size: work,
-            vectors_scale: [1.0; 2],
-            reset: true,
-            depth_inverted: false,
-            serial: SERIAL.fetch_add(1, Relaxed),
-            hold: Box::new(guides),
-        })
+        Some(guides)
         }
     } else {
         s.native_temporal = false;
         s.native_temporal_streak = 0;
-        if let Some(old) = s.native_guides.take() {
-            s.retire(Box::new(old));
+        let mut external = inputs.filter(|i| fresh_dispatch(i.serial, s.last_external_serial));
+        // Map the title's guides to the neural grid when the sizes differ.
+        // If the formats cannot be read safely, retain the spatial fallback.
+        if let Some(source) = external.as_ref().filter(|i| i.render != work || i.vectors_size != work) {
+            resampled = scaled_guides(host, s, work, source);
+            if resampled.is_none() {
+                s.last_external_serial = source.serial;
+                if tuning.distance > 0.0 { distance_inputs = external.take(); }
+                else { external = None; }
+            }
         }
-        inputs
+        let spatial = external.is_none();
+        if spatial != s.spatial_fallback { s.gap = true; }
+        s.spatial_fallback = spatial;
+        if let Some(input) = external {
+            s.last_external_serial = input.serial;
+            if let Some(old) = s.native_guides.take() { s.retire(Box::new(old)); }
+            Some(input)
+        } else {
+            spatial_inputs(host, s, work)
+        }
     };
     let aside = |s: &mut State, counter: &AtomicU64| {
         counter.fetch_add(1, Relaxed);
@@ -1470,7 +1699,6 @@ fn evaluate(
             Err(why) => return give_up(why),
         }
     }
-    let tuning = Tuning::current();
     if s.last_tuning != Some(tuning) {
         if s.last_tuning.is_some_and(|old| old.preset != tuning.preset)
             && let Some(feature) = s.feature.take()
@@ -1479,14 +1707,7 @@ fn evaluate(
         }
         // Resolve-only controls do not change the model's inputs. Keep its
         // history intact when adjusting those controls in the menu.
-        if s.last_tuning.is_none_or(|old| {
-            old.preset != tuning.preset || old.style != tuning.style
-                || old.intensity.min(1.0) != tuning.intensity.min(1.0)
-                || old.local_structure != tuning.local_structure
-                || old.local_tone != tuning.local_tone
-                || old.skin_structure != tuning.skin_structure
-                || old.auto_mask != tuning.auto_mask
-        }) {
+        if s.last_tuning.is_none_or(|old| !old.same_model(tuning)) {
             s.gap = true;
         }
         s.last_tuning = Some(tuning);
@@ -1503,6 +1724,10 @@ fn evaluate(
         s.reap();
         let priority = neural_priority();
         let fits = budget::permits(host.video_memory(), size, work, priority);
+        if !fits && supersampled && !fallback {
+            s.reject_supersample(size, requested_work, "orçamento de VRAM insuficiente ou desconhecido");
+            return;
+        }
         let ready = {
             let mut retry = MEMORY_RETRY.lock().unwrap_or_else(|e| e.into_inner());
             if priority && fits {
@@ -1541,6 +1766,10 @@ fn evaluate(
                 s.textures = Some(textures);
                 s.made_for = Some(made);
             }
+            Err(why) if supersampled && !fallback => {
+                s.reject_supersample(size, requested_work, &why);
+                return;
+            }
             Err(why) => return give_up(why),
         }
     }
@@ -1554,7 +1783,7 @@ fn evaluate(
             }
         }
         let mut inner = match runtime::Feature::prepare(s.session.as_ref().unwrap(), |map| {
-            configure_creation(map, work, &tuning)
+            configure_creation(map, work, &model_tuning)
         }) {
             Ok(feature) => feature,
             Err(why) => return give_up(why.into()),
@@ -1572,6 +1801,15 @@ fn evaluate(
         };
         if !ran || !succeeded(result) || !feature.inner.created() {
             s.retire(Box::new(feature));
+            if supersampled && !fallback {
+                s.reject_supersample(size, requested_work, &feature_creation_error(result));
+                return;
+            }
+            if ran && result != runtime::OUT_OF_DATE
+                && s.fallback_model(tuning, "feature creation refused")
+            {
+                return;
+            }
             return give_up(if result == runtime::OUT_OF_DATE {
                 runtime::UPDATE.into()
             } else if ran {
@@ -1627,13 +1865,50 @@ fn evaluate(
         return;
     };
     let inner = feature.inner.clone();
+    let model_inputs = resampled.as_ref().map(|(guides, _)| crate::dlssfg::NrInputs {
+        depth: guides.depth.clone(),
+        vectors: guides.vectors.clone(),
+        render: work,
+        vectors_size: work,
+        vectors_scale: remap_vector_scale(inputs.vectors_scale, inputs.vectors_size, work),
+        reset: inputs.reset,
+        depth_inverted: inputs.depth_inverted,
+        planes: inputs.planes,
+        serial: inputs.serial,
+        hold: Box::new(()),
+    });
     let frame = Frame {
         textures: &textures,
         color: if direct { &shown.texture } else { textures.proxy.as_ref().expect("converted input has a proxy") },
-        inputs: &inputs,
+        inputs: model_inputs.as_ref().unwrap_or(&inputs),
         size: work,
         reset: inputs.reset || feature.fresh || s.gap,
     };
+    // The copied depth rests in NON_PIXEL_SHADER_RESOURCE. Use it only when
+    // its format, dimensions and projection planes are known.
+    let depth_inputs = distance_inputs.as_ref().unwrap_or(&inputs);
+    let depth_info = depth_inputs.planes.and_then(|planes| {
+        let near = planes[0].min(planes[1]);
+        let far = planes[0].max(planes[1]);
+        if tuning.distance <= 0.0 || !near.is_finite() || !far.is_finite() || near <= 0.0 || far <= near {
+            return None;
+        }
+        let desc = unsafe { depth_inputs.depth.GetDesc() };
+        if desc.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D || desc.DepthOrArraySize != 1
+            || desc.SampleDesc.Count != 1 || depth_inputs.render.contains(&0)
+            || u64::from(depth_inputs.render[0]) > desc.Width || depth_inputs.render[1] > desc.Height
+        { return None; }
+        use windows::Win32::Graphics::Dxgi::Common::*;
+        let format = match desc.Format {
+            DXGI_FORMAT_R32_TYPELESS | DXGI_FORMAT_R32_FLOAT => DXGI_FORMAT_R32_FLOAT,
+            DXGI_FORMAT_R16_TYPELESS | DXGI_FORMAT_R16_UNORM => DXGI_FORMAT_R16_UNORM,
+            DXGI_FORMAT_R24G8_TYPELESS => DXGI_FORMAT_R24_UNORM_X8_TYPELESS,
+            DXGI_FORMAT_R32G8X24_TYPELESS => DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS,
+            _ => return None,
+        };
+        Some((format, near, near / far))
+    });
+    let depth_view = depth_info.map(|(format, _, _)| (&depth_inputs.depth, format));
     let constants = Constants {
         mode: 0,
         hdr: u32::from(kind.hdr),
@@ -1644,9 +1919,23 @@ fn evaluate(
         white: crate::hdr::paper_white(),
         max_ratio: MAX_RATIO,
         direct_sdr: u32::from(direct_sdr(kind, work, size)),
-        gain: tuning.intensity.max(1.0),
+        gain: tuning.intensity,
         keep_luma: tuning.keep_luma,
         keep_color: tuning.keep_color,
+        depth_near: depth_info.map_or(0.0, |(_, near, _)| near),
+        depth_ratio: depth_info.map_or(0.0, |(_, _, ratio)| ratio),
+        distance: if depth_info.is_some() { tuning.distance } else { 0.0 },
+        depth_inverted: u32::from(depth_inputs.depth_inverted),
+        depth_size: depth_inputs.render,
+        detail: tuning.detail, edge_protection: tuning.edge_protection,
+        shadow_protection: tuning.shadow_protection, fade_start: tuning.fade_start,
+        // The model accepts up to 4. The small 4-to-5 extension uses the
+        // bounded luminance resolve and never amplifies the model's temporal noise.
+        structure_extra: (tuning.local_structure - 4.0).clamp(0.0, 1.0),
+        tone_extra: 0.0,
+        // Spatial inputs have no motion history. Bound unusually large changes
+        // in the resolve so independent evaluations cannot flash as strongly.
+        reserved: [f32::from(u8::from(inputs.planes.is_none())), 0.0],
     };
     // Each frame's descriptors in a slot of the ring of its own.
     let slot = (next % u64::from(VIEW_RING)) as u32 * VIEWS_PER_FRAME;
@@ -1665,6 +1954,32 @@ fn evaluate(
         // where a shader reads it; our textures, at rest before and after.
         unsafe {
             crate::barriers::record_textures(list, &read);
+            if let Some((guides, formats)) = &resampled {
+                list.ResourceBarrier(&[
+                    transition(&guides.depth, PROXY_REST, D3D12_RESOURCE_STATE_UNORDERED_ACCESS),
+                    transition(&guides.vectors, PROXY_REST, D3D12_RESOURCE_STATE_UNORDERED_ACCESS),
+                ]);
+                pass.dispatch(
+                    list,
+                    slot + 12,
+                    [Some((&inputs.depth, formats[0])), Some((&inputs.vectors, formats[1])), None, None],
+                    (&guides.depth, DXGI_FORMAT_R32_FLOAT),
+                    Some((&guides.vectors, DXGI_FORMAT_R16G16_FLOAT)),
+                    &Constants {
+                        mode: 2,
+                        src: inputs.render,
+                        work,
+                        depth_size: inputs.vectors_size,
+                        depth_inverted: u32::from(inputs.depth_inverted),
+                        ..Default::default()
+                    },
+                    work,
+                );
+                list.ResourceBarrier(&[
+                    transition(&guides.depth, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, PROXY_REST),
+                    transition(&guides.vectors, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, PROXY_REST),
+                ]);
+            }
             // The bracket keeps the title's RGBA8 picture readable for NGX
             // and the resolve. For all other formats the proxy remains needed.
             if !direct {
@@ -1677,8 +1992,9 @@ fn evaluate(
                 pass.dispatch(
                     list,
                     slot,
-                    [picture_view, None, None],
+                    [picture_view, None, None, None],
                     (proxy, PROXY_FORMAT),
+                    None,
                     &constants,
                     work,
                 );
@@ -1692,7 +2008,7 @@ fn evaluate(
         if sample && let Some(t) = &timer {
             t.mark(list, 1);
         }
-        let evaluated = inner.evaluate(list, |map| set_evaluation(map, &frame, &tuning));
+        let evaluated = inner.evaluate(list, |map| set_evaluation(map, &frame, &model_tuning));
         if sample && let Some(t) = &timer {
             t.mark(list, 2);
         }
@@ -1709,13 +2025,15 @@ fn evaluate(
                 ]);
                 pass.dispatch(
                     list,
-                    slot + 4,
+                    slot + 6,
                     [
                         picture_view,
                         proxy.map(|p| (p, PROXY_FORMAT)),
                         Some((model, PROXY_FORMAT)),
+                        depth_view,
                     ],
                     (resolved, kind.store),
+                    None,
                     &Constants {
                         mode: 1,
                         ..constants
@@ -1749,6 +2067,8 @@ fn evaluate(
         Some(code) if ran && succeeded(code) => {
             *enhanced = Some(textures.resolved.clone());
             ACTIVE_NATIVE_TEMPORAL.store(native && s.native_temporal, Relaxed);
+            ACTIVE_DEPTH.store(depth_info.is_some(), Relaxed);
+            ACTIVE_SPATIAL.store(inputs.planes.is_none(), Relaxed);
             EVALUATED.fetch_add(1, Relaxed);
             s.failures = 0;
             s.gap = false;
@@ -1786,12 +2106,16 @@ fn evaluate(
             if refused == Some(runtime::OUT_OF_DATE) {
                 give_up(runtime::UPDATE.into());
             } else if s.failures >= GIVE_UP_AFTER {
-                give_up(match refused {
-                    Some(code) => {
-                        format!("NGX refused {GIVE_UP_AFTER} evaluations in a row (last {code:#x})")
-                    }
-                    None => format!("{GIVE_UP_AFTER} lists in a row did not run"),
-                });
+                // Keep the submitted inputs alive through the fence below,
+                // including when the next frame uses the fallback model.
+                if !(refused.is_some() && s.fallback_model(tuning, "evaluation refused")) {
+                    give_up(match refused {
+                        Some(code) => {
+                            format!("NGX refused {GIVE_UP_AFTER} evaluations in a row (last {code:#x})")
+                        }
+                        None => format!("{GIVE_UP_AFTER} lists in a row did not run"),
+                    });
+                }
             }
         }
     }
@@ -1799,11 +2123,76 @@ fn evaluate(
     // unmodified title picture it reads.
     s.retire(Box::new((
         inputs.hold,
+        distance_inputs,
+        resampled,
         inputs.depth,
         inputs.vectors,
         textures,
         Held(Some(shown.texture.clone())),
     )));
+}
+
+/// Owned guide textures on the same grid as the neural color.
+struct ScaledGuides {
+    size: [u32; 2],
+    depth: ID3D12Resource,
+    vectors: ID3D12Resource,
+}
+
+// D3D12 resources are free-threaded. Their use is serialized by State.
+unsafe impl Send for ScaledGuides {}
+unsafe impl Sync for ScaledGuides {}
+
+fn remap_vector_scale(scale: [f32; 2], from: [u32; 2], to: [u32; 2]) -> [f32; 2] {
+    std::array::from_fn(|i| scale_or_one(scale[i]) * to[i] as f32 / from[i].max(1) as f32)
+}
+
+fn guide_format(desc: &D3D12_RESOURCE_DESC, size: [u32; 2], depth: bool) -> Option<DXGI_FORMAT> {
+    if desc.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D
+        || desc.DepthOrArraySize != 1 || desc.SampleDesc.Count != 1
+        || desc.Flags.0 & D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE.0 != 0
+        || size.contains(&0) || u64::from(size[0]) > desc.Width || size[1] > desc.Height
+    {
+        return None;
+    }
+    use windows::Win32::Graphics::Dxgi::Common::*;
+    match (depth, desc.Format) {
+        (true, DXGI_FORMAT_R32_TYPELESS | DXGI_FORMAT_R32_FLOAT) => Some(DXGI_FORMAT_R32_FLOAT),
+        (true, DXGI_FORMAT_R16_TYPELESS | DXGI_FORMAT_R16_UNORM) => Some(DXGI_FORMAT_R16_UNORM),
+        (true, DXGI_FORMAT_R24G8_TYPELESS) => Some(DXGI_FORMAT_R24_UNORM_X8_TYPELESS),
+        (true, DXGI_FORMAT_R32G8X24_TYPELESS) => Some(DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS),
+        (false, DXGI_FORMAT_R16G16_FLOAT | DXGI_FORMAT_R32G32_FLOAT
+            | DXGI_FORMAT_R16G16_SNORM | DXGI_FORMAT_R16G16_UNORM) => Some(desc.Format),
+        _ => None,
+    }
+}
+
+fn scaled_guides(
+    host: &Host, state: &mut State, size: [u32; 2], source: &crate::dlssfg::NrInputs,
+) -> Option<(Arc<ScaledGuides>, [DXGI_FORMAT; 2])> {
+    // SAFETY: both resources are retained by the input's hold.
+    let (depth_desc, vector_desc) = unsafe { (source.depth.GetDesc(), source.vectors.GetDesc()) };
+    let formats = [
+        guide_format(&depth_desc, source.render, true)?,
+        guide_format(&vector_desc, source.vectors_size, false)?,
+    ];
+    if !formats.into_iter().all(|f| usable(&host.device, f, false, false)) {
+        return None;
+    }
+    if state.scaled_guides.as_ref().is_none_or(|g| g.size != size) {
+        if !usable(&host.device, DXGI_FORMAT_R32_FLOAT, true, false)
+            || !usable(&host.device, DXGI_FORMAT_R16G16_FLOAT, true, false)
+        {
+            return None;
+        }
+        let flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+        let depth = texture(host, size, DXGI_FORMAT_R32_FLOAT, flags, PROXY_REST).ok()?;
+        let vectors = texture(host, size, DXGI_FORMAT_R16G16_FLOAT, flags, PROXY_REST).ok()?;
+        if let Some(old) = state.scaled_guides.replace(Arc::new(ScaledGuides { size, depth, vectors })) {
+            state.retire(Box::new(old));
+        }
+    }
+    Some((state.scaled_guides.as_ref()?.clone(), formats))
 }
 
 /// The part of a frame's depth (or motion vector) texture it uses, for the log.
@@ -1821,6 +2210,31 @@ fn frame_region(frame: &Frame, vectors: bool) -> [u32; 2] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn model_edits_settle_while_resolve_edits_apply_immediately() {
+        let now = Instant::now();
+        let base = Tuning::DEFAULT;
+        let mut pending = None;
+        let requested = Tuning { skin_structure: 8.0, distance: 100.0, ..base };
+        let interim = stable_tuning(requested, Some(base), &mut pending, now);
+        assert_eq!(interim.skin_structure, base.skin_structure);
+        assert_eq!(interim.distance, 100.0);
+        assert_eq!(stable_tuning(requested, Some(interim), &mut pending,
+            now + Duration::from_millis(599)).skin_structure, base.skin_structure);
+        assert_eq!(stable_tuning(requested, Some(interim), &mut pending,
+            now + Duration::from_millis(600)), requested);
+        assert!(pending.is_none());
+    }
+
+    #[test]
+    fn local_gain_does_not_change_the_model_fallback_decision() {
+        let base = Tuning::DEFAULT;
+        assert!(Tuning { intensity: 6.0, ..base }.same_model(base));
+        assert!(Tuning { intensity: 1000.0, ..base }.same_model(base));
+        assert!(!Tuning { style: 1, ..base }.same_model(base));
+        assert!(!Tuning { skin_structure: 8.0, ..base }.same_model(base));
+    }
 
     #[test]
     fn direct_resolve_requires_native_unorm_sdr() {
@@ -1984,6 +2398,12 @@ mod tests {
     fn quarter_scale_keeps_even_dimensions_and_the_model_minimum() {
         assert_eq!(nearest_scale(0.25), 0.25);
         assert_eq!(nearest_scale(0.376), 0.38);
+        assert_eq!(nearest_scale(2.0), 1.0);
+        assert_eq!(nearest_scale(4.0), 1.0);
+        assert_eq!(nearest_scale(9.0), 1.0);
+        assert_eq!(nearest_scale(f32::NAN), 1.0);
+        assert_eq!(work_size([2560, 1440], 1.25), [3200, 1800]);
+        assert_eq!(work_size([2560, 1440], 2.0), [5120, 2880]);
         assert_eq!(work_size([1920, 1080], 0.25), [480, 270]);
         assert_eq!(work_size([1366, 768], 0.25), [342, 192]);
         assert_eq!(work_size([320, 180], 0.25), [80, 64]);
@@ -2018,6 +2438,7 @@ mod tests {
     #[test]
     fn the_status_names_the_model_resolution() {
         assert_eq!(scale_name(1.0), "100% de resolução");
+        assert_eq!(scale_name(2.0), "200% de resolução");
         assert_eq!(scale_name(0.75), "75% de resolução");
         assert_eq!(scale_name(0.5), "50% de resolução");
         assert_eq!(scale_name(0.25), "25% de resolução");
@@ -2032,6 +2453,19 @@ mod tests {
         )
         .unwrap_or_else(|e| panic!("neural rendering's shader failed to compile: {e}"));
         assert!(code.len() > 64, "bytecode unexpectedly tiny");
+        let guides = crate::host::compile(
+            GUIDE_SHADER,
+            windows::core::s!("main"),
+            windows::core::s!("cs_5_1"),
+        ).unwrap_or_else(|e| panic!("neural guide shader failed to compile: {e}"));
+        assert!(guides.len() > 64, "guide bytecode unexpectedly tiny");
+    }
+
+    #[test]
+    fn resampling_keeps_normalized_motion_unchanged() {
+        let scale = remap_vector_scale([1.0, -2.0], [1920, 1080], [1440, 810]);
+        assert_eq!(scale, [0.75, -1.5]);
+        assert_eq!(remap_vector_scale([0.0, 0.0], [100, 100], [50, 50]), [0.5, 0.5]);
     }
 
     #[test]

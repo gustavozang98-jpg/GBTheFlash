@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Adapted from jfm1894, larpcity/larp #6330, 5cd31811882b24fa6d38fa0741f84838d44297f3.
+// Adapted from jfm1894, gbtheflashcity/gbtheflash #6330, 5cd31811882b24fa6d38fa0741f84838d44297f3.
 // Upstream base 4998f25be09d3a62ad91848c7ee2d7393e5dab29. Concurrency scenario only.
-// https://github.com/jfm1894/larp/blob/5cd31811882b24fa6d38fa0741f84838d44297f3/crates/larp-hle/src/modules/xmem.rs#L2658-L2740
+// https://github.com/jfm1894/gbtheflash/blob/5cd31811882b24fa6d38fa0741f84838d44297f3/crates/gbtheflash-hle/src/modules/xmem.rs#L2658-L2740
 
 use std::process::{Command, Stdio};
 use std::sync::atomic::{

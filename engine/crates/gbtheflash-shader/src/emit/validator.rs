@@ -2,7 +2,7 @@
 //! batch. Translated shaders do not need it: they carry the
 //! container hash we compute (`container::hash`).
 //!
-//! The DLL is found at `LARP_DXIL` if set, else the newest Windows SDK's
+//! The DLL is found at `GBTHEFLASH_DXIL` if set, else the newest Windows SDK's
 //! `bin\<version>\x64\dxil.dll`, else wherever `LoadLibrary` finds it.
 
 use std::ffi::c_void;

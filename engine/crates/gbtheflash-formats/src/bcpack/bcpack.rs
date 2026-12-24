@@ -35,7 +35,7 @@ const LOW: u32 = 1 << 24;
 /// Input bytes per schedule round.
 const ROUND_BYTES: usize = 8;
 
-/// The tables larp ships with (see [`Tables::parse`]).
+/// The tables gbtheflash ships with (see [`Tables::parse`]).
 const BUILTIN: &[u8] = include_bytes!("bcpack-tables.bin");
 
 /// What decides this decoder's output: its source and its tables. The
@@ -142,7 +142,7 @@ impl Reader<'_> {
 }
 
 impl Tables {
-    /// The tables larp ships with.
+    /// The tables gbtheflash ships with.
     pub fn builtin() -> Result<Tables, Error> {
         Tables::parse(BUILTIN)
     }
@@ -323,7 +323,7 @@ impl Tables {
     }
 }
 
-/// `LARP_BCPACK_OLD_BC7=1`: read the BC7 dictionary's indices as before the
+/// `GBTHEFLASH_BCPACK_OLD_BC7=1`: read the BC7 dictionary's indices as before the
 /// fix (skip the word after the widths, 31 indices), for an A/B. Off by
 /// default: that reading differs from the console's decoder.
 pub fn old_bc7_reading() -> bool {
@@ -402,8 +402,8 @@ fn decode_impl(
 // Lanes.
 
 // The encoder can omit one or two trailing zero bytes from the normalized
-// state. See @wish131400's single-block streams (larpcity/larp#1855) and
-// @SergeAx's fast-bcpack decoder (skuza-oss/vodka#470).
+// state. See @wish131400's single-block streams (gbtheflashcity/gbtheflash#1855) and
+// @SergeAx's fast-bcpack decoder (skuza-oss/gbtheflash#470).
 fn legal_end(x: u32) -> bool {
     x == LOW || x == LOW >> 8 || x == LOW >> 16
 }

@@ -1,4 +1,4 @@
-//! The layer's settings for the title (`larp_game::settings`): the
+//! The layer's settings for the title (`gbtheflash_game::settings`): the
 //! settings file beside the saves, the values it gives put into the
 //! title's settings blocks at the title's own points, and the menu over
 //! the game that changes them (F10, [`input`]).
@@ -16,11 +16,11 @@
 //! field of the title's restart list, as restart-pending with a frame
 //! reset asked for, which the render thread commits at its next frame
 //! boundary before it makes the renderer's resources again
-//! (`larp_game::settings::When::Reset`).
+//! (`gbtheflash_game::settings::When::Reset`).
 //!
 //! An option the title takes only at its start (the output size) is given
 //! at the launch by its environment variable and is in neither the file nor
-//! the menu (`larp_game::settings::Setting::at_launch`).
+//! the menu (`gbtheflash_game::settings::Setting::at_launch`).
 
 mod fidelity;
 mod file;
@@ -35,6 +35,7 @@ use gbtheflash_game::hooks::SettingsManager;
 use gbtheflash_game::settings::{BLOCK_SIZE, FovView, Kind, SETTINGS, ScreenEffect, Setting, Target, When, size, size_of};
 
 pub(crate) use menu::{BACK_PADS, BackPads, PAD_BACK, SCRIPT_BACK, input_with_pad_ids};
+pub(crate) use menu::first_person_hotkey;
 pub use menu::{
     BACK, CONFIRM, DOWN, LEFT, NEXT_PAGE, PREV_PAGE, RIGHT, TOGGLE, UP, input,
     input_with_keys,
@@ -90,6 +91,22 @@ impl Opt {
 
     fn text(&self, pick: Pick) -> String {
         match pick {
+            Some(i) if display_preferred(self.def) == Some(i) && matches!(self.def.target, Target::Fov(_)) => {
+                format!("default ({}°)", self.def.choices[i].text)
+            }
+            Some(i) if display_preferred(self.def) == Some(i) => {
+                format!("default ({})", self.def.choices[i].text)
+            }
+            None if let Some(i) = display_preferred(self.def) => {
+                format!("default ({})", self.def.choices[i].text)
+            }
+            None if self.def.target == Target::RandomWeather => {
+                match RANDOM_WEATHER_STATE.load(Ordering::Relaxed) {
+                    2 => "default (on)".to_owned(),
+                    1 => "default (off)".to_owned(),
+                    _ => "default".to_owned(),
+                }
+            }
             None if matches!(self.def.target, Target::Fov(_)) => "Padrão".to_owned(),
             Some(i) if matches!(self.def.target, Target::Fov(_)) => format!("{}°", self.def.choices[i].text),
             Some(i) if matches!(self.def.target, Target::Upscaler) && self.def.choices[i].text == "off" => {
@@ -211,16 +228,93 @@ pub fn fov(view: FovView) -> Option<f32> {
 }
 
 // The menu writes only the choice. The weather thread owns all game memory changes.
+// Moving the entry lets the VISE watcher load or unload the script.
+fn weather_paths() -> std::io::Result<(PathBuf, PathBuf, PathBuf)> {
+    let exe = std::env::current_exe()?;
+    let bin = exe.parent().ok_or_else(|| std::io::Error::other("Pasta do runtime ausente"))?;
+    Ok((bin.join("scripts/portgb_random_weather.luau"),
+        bin.join("scripts/.disabled/portgb_random_weather.luau"),
+        bin.join("mods-portgb.json")))
+}
+
+fn weather_choice(text: &str) -> std::io::Result<(usize, usize, bool)> {
+    let bad = || std::io::Error::other("Seleção de clima inválida no launcher");
+    let key = "\"weather\"";
+    let start = text.find(key).ok_or_else(bad)?;
+    if text[start + key.len()..].contains(key) { return Err(bad()); }
+    let rest = &text[start + key.len()..];
+    let colon = rest.find(':').ok_or_else(bad)?;
+    let trimmed = rest[colon + 1..].trim_start();
+    let at = text.len() - trimmed.len();
+    let (len, value) = if trimmed.starts_with("true") { (4, true) }
+        else if trimmed.starts_with("false") { (5, false) } else { return Err(bad()); };
+    if !trimmed[len..].trim_start().starts_with([',', '}']) { return Err(bad()); }
+    Ok((at, at + len, value))
+}
+
+fn write_weather_choice(path: &Path, text: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    let temp = path.with_extension("weather.tmp");
+    let mut out = std::fs::OpenOptions::new().write(true).create_new(true).open(&temp)?;
+    let result = (|| {
+        out.write_all(text.as_bytes())?;
+        out.sync_all()?;
+        drop(out);
+        std::fs::rename(&temp, path)
+    })();
+    if result.is_err() { let _ = std::fs::remove_file(&temp); }
+    result
+}
+
+static RANDOM_WEATHER_STATE: AtomicU8 = AtomicU8::new(0);
+
+fn refresh_random_weather_status() {
+    let state = match weather_paths().and_then(|(_, _, config)| {
+        let text = std::fs::read_to_string(config)?;
+        weather_choice(&text).map(|(_, _, enabled)| enabled)
+    }) {
+        Ok(true) => 2,
+        Ok(false) => 1,
+        Err(_) => 0,
+    };
+    RANDOM_WEATHER_STATE.store(state, Ordering::Relaxed);
+}
+
+fn random_weather_status() -> String {
+    match RANDOM_WEATHER_STATE.load(Ordering::Relaxed) {
+        2 => "Seleção do launcher: ligado.".into(),
+        1 => "Seleção do launcher: desligado.".into(),
+        _ => "Seleção do launcher indisponível.".into(),
+    }
+}
+
+fn set_random_weather(enabled: bool) -> std::io::Result<()> {
+    let (_, _, config) = weather_paths()?;
+    let old = std::fs::read_to_string(&config)?;
+    let (begin, end, _) = weather_choice(&old)?;
+    let mut updated = old.clone();
+    updated.replace_range(begin..end, if enabled { "true" } else { "false" });
+    write_weather_choice(&config, &updated)?;
+    refresh_random_weather_status();
+    Ok(())
+}
+
 static RAIN_FIX: AtomicU8 = AtomicU8::new(0);
+static RAIN_DENSITY: AtomicU8 = AtomicU8::new(100);
 static RAIN_HOOK: AtomicBool = AtomicBool::new(false);
 
-/// None follows the launcher, so its environment value never locks F10.
+/// None uses the enabled-by-default runtime setting.
 pub fn rain_fix() -> Option<bool> {
     match RAIN_FIX.load(Ordering::Relaxed) {
         1 => Some(false),
         2 => Some(true),
         _ => None,
     }
+}
+
+/// Multiplier for the falling precipitation requested by the rain fix.
+pub fn rain_density() -> f32 {
+    f32::from(RAIN_DENSITY.load(Ordering::Relaxed)) / 100.0
 }
 
 /// Called once during startup, after the weather update hook is ready.
@@ -238,6 +332,12 @@ fn parse(s: &Setting, value: &str) -> Option<Pick> {
     if value.eq_ignore_ascii_case("default") {
         return Some(None);
     }
+    // Perfis anteriores gravavam 100% para o modo neural nativo.
+    let value = if s.target == Target::NeuralRenderingScale && value == "100%" {
+        "native"
+    } else {
+        value
+    };
     if let Some(i) = s
         .choices
         .iter()
@@ -252,7 +352,36 @@ fn parse(s: &Setting, value: &str) -> Option<Pick> {
         .map(Some)
 }
 
-/// LARP_PANEL_SCALE accepts either a percentage (120 or 120%) or the
+/// Padrões distribuídos pelo PortGB. Valores ausentes preservam o padrão do jogo.
+fn preferred(s: &Setting) -> Pick {
+    // O launcher grava o perfil pessoal junto ao executável. A leitura ocorre
+    // uma vez por sessão, antes de o menu consultar os padrões.
+    static PERSONAL: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    let personal = PERSONAL.get_or_init(|| {
+        let path = std::env::current_exe().ok()?.parent()?.join("perfil-preferido-f10.ini");
+        std::fs::read_to_string(path).ok()
+    });
+    if let Some(value) = personal.as_deref().and_then(|text| {
+        text.lines().filter_map(|line| line.split_once('='))
+            .find(|(key, _)| key.trim() == s.key).map(|(_, value)| value.trim())
+    }) && let Some(pick) = parse(s, value) {
+        return pick;
+    }
+    include_str!("settings/portgb-padroes.ini")
+        .lines()
+        .filter_map(|line| line.split_once('='))
+        .find(|(key, _)| key.trim() == s.key)
+        .and_then(|(_, value)| parse(s, value.trim()))
+        .flatten()
+}
+
+// A value declared by the layer can also be shown explicitly in the menu.
+// This is for presentation only. The stored default policy remains unchanged.
+fn display_preferred(s: &Setting) -> Pick {
+    preferred(s).or_else(|| s.target.layer_default().and_then(|v| parse(s, v)).flatten())
+}
+
+/// GBTHEFLASH_PANEL_SCALE accepts either a percentage (120 or 120%) or the
 /// equivalent factor (1.2). A bare percentage is unique to this setting.
 fn parse_panel_scale_env(text: &str) -> Option<f64> {
     let text = text.trim();
@@ -298,7 +427,7 @@ fn env(s: &Setting) -> Option<(String, f64)> {
             .map(f64::from),
         // One of the option's own values, by its text, or its number; off
         // also leaves the title's upscaler unhooked
-        // (`larp_gpu::dlss::wanted`).
+        // (`gbtheflash_gpu::dlss::wanted`).
         Target::FrameCamera => match text.trim() {
             "0" => Some(0.0),
             "1" => Some(1.0),
@@ -332,7 +461,7 @@ fn env(s: &Setting) -> Option<(String, f64)> {
         Target::Reflex | Target::DlssPreset | Target::RrPreset | Target::XessPreset => s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(text.trim())).map(|c| c.value),
         // `frame_warp` is intentionally settings-only (`env: None`).
         Target::FrameWarp => None,
-        // Degrees, using the exact same parse + clamp policy as `larp_gpu::framewarp`.
+        // Degrees, using the exact same parse + clamp policy as `gbtheflash_gpu::framewarp`.
         Target::FrameWarpReach => gbtheflash_gpu::framewarp::parse_reach_env(&text).map(f64::from),
         // The same, or the variable's numbers: 0 none, 1 or 2 one picture
         // to each frame, 3 two, 4 three.
@@ -346,7 +475,7 @@ fn env(s: &Setting) -> Option<(String, f64)> {
             t => s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(t)).map(|c| c.value),
         },
         // One of the title's sizes, by its text (`2560x1440`).
-        Target::OutputSize { .. } | Target::PresentationSize => s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(text.trim())).map(|c| c.value),
+        Target::OutputSize { .. } => s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(text.trim())).map(|c| c.value),
         // The levels down, 0 to 2 (0 or 1 for a switch), or one of the
         // option's own values.
         Target::TextureDetail | Target::FirstPerson => match text.trim() {
@@ -369,7 +498,7 @@ fn env(s: &Setting) -> Option<(String, f64)> {
             }
             _ => None,
         },
-        Target::BackendScale(_) | Target::XessExposure | Target::XessVelocity | Target::XessJitter | Target::Fov(_) | Target::FidelityProfile | Target::NeuralRendering | Target::NeuralRenderingBackend | Target::NeuralRenderingModel | Target::NeuralTuning(_) | Target::NeuralRenderingScale | Target::RainFix | Target::IdleHeapTrim | Target::NeuralPriority | Target::VramLimit => None,
+        Target::BackendScale(_) | Target::XessExposure | Target::XessVelocity | Target::XessJitter | Target::Fov(_) | Target::FidelityProfile | Target::NeuralRendering | Target::NeuralRenderingBackend | Target::NeuralRenderingModel | Target::NeuralTuning(_) | Target::NeuralRenderingScale | Target::PortMod(_) | Target::RainFix | Target::RainDensity | Target::RandomWeather | Target::IdleHeapTrim | Target::NeuralPriority | Target::VramLimit => None,
         Target::DualSenseAudio(0..=2) => match text.trim().to_ascii_lowercase().as_str() {
             "auto" => Some(0.0),
             "1" | "on" | "true" => Some(1.0),
@@ -385,6 +514,7 @@ fn env(s: &Setting) -> Option<(String, f64)> {
             _ => None,
         },
         Target::RawRrTitle => s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(text.trim())).map(|c| c.value),
+        Target::MfgUnlocker => None,
         Target::DualSenseFeel => match text.trim().to_ascii_lowercase().as_str() {
             "auto" => Some(0.0),
             "1" | "on" | "true" => Some(1.0),
@@ -392,7 +522,7 @@ fn env(s: &Setting) -> Option<(String, f64)> {
             _ => None,
         },
         Target::DrawScale => parse_scale_env(&text, 0.20, 1.50),
-        Target::CrowdDensity | Target::TrafficDensity => parse_scale_env(&text, 0.0, 1.50),
+        Target::CrowdDensity | Target::InteriorScenarioDensity | Target::TrafficDensity | Target::ParkedDensity => parse_scale_env(&text, 0.0, 1.50),
         Target::PanelScale => parse_panel_scale_env(&text),
         Target::HdrPaperWhite | Target::HdrPeakNits => None,
     };
@@ -449,7 +579,7 @@ fn ours(target: Target, value: Option<f64>) {
         Target::TextureDetail => gbtheflash_gpu::cardmem::ask_texture_drop(value.unwrap_or(0.0) as u32),
         Target::FirstPerson => crate::firstperson::set(value == Some(1.0)),
         Target::Fov(view) => FOV[view.index()].store(value.unwrap_or(0.0) as u8, Ordering::Relaxed),
-        // Read once, at the first translation; the aim vignette by `apps/larp` through
+        // Read once, at the first translation; the aim vignette by `apps/gbtheflash` through
         // [`screen_effect_kept`].
         Target::ScreenEffect(effect) => {
             let kept = value.is_none_or(|v| v >= 0.5);
@@ -467,18 +597,23 @@ fn ours(target: Target, value: Option<f64>) {
         Target::HdrPaperWhite => gbtheflash_gpu::hdr::ask_paper_white(value.map(|v| v as f32)),
         Target::HdrPeakNits => gbtheflash_gpu::hdr::ask_peak_nits(value.map(|v| v as f32)),
         Target::CrowdDensity => crate::population::set_crowd(value.map(|v| v as f32)),
+        // The bundled native bridge applies this setting on the script thread.
+        Target::InteriorScenarioDensity => {},
         Target::TrafficDensity => crate::population::set_traffic(value.map(|v| v as f32)),
+        Target::ParkedDensity => crate::population::set_parked(value.map(|v| v as f32)),
         Target::IdleHeapTrim => gbtheflash_gpu::ask_idle_trim(value.map(|v| v != 0.0)),
         Target::NeuralPriority => gbtheflash_gpu::dlss::nr::ask_neural_priority(value.map(|v| v != 0.0)),
         Target::VramLimit => gbtheflash_gpu::cardmem::ask_percent(value.unwrap_or(0.0) as u32),
         Target::DualSenseFeel => crate::modules::gameinput::set_ps5_feel(value.unwrap_or(0.0) as u8),
         Target::DualSenseAudio(option) => crate::modules::gameinput::set_dualsense_audio(option, value),
         Target::RawRrLive => ask_raw_live(value),
-        Target::RawRr | Target::RawRrTitle => {},
+        Target::MfgUnlocker | Target::RawRr | Target::RawRrTitle => {},
+        Target::RandomWeather | Target::PortMod(_) => {},
         Target::RainFix => RAIN_FIX.store(value.map_or(0, |v| if v == 0.0 { 1 } else { 2 }), Ordering::Relaxed),
-        Target::PresentationSize => gbtheflash_gpu::ask_presentation_size(
-            value.filter(|v| *v > 0.0).map(size_of)
-        ),
+        Target::RainDensity => {
+            let percent = (value.unwrap_or(1.0).clamp(0.0, 1.0) * 100.0).round() as u8;
+            RAIN_DENSITY.store(percent, Ordering::Relaxed);
+        }
         Target::PanelScale => gbtheflash_gpu::overlay::ask_panel_scale((value.unwrap_or(1.0) * 100.0).round() as u32),
         Target::Field { .. } | Target::OutputSize { .. } | Target::DrawScale => {}
     }
@@ -488,7 +623,7 @@ fn ours(target: Target, value: Option<f64>) {
 /// for the menu, empty with nothing to say.
 fn ours_status(target: Target) -> String {
     let status = match target {
-        Target::RainFix if !RAIN_HOOK.load(Ordering::Relaxed) => {
+        Target::RainFix | Target::RainDensity if !RAIN_HOOK.load(Ordering::Relaxed) => {
             "Rain Fix unavailable. Requires the weather hook for build 1.0.2.1.".into()
         }
         Target::RawRr | Target::RawRrTitle | Target::RawRrLive => {
@@ -496,7 +631,9 @@ fn ours_status(target: Target) -> String {
             let refusal = RAW_REFUSAL.lock().unwrap_or_else(|e| e.into_inner()).clone().unwrap_or_default();
             format!("Sessao: armado={}, solicitado={}, ativo={}, motivo={:?}. {} Reinicie para mudar a integracao inicial.", p.armed, p.wanted, p.engaged, p.reason, refusal)
         }
-        Target::RainFix | Target::IdleHeapTrim | Target::NeuralPriority | Target::VramLimit | Target::DualSenseFeel | Target::DualSenseAudio(_) => String::new(),
+        Target::MfgUnlocker => gbtheflash_gpu::dlssfg::mfg_status(),
+        Target::RandomWeather => random_weather_status(),
+        Target::RainFix | Target::RainDensity | Target::IdleHeapTrim | Target::NeuralPriority | Target::VramLimit | Target::DualSenseFeel | Target::DualSenseAudio(_) => String::new(),
         Target::Reflex => gbtheflash_gpu::reflex::status(),
         Target::FrameWarp | Target::FrameWarpReach => gbtheflash_gpu::framewarp::status(),
         Target::FrameGeneration => gbtheflash_gpu::dlssfg::status(),
@@ -517,14 +654,16 @@ fn ours_status(target: Target) -> String {
         Target::DisplayMode => gbtheflash_gpu::display_mode_status(),
         Target::Hdr | Target::HdrPaperWhite | Target::HdrPeakNits => gbtheflash_gpu::hdr::status(),
         Target::CrowdDensity => crate::population::crowd_status(),
+        Target::InteriorScenarioDensity => String::new(),
         Target::TrafficDensity => crate::population::traffic_status(),
+        Target::ParkedDensity => crate::population::traffic_status(),
         Target::Fov(_) if !crate::camera_fov::available() => "FOV indisponível nesta versão. O valor fica salvo para uma versão compatível.".into(),
         Target::FirstPerson
+        | Target::PortMod(_)
         | Target::Fov(_)
         | Target::ScreenEffect(_)
         | Target::DrawScale
         | Target::PanelScale
-        | Target::PresentationSize
         | Target::Field { .. }
         | Target::OutputSize { .. } => String::new(),
     };
@@ -605,6 +744,7 @@ pub fn prepare_screen_effects(path: &Path) {
 /// if there is none, and says in the log what it changes. Call before the
 /// title runs.
 pub fn load(path: PathBuf) {
+    refresh_random_weather_status();
     let text = match read_settings(&path) {
         Ok(Some(text)) => text,
         Ok(None) => {
@@ -630,6 +770,10 @@ pub fn load(path: PathBuf) {
         }
     };
     let file = file::File::parse(&text);
+    let key = file.entries().filter(|e| e.key == "portgb_first_person_key").last()
+        .and_then(|e| e.value.parse::<u8>().ok()).filter(|k| *k != 27 && *k != 46)
+        .unwrap_or(0x76);
+    crate::firstperson::configure_key(key);
     let opts = options(&path, &file);
     // Budget-dependent allocators can initialize before the title applies
     // its settings. Publish the saved cap before those first allocations.
@@ -656,7 +800,7 @@ fn options(path: &Path, file: &file::File) -> Vec<Opt> {
         .iter()
         .map(|def| Opt {
             def,
-            wanted: None,
+            wanted: preferred(def),
             running: None,
             profile: None,
             queued: None,
@@ -680,12 +824,17 @@ fn options(path: &Path, file: &file::File) -> Vec<Opt> {
             }
         }
     }
+    let has_vehicle_texture_key = file.entries().any(|e| e.key == "vehicle_max_texture_quality");
     for e in file.entries() {
         // Old profiles and the global FOV scale no longer alter the runtime.
-        if matches!(e.key, "first_person_fov" | "fov_scale" | "profile_4k") {
+        if matches!(e.key, "first_person_fov" | "fov_scale" | "profile_4k" | "portgb_first_person_key") {
             continue;
         }
-        let Some(o) = opts.iter_mut().find(|o| o.def.key == e.key) else {
+        let key = gbtheflash_game::settings::canonical_key(e.key);
+        if key != e.key && has_vehicle_texture_key {
+            continue;
+        }
+        let Some(o) = opts.iter_mut().find(|o| o.def.key == key) else {
             tracing::warn!(
                 "settings: {} line {}: unknown key `{}`, ignored",
                 path.display(),
@@ -708,7 +857,7 @@ fn options(path: &Path, file: &file::File) -> Vec<Opt> {
             continue;
         }
         match parse(o.def, e.value) {
-            Some(pick) => o.wanted = pick,
+            Some(pick) => o.wanted = pick.or_else(|| preferred(o.def)),
             None => tracing::warn!(
                 "settings: {} line {}: `{}` is not a value of {} ({}), ignored",
                 path.display(),
@@ -720,6 +869,11 @@ fn options(path: &Path, file: &file::File) -> Vec<Opt> {
         }
     }
     for o in &mut opts {
+        // Older files used "default" for Rain Fix. Treat it as on so the
+        // menu exposes only the two actual states.
+        if o.def.target == Target::RainFix && o.wanted.is_none() {
+            o.wanted = Some(1);
+        }
         o.running = o.wanted;
     }
     fidelity::apply(&mut opts);
@@ -788,7 +942,7 @@ pub fn output_size() -> Option<(u32, u32)> {
 
 /// Whether this run keeps one of the title's screen effects (the variable's value, else the
 /// file's at the start; kept at default and before the settings are loaded): for
-/// `apps/larp`'s patch before the title runs.
+/// `apps/gbtheflash`'s patch before the title runs.
 pub fn screen_effect_kept(effect: ScreenEffect) -> bool {
     let guard = state();
     let Some(s) = guard.as_ref() else { return true };
@@ -977,10 +1131,11 @@ unsafe fn get(block: *const u8, target: Target) -> Option<f64> {
             | Target::HdrPeakNits
             | Target::DrawScale
             | Target::CrowdDensity
+            | Target::InteriorScenarioDensity
             | Target::TrafficDensity
+            | Target::ParkedDensity
             | Target::PanelScale
-        | Target::PresentationSize
-            | Target::RainFix | Target::IdleHeapTrim | Target::NeuralPriority | Target::VramLimit | Target::DualSenseFeel | Target::DualSenseAudio(_) | Target::RawRr | Target::RawRrTitle | Target::RawRrLive => None,
+        | Target::PortMod(_) | Target::RainFix | Target::RainDensity | Target::RandomWeather | Target::IdleHeapTrim | Target::NeuralPriority | Target::VramLimit | Target::DualSenseFeel | Target::DualSenseAudio(_) | Target::MfgUnlocker | Target::RawRr | Target::RawRrTitle | Target::RawRrLive => None,
         }
     }
 }
@@ -1031,10 +1186,11 @@ unsafe fn put(block: *mut u8, target: Target, v: f64) {
             | Target::HdrPeakNits
             | Target::DrawScale
             | Target::CrowdDensity
+            | Target::InteriorScenarioDensity
             | Target::TrafficDensity
+            | Target::ParkedDensity
             | Target::PanelScale
-        | Target::PresentationSize
-            | Target::RainFix | Target::IdleHeapTrim | Target::NeuralPriority | Target::VramLimit | Target::DualSenseFeel | Target::DualSenseAudio(_) | Target::RawRr | Target::RawRrTitle | Target::RawRrLive => {}
+        | Target::PortMod(_) | Target::RainFix | Target::RainDensity | Target::RandomWeather | Target::IdleHeapTrim | Target::NeuralPriority | Target::VramLimit | Target::DualSenseFeel | Target::DualSenseAudio(_) | Target::MfgUnlocker | Target::RawRr | Target::RawRrTitle | Target::RawRrLive => {}
         }
     }
 }
@@ -1200,7 +1356,7 @@ static RUN_OUTPUT: std::sync::Mutex<RunOutput> = std::sync::Mutex::new(RunOutput
 
 /// The run's output size in `block` (its width and height at `at`): read at
 /// the first apply into `run`. A size the title does not list (16:10: asked
-/// for, or saved from a run that had `larp-ultrawide`'s any-resolution
+/// for, or saved from a run that had `gbtheflash-ultrawide`'s any-resolution
 /// patches) without such patches in (`patched`, asked then: none asked
 /// for, or they declined) would leave the title on one of its own modes
 /// while the budget was sized for this one, so the listed size inside it
@@ -1248,14 +1404,14 @@ static ON_OUTPUT: std::sync::OnceLock<Box<dyn Fn(u32, u32) + Send + Sync>> = std
 /// `f` is called once with the run's output size, at the title's first
 /// settings apply: the size whichever way it was chosen (the environment,
 /// or the title's own saved one), for what must be sized from it
-/// before the title makes its back buffers (`apps/larp` hooks'
+/// before the title makes its back buffers (`apps/gbtheflash` hooks'
 /// `backbuffer_budget`).
 pub fn on_output(f: impl Fn(u32, u32) + Send + Sync + 'static) {
     let _ = ON_OUTPUT.set(Box::new(f));
 }
 
-/// Whether `larp-ultrawide`'s any-resolution patches are in the title this
-/// run (`apps/larp` mods, before the title starts, give the question;
+/// Whether `gbtheflash-ultrawide`'s any-resolution patches are in the title this
+/// run (`apps/gbtheflash` mods, before the title starts, give the question;
 /// [`ui_layout`] asks it once, at the first settings apply): only then does
 /// the title take an output size it does not list.
 static ANY_SIZE: std::sync::OnceLock<Box<dyn Fn() -> bool + Send + Sync>> =
@@ -1263,7 +1419,7 @@ static ANY_SIZE: std::sync::OnceLock<Box<dyn Fn() -> bool + Send + Sync>> =
 
 /// Gives [`ANY_SIZE`]'s question: `patched` answers whether the
 /// any-resolution patches are in, and from then on that they stay as they
-/// are (`larp_ultrawide::settle`).
+/// are (`gbtheflash_ultrawide::settle`).
 pub fn any_size_patches(patched: impl Fn() -> bool + Send + Sync + 'static) {
     let _ = ANY_SIZE.set(Box::new(patched));
 }
@@ -1286,10 +1442,10 @@ fn listed_within(w: u32, h: u32) -> (u32, u32) {
 /// Retail b99f876b: the UI plane (the video settings' `uiOverlay` +0x638 and
 /// `uiResolution` +0x63C, +0x640). With it on, the title makes a second set
 /// of back buffers at that size, draws its interface into it and hands both
-/// planes over (`larp_gpu` planes stretches each over the window). With an
+/// planes over (`gbtheflash_gpu` planes stretches each over the window). With an
 /// output other than 4K it is on at 4K, as the back-buffer budget sized for
-/// that output expects (`apps/larp` hooks' `backbuffer_budget`), also for a
-/// size the title does not list (16:10): `larp-ultrawide` reads this layer's
+/// that output expects (`apps/gbtheflash` hooks' `backbuffer_budget`), also for a
+/// size the title does not list (16:10): `gbtheflash-ultrawide` reads this layer's
 /// detour of the settings apply as a fork that forces 3840x2160 here, and
 /// maps its UI from that size; at 4K it is
 /// off, as the stock budget expects (a flag the title saved from a run at
@@ -1360,7 +1516,7 @@ pub unsafe fn updating(manager: usize) {
 /// for and before this one's update can be queued, so the set races with
 /// no update, and its answer then has the pending flag the set raised:
 /// the update commits the change in the same frame. A change of the
-/// restart list needs no update (`larp_game::settings::When::Reset`).
+/// restart list needs no update (`gbtheflash_game::settings::When::Reset`).
 ///
 /// # Safety
 /// `manager` must be the title's settings manager, at the entry of its
@@ -1476,6 +1632,25 @@ fn thread() -> String {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn vehicle_texture_legacy_name_and_explicit_value() {
+        use super::*;
+        for (text, expected) in [
+            ("vehicle_texture_limit = low\n", 0.0),
+            ("vehicle_texture_limit = low\nvehicle_max_texture_quality = high\n", 2.0),
+            ("vehicle_max_texture_quality = high\nvehicle_texture_limit = low\n", 2.0),
+        ] {
+            let file = file::File::parse(text);
+            let opts = options(Path::new("settings.ini"), &file);
+            let opt = opts.iter().find(|o| o.def.key == "vehicle_max_texture_quality").unwrap();
+            assert_eq!(opt.written(), Some(expected));
+        }
+        let mut file = file::File::parse("vehicle_texture_limit = low\n");
+        file.set("vehicle_max_texture_quality", "default", gbtheflash_game::settings::Page::Picture);
+        assert!(!file.text().contains("vehicle_texture_limit"));
+        assert!(file.text().contains("vehicle_max_texture_quality = default"));
+    }
+
+    #[test]
     fn rt_overrides_preserve_explicit_choices_and_stock_when_features_are_off() {
         use super::rt_setting_for;
         assert_eq!(rt_setting_for("reflection_quality", Some(1.0), Some(2.0), true, false, false), Some(1.0));
@@ -1505,7 +1680,7 @@ mod tests {
     }
 
     #[test]
-    fn dualsense_audio_choices_round_trip() {
+    fn dualsense_audio_and_mfg_choices_round_trip() {
         use super::*;
         for index in 0..5 {
             let def = SETTINGS.iter().find(|s| s.target == Target::DualSenseAudio(index)).unwrap();
@@ -1514,6 +1689,11 @@ mod tests {
                 assert_eq!(parse(def, choice.text), Some(Some(i)));
             }
         }
+        let mfg = SETTINGS.iter().find(|s| s.target == Target::MfgUnlocker).unwrap();
+        assert!(matches!(mfg.when, When::Start(_)));
+        assert_eq!(parse(mfg, "auto"), Some(Some(0)));
+        assert_eq!(parse(mfg, "on"), Some(Some(1)));
+        assert_eq!(parse(mfg, "off"), Some(Some(2)));
     }
     use super::*;
 
@@ -1564,7 +1744,7 @@ mod tests {
         assert_eq!(vignette.written(), Some(1.0));
         let haze = opts.iter_mut().find(|o| o.def.key == "heat_haze").unwrap();
         haze.env = None;
-        assert_eq!(haze.written(), None);
+        assert_eq!(haze.written(), preferred(haze.def).map(|i| haze.def.choices[i].value));
     }
 
     #[test]
@@ -1576,7 +1756,7 @@ mod tests {
             .collect();
         assert!(picture.contains(&"frame_warp") && picture.contains(&"frame_warp_reach"));
         let text = file::default_text();
-        assert!(text.contains("frame_warp = default\n") && text.contains("frame_warp_reach = default\n"));
+        assert!(text.contains("frame_warp = off\n") && text.contains("frame_warp_reach = 1.9\n"));
         let warp = SETTINGS.iter().find(|d| d.target == Target::FrameWarp).unwrap();
         assert_eq!(warp.when, When::Now);
         assert_eq!(parse(warp, "on"), Some(Some(1)));
@@ -1598,7 +1778,7 @@ mod tests {
         let def = SETTINGS.iter().find(|d| d.target == Target::PanelScale).unwrap();
         assert_eq!(parse(def, "50%"), None);
         assert_eq!(parse(def, "default"), Some(None));
-        assert!(file::default_text().contains("panel_scale = default\n"));
+        assert!(file::default_text().contains("panel_scale = 75%\n"));
         for (text, factor) in [
             ("120", 1.2), ("120%", 1.2), ("1.2", 1.2), (" 75 % ", 0.75),
             ("0.75", 0.75), ("200", 2.0), ("2", 2.0), ("200%", 2.0),
@@ -1652,7 +1832,7 @@ mod tests {
             // An invalid override leaves the saved choice editable.
             assert_eq!(panel_scale(), 75);
             for (label, percent) in [
-                ("100%", 100), ("125%", 125), ("150%", 150), ("200%", 200), ("default", 100), ("75%", 75),
+                ("100%", 100), ("125%", 125), ("150%", 150), ("200%", 200), ("75%", 75),
             ] {
                 press(CONFIRM);
                 press(RIGHT);
@@ -1686,7 +1866,8 @@ mod tests {
             assert!(!def.target.in_block());
             assert_eq!(def.when, When::Now);
             assert_eq!(parse(def, "default"), Some(None));
-            assert!(template.contains(&format!("{} = default\n", def.key)));
+            let value = preferred(def).map_or("default", |i| def.choices[i].text);
+            assert!(template.contains(&format!("{} = {value}\n", def.key)));
             assert_eq!(file::values(def), "default, 70 to 120");
             for (i, value) in (70..=120).enumerate() {
                 assert_eq!(parse(def, &value.to_string()), Some(Some(i)));
@@ -1709,10 +1890,12 @@ mod tests {
         assert_eq!(value(FovView::FirstOnFoot), Some(91.0));
         assert_eq!(value(FovView::FirstVehicle), Some(105.0));
         assert_eq!(value(FovView::ThirdOnFoot), Some(80.0));
-        assert_eq!(value(FovView::ThirdVehicle), None);
+        let third_vehicle = opts.iter().find(|o| o.def.target == Target::Fov(FovView::ThirdVehicle)).unwrap();
+        assert_eq!(value(FovView::ThirdVehicle), preferred(third_vehicle.def).map(|i| third_vehicle.def.choices[i].value));
         let explicit_default = file::File::parse("[picture]\nfirst_person_fov = 95\nfov_first_on_foot = default\n");
         let opts = options(Path::new("settings.ini"), &explicit_default);
-        assert!(opts.iter().find(|o| o.def.target == Target::Fov(FovView::FirstOnFoot)).unwrap().wanted.is_none());
+        let first = opts.iter().find(|o| o.def.target == Target::Fov(FovView::FirstOnFoot)).unwrap();
+        assert_eq!(first.wanted, preferred(first.def));
         assert!(opts.iter().find(|o| o.def.target == Target::Fov(FovView::FirstVehicle)).unwrap().wanted.is_some());
     }
 
@@ -1895,7 +2078,8 @@ mod tests {
             input(0, false);
         };
         press(TOGGLE);
-        menu::test_select(state().as_mut().unwrap(), 2, Target::RayReconstruction);
+        let page = (0..8).find(|&page| menu::test_row(state().as_ref().unwrap(), page, Target::RayReconstruction).is_some()).unwrap();
+        menu::test_select(state().as_mut().unwrap(), page, Target::RayReconstruction);
         press(CONFIRM);
         press(RIGHT);
         press(CONFIRM);
@@ -1932,8 +2116,12 @@ mod tests {
     fn neural_rendering_resolution_defaults_to_full() {
         let def = SETTINGS.iter().find(|setting| setting.target == Target::NeuralRenderingScale).unwrap();
         assert_eq!(def.key, "neural_rendering_scale");
-        assert_eq!(def.target.layer_default(), Some("100%"));
-        assert!(def.choices.iter().any(|c| c.text == "100%" && c.value == 1.0));
+        assert_eq!(def.target.layer_default(), Some("native"));
+        assert!(def.choices.iter().any(|c| c.text == "native" && c.value == 1.0));
+        assert_eq!(parse(def, "100%"), parse(def, "native"));
+        for text in ["125%", "150%", "175%", "200%"] {
+            assert_eq!(parse(def, text), None);
+        }
         for (text, scale) in [("100%", 1.0), ("75%", 0.75), ("50%", 0.5), ("25%", 0.25)] {
             let pick = parse(def, text).unwrap().expect("one of the choices");
             assert_eq!(def.choices[pick].value, scale);

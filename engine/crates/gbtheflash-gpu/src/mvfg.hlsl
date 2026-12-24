@@ -1,4 +1,4 @@
-// mvfg.hlsl - larp's own frame generation from the title's motion vectors and depth (crate::mvfg). Ported from the
+// mvfg.hlsl - gbtheflash's own frame generation from the title's motion vectors and depth (crate::mvfg). Ported from the
 // PS5 frame generator of the same title (ps5-mvfg fork, native/m3b3/mvfg.comp); the rules and their numbers were tuned
 // there against real frames. One source, compiled once per pass with PASS defined.
 //
@@ -442,11 +442,27 @@ bool near_edge(bool inA_, int2 q, float zP)
     const float shB = visB ? t * max(fB, 0.02) : 0.0;
     // neither usable: if only one of the two samples is inside the frame, take that one
     const float wNone = inA != inB ? (inA ? 1.0 : 0.0) : 1.0 - t;
-    const float wA = (shA + shB) > 0.0 ? shA / (shA + shB) : wNone;
+    float wA = (shA + shB) > 0.0 ? shA / (shA + shB) : wNone;
+    // At a disocclusion, blending two strongly different samples draws both
+    // silhouettes. Prefer the better-supported sample as disagreement grows.
+    if (visA && visB && (flags & F_NOBOTH) == 0u)
+    {
+        const float3 difference = abs(cA.rgb - cB.rgb);
+        const float mismatch = max(difference.r, max(difference.g, difference.b));
+        const float confidence = (0.5 - t) + 0.20 * (softA * fA - fB) - 0.02;
+        const float preferred = smoothstep(-0.08, 0.08, confidence);
+        wA = lerp(wA, preferred, smoothstep(24.0, 80.0, mismatch));
+    }
     float4 o = cA * wA + cB * (1.0 - wA);
     const float4 a0 = fetch(frameA, p), b0 = fetch(frameB, p);
     const float3 dd = abs(a0.rgb - b0.rgb);
     const float du = max(dd.r, max(dd.g, dd.b));
+    // Static pixels with matching source colors need no neighborhood search.
+    if (du < 1.0 && dot(m, m) < 0.25)
+    {
+        outImg[p] = out_of(lerp(a0.rgb, b0.rgb, t), b0.a);
+        return;
+    }
     // Shading that stays in place on screen while the ground under it moves (the car's shadow, its contact strip): the
     // title's motion is the ground's, so the warp carries lit road into the shadow and the dark strip down the road.
     // Where only one frame gives the sample, or the two disagree, and the same place is about equally bright in both

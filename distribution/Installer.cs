@@ -101,7 +101,7 @@ internal sealed partial class Installer : Form {
             string exe=Path.Combine(directory,"GBTheFlash.exe");
             t.InvokeMember("TargetPath",BindingFlags.SetProperty,null,shortcut,new object[] {exe});
             t.InvokeMember("WorkingDirectory",BindingFlags.SetProperty,null,shortcut,new object[] {directory});
-            t.InvokeMember("IconLocation",BindingFlags.SetProperty,null,shortcut,new object[] {exe+",0"});
+            t.InvokeMember("IconLocation",BindingFlags.SetProperty,null,shortcut,new object[] {Path.Combine(directory,"GBTheFlash.ico")});
             t.InvokeMember("Description",BindingFlags.SetProperty,null,shortcut,new object[] {"Abrir GBTheFlash"});
             t.InvokeMember("Save",BindingFlags.InvokeMethod,null,shortcut,null);
         } finally {

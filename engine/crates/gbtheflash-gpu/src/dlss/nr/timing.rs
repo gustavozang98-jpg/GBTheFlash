@@ -1,4 +1,4 @@
-//! Sparse local GPU timestamps, adapted from somacoder's VODKA #272.
+//! Sparse local GPU timestamps, adapted from somacoder's GBTHEFLASH #272.
 //! One sample at a time. A delayed list can only postpone the next sample.
 //! The timestamps cover this graphics queue's recorded NR work. They exclude
 //! CPU time, other queues, and the game's remaining rendering work.

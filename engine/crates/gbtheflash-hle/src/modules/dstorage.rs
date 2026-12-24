@@ -239,7 +239,7 @@ extern "system" fn create_queue(
     )
 }
 
-/// Adapted from VGLALALA/vodka-rdna#80 (@ddxsuperman) and
+/// Adapted from VGLALALA/gbtheflash-rdna#80 (@ddxsuperman) and
 /// VictoryX-dev/Revive#107. Keep the console budget for low or unknown RAM.
 fn staging_floor(ram_gib: Option<u64>) -> u64 {
     match ram_gib {
@@ -540,7 +540,7 @@ fn total_ram_gib() -> Option<u64> {
         ..Default::default()
     };
     // SAFETY: `dwLength` is initialized to the struct size and Windows fills the buffer.
-    // gbtheflash targets a 16 GiB machine even when extra DIMMs are installed.
+    // PortGB targets a 16 GiB machine even when extra DIMMs are installed.
     (unsafe { GlobalMemoryStatusEx(&mut mem) } != 0).then_some((mem.ullTotalPhys >> 30).min(16))
 }
 
@@ -549,7 +549,7 @@ fn total_ram_gib() -> Option<u64> {
     None
 }
 
-/// Physical-RAM worker tiers matching `larp_gpu::pipeline::make::memory_cap`.
+/// Physical-RAM worker tiers matching `gbtheflash_gpu::pipeline::make::memory_cap`.
 ///
 /// RAM shared with pipeline compilation, staging and per-worker decode
 /// buffers limits the default worker pool. Explicit worker overrides
@@ -835,7 +835,7 @@ fn work(scheduler: &'static Scheduler, burst: bool, leading: bool) {
         }
         stats::finished(&job.request, *result.as_ref().unwrap_or(&Served::Failed));
         // Release the file handle before taking the scheduler lock and before
-        // `Lanes::finish` publishes status completion (larp #5461).
+        // `Lanes::finish` publishes status completion (gbtheflash #5461).
         job.request.release_file();
         lanes = scheduler.lock();
         lanes.finish(&job, result.map(drop));
@@ -1016,7 +1016,7 @@ impl Lanes {
             stamp: Stamp::now(),
             at: Instant::now(),
         };
-        // Reuse the lane's allocation across batches (larpcity/larp #1984).
+        // Reuse the lane's allocation across batches (gbtheflashcity/gbtheflash #1984).
         let mut batch = lane.unsubmitted.lock().unwrap_or_else(|e| e.into_inner());
         tracing::trace!(commands = batch.commands.len(), "dstorage: submit");
         for command in batch.commands.drain(..) {
@@ -1043,7 +1043,7 @@ impl Lane {
     fn new(priority: i8, capacity: u16) -> Lane {
         let capacity = usize::from(capacity.max(2)) - 1;
         Lane {
-            // 4 priority classes: -1=Low(0), 0=Normal(1), 1=High(2), 2=Realtime(3) (larpcity #4014).
+            // 4 priority classes: -1=Low(0), 0=Normal(1), 1=High(2), 2=Realtime(3) (gbtheflashcity #4014).
             class: priority.clamp(-1, 2).wrapping_add(1) as usize,
             capacity,
             clock: 0,
@@ -1102,7 +1102,7 @@ fn staging_bytes(request: &Request) -> u64 {
     }
 }
 
-/// Notifies `larp_gpu::mips` that an unrun read's transient mip buffer failed
+/// Notifies `gbtheflash_gpu::mips` that an unrun read's transient mip buffer failed
 /// so its buffer and open mip-change counter are released. Must be called
 /// without holding the scheduler lock.
 fn drop_unrun(command: Command) {
@@ -1205,7 +1205,7 @@ impl Request {
     }
 
     /// Our file object for a file-backed request (`None` for memory sources,
-    /// unsupported options that never dereference `source`, or null; larp #5461).
+    /// unsupported options that never dereference `source`, or null; gbtheflash #5461).
     fn file_source(&self) -> Option<*mut Instance<File>> {
         (self.options & !(ZLIB | BCPACK) == 0 && !self.source.is_null())
             .then(|| self.source.cast_mut().cast())
@@ -1214,7 +1214,7 @@ impl Request {
 
 /// A queued read request, holding a reference on its file source (if any) so
 /// releasing an `IDStorageFile` after enqueueing cannot free it while the
-/// request is still queued or running (larp #5461).
+/// request is still queued or running (gbtheflash #5461).
 struct QueuedRequest {
     request: Request,
 }
@@ -1254,7 +1254,7 @@ impl std::ops::Deref for QueuedRequest {
 /// Whether a read the layer serves, enqueued and not finished or dropped,
 /// writes title memory in `[at, at + len)` by address: the streaming
 /// allocator's question before it hands a released block out again
-/// (`larp_gpu::pager` `install`).
+/// (`gbtheflash_gpu::pager` `install`).
 pub fn destination_in_flight(at: usize, len: usize) -> bool {
     let Some(scheduler) = scheduler() else {
         return false;
@@ -1285,7 +1285,7 @@ const ZLIB: u64 = 1;
 /// Bits 1-4: decode BCPack data of this BC format number (0: none).
 const BCPACK: u64 = 0xf << 1;
 /// The destination is physical pages: the title's streaming pager's pool
-/// named its pages so, and it does not run (`larp_gpu::pager`), so every
+/// named its pages so, and it does not run (`gbtheflash_gpu::pager`), so every
 /// read names its destination by address. A request with it fails, said
 /// once ([`execute`]).
 const PAGE_DESTINATION: u64 = 1 << 21;
@@ -1295,10 +1295,10 @@ const MEMORY_SOURCE: u64 = 1 << 22;
 
 enum Command {
     /// A read, with where its address destination lies, asked at its
-    /// enqueue (`larp_gpu::mips::destination`; none for page
+    /// enqueue (`gbtheflash_gpu::mips::destination`; none for page
     /// destinations): from then on the request names that memory, and one
     /// in a mip handle's transient buffer holds the buffer's memory until
-    /// the request has run (`larp_gpu::mips::landed`) or is dropped
+    /// the request has run (`gbtheflash_gpu::mips::landed`) or is dropped
     /// unrun (a queue closed).
     Read(QueuedRequest, Option<Destination>),
     Status(Status),
@@ -1668,7 +1668,7 @@ fn inflate(source: &[u8], out: &mut [u8]) -> Result<usize, HRESULT> {
 }
 
 /// Whether `libdeflate` is used for whole-buffer zlib decompression (default ON;
-/// set `LARP_INFLATE=zlib` to fall back to `zlib-rs`).
+/// set `GBTHEFLASH_INFLATE=zlib` to fall back to `zlib-rs`).
 fn use_libdeflate() -> bool {
     static USE: OnceLock<bool> = OnceLock::new();
     *USE.get_or_init(|| {
@@ -1779,7 +1779,7 @@ fn bcpack_tables() -> Result<&'static Tables, HRESULT> {
     }
 }
 
-/// The tables larp ships with.
+/// The tables gbtheflash ships with.
 fn load_bcpack_tables() -> Result<Tables, String> {
     Tables::builtin().map_err(|e| format!("the built-in BCPack tables: {e}"))
 }
@@ -1868,7 +1868,7 @@ fn read_exact_at(file: &std::fs::File, out: &mut [u8], offset: u64) -> Result<()
 /// rest (GPU address = CPU address), so the address is written in place.
 /// `into` is where the destination lies, asked at the request's enqueue
 /// ([`Command::Read`]). One inside a mip handle's transient buffer
-/// (`larp_gpu::mips::read_into`) is the layer's own memory: written
+/// (`gbtheflash_gpu::mips::read_into`) is the layer's own memory: written
 /// there, with nothing announced. One that is a handle, or that runs past
 /// such a buffer, is no memory to write: the request fails.
 fn into_destination(
@@ -1889,7 +1889,7 @@ fn into_destination(
             let written = fill(&mut out[..len])?;
             // Every byte of the destination is written: those the request
             // does not bring are zeros. The buffer's bytes are not zeroed
-            // when it is made (`larp_gpu::mips`, a pooled buffer holds an
+            // when it is made (`gbtheflash_gpu::mips`, a pooled buffer holds an
             // earlier read's), and its detiling reads every byte.
             zero_rest(out, written);
             return Ok(());
@@ -2808,8 +2808,8 @@ mod queue_tests {
             return;
         }
 
-        // Synthetic GDK vectors from @wish131400 (larpcity/larp#1855) via @SergeAx
-        // (skuza-oss/vodka#470, GPL-3.0-or-later). See larp-formats/src/bcpack/tests.rs.
+        // Synthetic GDK vectors from @wish131400 (gbtheflashcity/gbtheflash#1855) via @SergeAx
+        // (skuza-oss/gbtheflash#470, GPL-3.0-or-later). See gbtheflash-formats/src/bcpack/tests.rs.
         const BC1: [u8; 72] = [
             0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03,
             0x03, 0x01, 0x01, 0x20, 0x40, 0x20, 0x20, 0x40, 0x20, 0x01, 0x01, 0x04, 0x10, 0x04, 0x04,

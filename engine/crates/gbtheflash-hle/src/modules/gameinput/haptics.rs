@@ -1,4 +1,4 @@
-//! DualSense haptics (`LARP_DS_HAPTICS`, default on when a PlayStation
+//! DualSense haptics (`GBTHEFLASH_DS_HAPTICS`, default on when a PlayStation
 //! controller is detected; `0` disables): the PS5 build's haptic sounds,
 //! played on the controller's actuators. Windows HID haptics output (GPL-3.0-or-later).
 //!
@@ -24,7 +24,7 @@
 //! audio to the controller) and +20 dB on the PS5 (`Haptics_PS5_Gain`); the
 //! Xbox build applies neither. With the PS5 feel (`super::feel`) the title
 //! mixes at the PS5's gain and ours defaults to 0 dB; without it, +8 dB.
-//! `LARP_HAPTICS_GAIN_DB` overrides it. `LARP_HAPTICS_LOG=1` logs the
+//! `GBTHEFLASH_HAPTICS_GAIN_DB` overrides it. `GBTHEFLASH_HAPTICS_LOG=1` logs the
 //! group's state once and the levels and frame counts every few seconds.
 //!
 //! A DualSense plays its actuators and speaker only in haptics mode: while a
@@ -123,7 +123,7 @@ const RING: usize = 4096;
 /// Most frames kept waiting for the player (~43 ms).
 const BACKLOG: usize = 2048;
 const DEFAULT_GAIN_DB: f32 = 8.0;
-/// Safe clamp range for `LARP_HAPTICS_GAIN_DB` (dB).
+/// Safe clamp range for `GBTHEFLASH_HAPTICS_GAIN_DB` (dB).
 const GAIN_DB_RANGE: std::ops::RangeInclusive<f32> = -24.0..=24.0;
 
 static IMAGE: AtomicUsize = AtomicUsize::new(0);
@@ -683,7 +683,7 @@ fn branch_to(at: usize, target: usize) -> Option<[u8; 6]> {
 }
 
 /// Starts the WASAPI player thread and enables ring capture once (at startup
-/// when a PlayStation pad is present or `LARP_DS_HAPTICS=1`, or later when a
+/// when a PlayStation pad is present or `GBTHEFLASH_DS_HAPTICS=1`, or later when a
 /// PlayStation pad connects after launch).
 #[cfg(windows)]
 fn start_player() {
@@ -749,6 +749,11 @@ static ENABLED: AtomicBool = AtomicBool::new(true);
 static BLUETOOTH_STREAMING: AtomicBool = AtomicBool::new(false);
 static MOTORS: AtomicU32 = AtomicU32::new(0);
 static BAND: AtomicBool = AtomicBool::new(false);
+static DEFERRED: AtomicBool = AtomicBool::new(false);
+
+/// File names the standalone DualSense PS5 mod goes by in a mods folder; it
+/// plays the haptics, the pad speaker and the PS5 feel itself.
+pub const DUALSENSE_MOD: [&str; 2] = ["dualsense-ps5.dll", "dualsense_ps5.dll"];
 
 /// Whether haptics stream to a DualSense on this link now: its output
 /// reports must then leave the rumble-emulation bits clear.
@@ -769,6 +774,25 @@ pub(super) fn set_motors((heavy, light): (u16, u16)) {
 fn motors() -> (f32, f32) {
     let m = MOTORS.load(Ordering::Relaxed);
     (f32::from((m >> 8) as u8) / 255.0, f32::from(m as u8) / 255.0)
+}
+
+/// Leaves haptics, the pad speaker and the PS5 feel to [`DUALSENSE_MOD`].
+pub(super) fn defer_to_mod() {
+    DEFERRED.store(true, Ordering::Release);
+}
+
+#[cfg(windows)]
+pub(super) fn dualsense_mod_loaded() -> bool {
+    use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+    DUALSENSE_MOD.iter().any(|name| {
+        let wide: Vec<u16> = name.encode_utf16().chain([0]).collect();
+        !unsafe { GetModuleHandleW(wide.as_ptr()) }.is_null()
+    })
+}
+
+#[cfg(windows)]
+fn yields_to_mod() -> bool {
+    DEFERRED.load(Ordering::Acquire) || dualsense_mod_loaded()
 }
 
 #[derive(Default)]
@@ -878,7 +902,7 @@ fn ps5_feel_enabled(
 
 /// Puts the hook in front of the mixer's output step and starts the player
 /// when enabled (on by default when a PlayStation controller is detected or
-/// connects later; `LARP_DS_HAPTICS=0` disables it).
+/// connects later; `GBTHEFLASH_DS_HAPTICS=0` disables it).
 ///
 /// # Safety
 /// The image of `size` bytes at `base` stays mapped and nothing of it runs yet.
@@ -889,6 +913,12 @@ pub(super) unsafe fn apply_asked(base: usize, size: usize, ps5_gain: bool) {
     };
     let setting = audio_setting(0, "GBTHEFLASH_DS_HAPTICS");
     ENABLED.store(setting != HapticsSetting::Off, Ordering::Release);
+    if yields_to_mod() {
+        tracing::info!(
+            "haptics: dualsense-ps5.dll is in the mods; its haptics, pad speaker and PS5 feel are used instead of ours"
+        );
+        return;
+    }
     let mut sony_at_boot = None;
     let mut sony_present = || *sony_at_boot.get_or_insert_with(super::playstation::present);
     let pad_mode = super::playstation::mode();
@@ -1586,7 +1616,7 @@ mod player {
     }
 }
 
-/// Hooks the mixer when `LARP_DS_HAPTICS` is on (default on when a PlayStation
+/// Hooks the mixer when `GBTHEFLASH_DS_HAPTICS` is on (default on when a PlayStation
 /// controller is detected; `0` disables), once, in the main image.
 #[cfg(windows)]
 pub(super) fn install(ps5_gain: bool) {
@@ -1658,6 +1688,20 @@ mod tests {
         assert_eq!(default_gain_db(false), DEFAULT_GAIN_DB);
         assert_eq!(decibels_to_gain(None, default_gain_db(true)), 1.0);
         assert!((decibels_to_gain(Some("6"), default_gain_db(true)) - 10f32.powf(0.3)).abs() < 1e-6);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn haptics_yield_to_the_mod_once_it_is_planned() {
+        assert!(!yields_to_mod());
+        defer_to_mod();
+        assert!(yields_to_mod());
+    }
+
+    #[test]
+    fn the_mod_is_known_by_both_of_its_file_names() {
+        assert!(DUALSENSE_MOD.contains(&"dualsense-ps5.dll"));
+        assert!(DUALSENSE_MOD.contains(&"dualsense_ps5.dll"));
     }
 
     #[test]
@@ -1786,7 +1830,7 @@ mod tests {
         assert_eq!(parse_haptics_setting(Some("")), HapticsSetting::Auto);
         assert_eq!(parse_haptics_setting(Some("   ")), HapticsSetting::Auto);
         assert_eq!(parse_haptics_setting(Some("0")), HapticsSetting::Off);
-        // Windows cmd `set LARP_DS_HAPTICS=0 && ...` leaves a trailing space.
+        // Windows cmd `set GBTHEFLASH_DS_HAPTICS=0 && ...` leaves a trailing space.
         assert_eq!(parse_haptics_setting(Some("0 ")), HapticsSetting::Off);
         assert_eq!(parse_haptics_setting(Some(" off ")), HapticsSetting::Off);
         assert_eq!(parse_haptics_setting(Some("FALSE")), HapticsSetting::Off);

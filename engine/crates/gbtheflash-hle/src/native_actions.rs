@@ -741,7 +741,8 @@ unsafe extern "C" fn input_update(_regs: *mut Regs) {
             lock(base + SYSTEM_LOCK);
             let mut st = engine_state();
             let changed = update_control_indices(base as u64, &mut st, layout_seat);
-            let scan = scan_minigame_active(base as u64, &st.minigame_ctls, &st.camera_look_ctls);
+            let jump_ctl = if st.created.is_empty() { None } else { st.jump_ctl };
+            let scan = scan_minigame_active(base as u64, &st.minigame_ctls, &st.camera_look_ctls, jump_ctl);
             let (context, matched_ctl) = scan.stick;
             let previous = trigger_context();
             let triggers = scan.triggers(on_foot_in_world, paused || mnk::menu_open(), previous);
@@ -798,7 +799,7 @@ unsafe extern "C" fn input_update(_regs: *mut Regs) {
                 }
             }
             if patch_native {
-                sync_created_mappings(base, &st);
+                sync_created_mappings(base, &st, scan.jump_active);
             }
             drop(st);
             unlock(base + SYSTEM_LOCK);
@@ -1030,10 +1031,13 @@ struct MinigameScan {
     stick: (StickContext, Option<u16>),
     trigger_pair: bool,
     drill_marker: bool,
+    jump_active: bool,
 }
 
 impl MinigameScan {
-    const IDLE: Self = Self { stick: (StickContext::Idle, None), trigger_pair: false, drill_marker: false };
+    const IDLE: Self = Self {
+        stick: (StickContext::Idle, None), trigger_pair: false, drill_marker: false, jump_active: false,
+    };
 
     fn triggers(&self, on_foot: bool, overlay_paused: bool, previous: TriggerContext) -> TriggerContext {
         // The drill marker can disappear during a squeeze. Keep confirmation alive
@@ -1068,39 +1072,73 @@ unsafe fn scan_minigame_active(
     base: u64,
     minigame_ctls: &[u16],
     camera_look_ctls: &[u16],
+    jump_ctl: Option<u16>,
 ) -> MinigameScan {
     let (controls_count, controls_ptr) = unsafe { controls_header(base) }.unwrap_or((0, 0));
     let hdr = (base as usize + SOURCES_CAP) as *const u8;
     let groups = (unsafe { hdr.cast::<u32>().read_unaligned() } & 0x0fff_ffff) as usize;
     let gptr = unsafe { hdr.add(8).cast::<u64>().read_unaligned() };
+    // Check the direct mapping first, then share the source-table traversal.
+    let direct = jump_ctl.is_some_and(|ctl| unsafe {
+        jump_control_active(controls_count, controls_ptr, ctl)
+    });
+    let mut scan = unsafe {
+        scan_minigame_active_in_map_with_jump(
+            groups, gptr, controls_count, controls_ptr, minigame_ctls,
+            camera_look_ctls, if direct { None } else { jump_ctl },
+        )
+    };
+    scan.jump_active |= direct;
+    scan
+}
+
+unsafe fn jump_control_active(count: usize, cptr: u64, ctl: u16) -> bool {
+    let idx = usize::from(ctl);
+    if idx >= count || !ptr_ok(cptr) {
+        return false;
+    }
+    let obj = cptr + (idx * CONTROL_SIZE) as u64;
+    let n = unsafe { ((obj + 4) as *const u32).read_unaligned() } as usize;
+    let mptr = unsafe { ((obj + 8) as *const u64).read_unaligned() };
+    if n == 0 || n > 16 || !ptr_ok(mptr) {
+        return false;
+    }
+    (0..n).any(|k| {
+        let m = unsafe { ((mptr + (k * 8) as u64) as *const u64).read_unaligned() };
+        ptr_ok(m) && unsafe { ((m + 0x41) as *const u8).read() } == 1
+    })
+}
+
+#[cfg(test)]
+unsafe fn scan_minigame_active_in_map(
+    groups: usize, gptr: u64, controls_count: usize, controls_ptr: u64,
+    minigame_ctls: &[u16], camera_look_ctls: &[u16],
+) -> MinigameScan {
     unsafe {
-        scan_minigame_active_in_map(
-            groups,
-            gptr,
-            controls_count,
-            controls_ptr,
-            minigame_ctls,
-            camera_look_ctls,
+        scan_minigame_active_in_map_with_jump(
+            groups, gptr, controls_count, controls_ptr, minigame_ctls, camera_look_ctls, None,
         )
     }
 }
 
-unsafe fn scan_minigame_active_in_map(
+unsafe fn scan_minigame_active_in_map_with_jump(
     groups: usize,
     gptr: u64,
     controls_count: usize,
     controls_ptr: u64,
     minigame_ctls: &[u16],
     camera_look_ctls: &[u16],
+    jump_ctl: Option<u16>,
 ) -> MinigameScan {
     if groups == 0 || groups >= 4096 || !ptr_ok(gptr) {
         return MinigameScan::IDLE;
     }
     // Trigger hashes come directly from the control table, independently of the stick caches.
     let scan_sticks = !minigame_ctls.is_empty() || !camera_look_ctls.is_empty();
-    if !scan_sticks && (controls_count == 0 || !ptr_ok(controls_ptr)) {
+    if !scan_sticks && jump_ctl.is_none() && (controls_count == 0 || !ptr_ok(controls_ptr)) {
         return MinigameScan::IDLE;
     }
+    let mut jump_active = false;
     let mut script_lt = false;
     let mut script_rt = false;
     let mut drill_marker = false;
@@ -1117,9 +1155,13 @@ unsafe fn scan_minigame_active_in_map(
             }
             let rec = blk + 0x10 + j * 0x78;
             let key = unsafe { (rec as *const u32).read_unaligned() };
-            let trigger_source = match key {
-                LEFT_TRIGGER | RIGHT_TRIGGER | LEFT_X | LEFT_Y => true,
-                RIGHT_X | RIGHT_Y if scan_sticks => false,
+            // Created mappings follow INPUT_JUMP, which can be active only
+            // through the pad-source table. Avoid a second traversal of it.
+            let jump_source = jump_ctl.is_some() && !jump_active && (0x3000..=0x3013).contains(&key);
+            let kind = match key {
+                LEFT_TRIGGER | RIGHT_TRIGGER | LEFT_X | LEFT_Y => Some(true),
+                RIGHT_X | RIGHT_Y if scan_sticks => Some(false),
+                _ if jump_source => None,
                 _ => continue,
             };
             for (cnt_off, ptr_off) in [(0x0cu64, 0x10u64), (0x1cu64, 0x20u64)] {
@@ -1138,6 +1180,10 @@ unsafe fn scan_minigame_active_in_map(
                     if active != 1 {
                         continue;
                     }
+                    if jump_source && jump_ctl == Some(ctl) {
+                        jump_active = true;
+                    }
+                    let Some(trigger_source) = kind else { continue };
                     if !unsafe { control_enabled(controls_ptr, controls_count, ctl) } {
                         continue;
                     }
@@ -1181,7 +1227,7 @@ unsafe fn scan_minigame_active_in_map(
     } else {
         (StickContext::Idle, None)
     };
-    MinigameScan { stick, trigger_pair: script_lt && script_rt, drill_marker }
+    MinigameScan { stick, trigger_pair: script_lt && script_rt, drill_marker, jump_active }
 }
 
 /// Logs each distinct active (`+0x41 == 1`) control hash bound to `RIGHT_X`/`RIGHT_Y`
@@ -1658,72 +1704,9 @@ unsafe fn bind_actions(base: usize, st: &mut EngineState, count: usize, cptr: u6
 
 /// Keeps created PC-only mappings (`INPUT_NEXT_WEAPON` / `INPUT_PREV_WEAPON`) active
 /// whenever `INPUT_JUMP` is active, and listed under their button source while active.
-unsafe fn sync_created_mappings(base: usize, st: &EngineState) {
-    if st.created.is_empty() {
+unsafe fn sync_created_mappings(base: usize, st: &EngineState, jump_active: bool) {
+    if st.created.is_empty() || st.jump_ctl.is_none() {
         return;
-    }
-    let Some(jump_ctl) = st.jump_ctl else {
-        return;
-    };
-    let Some((count, cptr)) = (unsafe { controls_header(base as u64) }) else {
-        return;
-    };
-    let jump_idx = usize::from(jump_ctl);
-    if jump_idx >= count {
-        return;
-    }
-
-    // Check INPUT_JUMP's own mapping list first (fast path); if none there is active,
-    // also inspect active pad-source records in case an active context mapping lives only there.
-    let mut jump_active = false;
-    let obj = cptr + (jump_idx * CONTROL_SIZE) as u64;
-    let n = unsafe { ((obj + 4) as *const u32).read_unaligned() } as usize;
-    let mptr = unsafe { ((obj + 8) as *const u64).read_unaligned() };
-    if n > 0 && n <= 16 && ptr_ok(mptr) {
-        for k in 0..n {
-            let m = unsafe { ((mptr + (k * 8) as u64) as *const u64).read_unaligned() };
-            if ptr_ok(m) && unsafe { ((m + 0x41) as *const u8).read() } == 1 {
-                jump_active = true;
-                break;
-            }
-        }
-    }
-    if !jump_active {
-        let hdr = (base + SOURCES_CAP) as *const u8;
-        let groups = (unsafe { hdr.cast::<u32>().read_unaligned() } & 0x0fff_ffff) as usize;
-        let gptr = unsafe { hdr.add(8).cast::<u64>().read_unaligned() };
-        if groups > 0 && groups < 4096 && ptr_ok(gptr) {
-            'outer: for g in 0..groups {
-                let blk = gptr + (g * 0x790) as u64;
-                for j in 0..16u64 {
-                    if unsafe { ((blk + j) as *const u8).read() } >= 0x80 {
-                        continue;
-                    }
-                    let rec = blk + 0x10 + j * 0x78;
-                    let key = unsafe { (rec as *const u32).read_unaligned() };
-                    if !(0x3000..=0x3013).contains(&key) {
-                        continue;
-                    }
-                    for (cnt_off, ptr_off) in [(0x0cu64, 0x10u64), (0x1cu64, 0x20u64)] {
-                        let ln = unsafe { ((rec + cnt_off) as *const u32).read_unaligned() } as usize;
-                        let lp = unsafe { ((rec + ptr_off) as *const u64).read_unaligned() };
-                        if ln == 0 || ln > 256 || !ptr_ok(lp) {
-                            continue;
-                        }
-                        for q in 0..ln {
-                            let m = unsafe { ((lp + (q * 8) as u64) as *const u64).read_unaligned() };
-                            if ptr_ok(m)
-                                && unsafe { ((m + 0x18) as *const u16).read_unaligned() } == jump_ctl
-                                && unsafe { ((m + 0x41) as *const u8).read() } == 1
-                            {
-                                jump_active = true;
-                                break 'outer;
-                            }
-                        }
-                    }
-                }
-            }
-        }
     }
 
     let set_active: extern "win64" fn(usize, u8) = unsafe { std::mem::transmute(base + MAPPING_SET_ACTIVE) };
@@ -2090,6 +2073,36 @@ mod tests {
         p.scroll(120);
         assert_eq!(p.poll(1400), Some(WheelDir::Up));
         assert_eq!(p.poll(1600), None);
+    }
+
+    #[test]
+    fn shared_scan_detects_jump_only_in_active_pad_sources() {
+        #[repr(C, align(8))]
+        struct Mapping([u8; 0x60]);
+        #[repr(C, align(8))]
+        struct Group([u8; 0x790]);
+        let mut mapping = Mapping([0; 0x60]);
+        mapping.0[0x18..0x1a].copy_from_slice(&42u16.to_le_bytes());
+        let entries = [std::ptr::addr_of!(mapping) as u64];
+        let mut group = Group([0xff; 0x790]);
+        group.0[0] = 1;
+        let off = 0x10;
+        group.0[off..off+4].copy_from_slice(&0x3001u32.to_le_bytes());
+        group.0[off+0x0c..off+0x10].copy_from_slice(&1u32.to_le_bytes());
+        group.0[off+0x10..off+0x18].copy_from_slice(&(entries.as_ptr() as u64).to_le_bytes());
+        group.0[off+0x1c..off+0x20].copy_from_slice(&0u32.to_le_bytes());
+        let scan = || unsafe {
+            scan_minigame_active_in_map_with_jump(1, std::ptr::addr_of!(group) as u64, 0, 0, &[], &[], Some(42)).jump_active
+        };
+        assert!(!scan());
+        mapping.0[0x41] = 1;
+        assert_eq!(mapping.0[0x41], 1);
+        assert!(unsafe {
+            scan_minigame_active_in_map_with_jump(1, std::ptr::addr_of!(group) as u64, 0, 0, &[], &[], Some(42)).jump_active
+        });
+        assert!(!unsafe {
+            scan_minigame_active_in_map_with_jump(1, std::ptr::addr_of!(group) as u64, 0, 0, &[], &[], Some(43)).jump_active
+        });
     }
 
     #[test]

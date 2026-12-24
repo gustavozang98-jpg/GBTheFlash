@@ -142,7 +142,7 @@ enum Decoder {
 }
 
 /// Whether `libopus 1.5.2` is used for Opus decoding (default ON;
-/// set `LARP_OPUS=pure` to fall back to `opus-pure`).
+/// set `GBTHEFLASH_OPUS=pure` to fall back to `opus-pure`).
 fn use_libopus() -> bool {
     static USE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *USE.get_or_init(|| {
@@ -207,7 +207,7 @@ struct Shared {
     spare: Mutex<Vec<Decoder>>,
     /// Commands queued and not yet run: disconnecting waits for them.
     in_flight: AtomicU32,
-    /// Signalled results done and not yet dequeued (LarpCity `#3858`).
+    /// Signalled results done and not yet dequeued (GBTheFlashCity `#3858`).
     owed: AtomicU32,
 }
 
@@ -260,7 +260,7 @@ struct Job {
 // lives until disconnect drains `shared.in_flight` to zero.
 unsafe impl Send for Job {}
 
-/// `LARP_AUDIO_ASYNC` (default on): run Opus decode and DSP convolution
+/// `GBTHEFLASH_AUDIO_ASYNC` (default on): run Opus decode and DSP convolution
 /// (`dsp.rs`) on dedicated high-priority threads off the title's audio thread.
 pub(crate) fn asynchronous() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
@@ -550,7 +550,7 @@ fn enqueue(
         slot,
     };
     // Keep result reservation and dispatch in the same critical section
-    // (LarpCity #3858). Otherwise another producer can send a packet before
+    // (GBTheFlashCity #3858). Otherwise another producer can send a packet before
     // its stream's activation. The FIFO is unbounded and run never locks state.
     dispatch(state.commands, job);
     drop(state);

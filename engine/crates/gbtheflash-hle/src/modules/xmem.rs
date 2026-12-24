@@ -110,7 +110,7 @@ fn address_range(flags: u64) -> (usize, usize) {
 
 /// Keep a contiguous range available for the title's 185 MiB graphics heap
 /// during device creation. Driver cache mappings can otherwise fragment the
-/// low 4 GiB even on a machine with ample RAM (DriifterSelf, LarpCity #736).
+/// low 4 GiB even on a machine with ample RAM (DriifterSelf, GBTheFlashCity #736).
 static LOW4G_CUSHION: Mutex<Option<usize>> = Mutex::new(None);
 
 /// A private reservation only. It has no commit charge or GPU bookkeeping.
@@ -248,7 +248,7 @@ pub extern "system" fn XMemVirtualAlloc(
     }
     let mut kind = kind & !(PAGES_2M | PAGES_64K_BIT);
     // The write-combined heap is committed as the title allocates from it
-    // (`larp_gpu::wcdemand`), where its allocator's entries are hooked.
+    // (`gbtheflash_gpu::wcdemand`), where its allocator's entries are hooked.
     let on_demand = base.is_null() && gbtheflash_gpu::wcdemand::on_demand(asked_kind, flags, asked_protect);
     if on_demand {
         kind &= !MEM_COMMIT;
@@ -261,7 +261,7 @@ pub extern "system" fn XMemVirtualAlloc(
     if constrained {
         kind |= MEM_RESERVE;
         // The GPU side copies only the pages the title wrote since its last
-        // copy (`larp_gpu`, decision 0007); placeholders cannot be
+        // copy (`gbtheflash_gpu`, decision 0007); placeholders cannot be
         // watched (their physical-page views are copied whole).
         if kind & MEM_RESERVE_PLACEHOLDER == 0 {
             kind |= MEM_WRITE_WATCH;
@@ -303,7 +303,7 @@ pub extern "system" fn XMemVirtualAlloc(
     // What physical pages are mapped into, for their places
     // (`Physical::wanted`).
     if kind & MEM_RESERVE_PLACEHOLDER != 0 {
-        physical().reservations.insert(at as usize, size);
+        physical().insert_reservation(at as usize, size);
     }
     at
 }
@@ -489,7 +489,7 @@ pub extern "system" fn XMemFreeDefault(address: *mut c_void, attributes: u64) {
     }
     if attributes & ALLOC_32BIT != 0 {
         // SAFETY: the 32-bit path allocates a whole virtual reservation.
-        unsafe { VirtualFree(address, 0, MEM_RELEASE) };
+        physical().release_reservation(address as usize, || unsafe { VirtualFree(address, 0, MEM_RELEASE) != 0 });
         return;
     }
     if large_pages::release(address.cast()) {
@@ -537,7 +537,7 @@ static ALIAS_POOL_TOUCHED: std::sync::atomic::AtomicU64 = std::sync::atomic::Ato
 /// count the build's hooks gave the title in place of the console's). The
 /// pool's targets and buffers live on the card only and neither the title
 /// nor the layer reads or writes their bytes in title memory
-/// (`larp_gpu::regions`), so its pages are a reserved section whose
+/// (`gbtheflash_gpu::regions`), so its pages are a reserved section whose
 /// views stay uncommitted: addresses for the title to place resources at,
 /// and no memory. An access there all the same commits its page, with a
 /// warning that counts them. Call before the title runs.
@@ -570,7 +570,7 @@ pub fn alias_pool_pages(count: usize) {
         //   has every page of a view committed (`commit`) before the change
         //   that maps it ends, or the view is taken away again;
         // - during a change, a fault inside it is waited out by
-        //   `larp_gpu::title_memory_remapping`'s handler, which is registered
+        //   `gbtheflash_gpu::title_memory_remapping`'s handler, which is registered
         //   after this one (at the first change; this one before the title
         //   runs) and so is called first.
         // The state test also keeps a committed page, whatever protection
@@ -699,6 +699,48 @@ struct Physical {
 #[derive(Default)]
 struct Placeholders(BTreeMap<usize, usize>);
 
+#[cfg(test)]
+mod reservation_tests {
+    use super::*;
+
+    #[test]
+    fn new_reservation_removes_overlapping_stale_entries() {
+        let mut physical = Physical::default();
+        physical.insert_reservation(0x100000, 0x40000);
+        physical.insert_reservation(0x160000, 0x20000);
+        physical.insert_reservation(0x120000, 0x60000);
+        assert_eq!(physical.reservations.len(), 1);
+        assert_eq!(physical.wanted(0x130000), Some(1));
+        assert_eq!(physical.wanted(0x110000), None);
+        assert_eq!(physical.wanted(0x180000), None);
+    }
+
+    #[test]
+    fn failed_release_keeps_reservation() {
+        let mut physical = Physical::default();
+        physical.insert_reservation(0x100000, 0x40000);
+        physical.release_reservation(0x100000, || false);
+        assert_eq!(physical.wanted(0x110000), Some(1));
+        physical.release_reservation(0x100000, || true);
+        assert_eq!(physical.wanted(0x110000), None);
+    }
+}
+
+/// Forget entries that overlap a newly reserved range. A title may release a
+/// placeholder directly through VirtualFree, leaving its old entry behind.
+fn forget_overlaps(ranges: &mut BTreeMap<usize, usize>, base: usize, len: usize) {
+    let end = base + len;
+    if let Some((&at, &size)) = ranges.range(..base).next_back()
+        && at + size > base
+    {
+        ranges.remove(&at);
+    }
+    let inside: Vec<usize> = ranges.range(base..end).map(|(&at, _)| at).collect();
+    for at in inside {
+        ranges.remove(&at);
+    }
+}
+
 impl Placeholders {
     /// Whether `[base, base + len)` is known to be exactly one placeholder.
     fn exact(&self, base: usize, len: usize) -> bool {
@@ -758,6 +800,18 @@ impl Placeholders {
 }
 
 impl Physical {
+    fn insert_reservation(&mut self, base: usize, size: usize) {
+        forget_overlaps(&mut self.reservations, base, size);
+        self.reservations.insert(base, size);
+    }
+
+    /// Serialize release with registration of a newly reused address.
+    fn release_reservation(&mut self, base: usize, release: impl FnOnce() -> bool) {
+        if release() {
+            self.reservations.remove(&base);
+        }
+    }
+
     /// Where `page` lives. A page gets its place in its section the first
     /// time it is asked for: `wanted` if that place is free, else the
     /// first free one. The title chooses which of an allocation's pages go
@@ -924,7 +978,7 @@ pub extern "system" fn XMemMapPhysicalPages(
     // Until the pages are mapped again: `unmap` takes whole views away and
     // maps what stays of them again, and a mapped view is a reservation
     // until it is committed. A read of title memory in place must not fall
-    // into that gap (`larp_gpu::title_memory_remapping`); reads of other
+    // into that gap (`gbtheflash_gpu::title_memory_remapping`); reads of other
     // bytes go on.
     //
     // The table is held across that wait, so a change that waits for a
@@ -1019,12 +1073,12 @@ fn count_change(n: usize, map: bool) {
 }
 
 /// For the alias pool's layout on the host and its diagnostics line
-/// (`larp_gpu::regions::pool_pages`, `log_pool`): each 64 KiB page of `[from, to)` a view shows now, as its address and
+/// (`gbtheflash_gpu::regions::pool_pages`, `log_pool`): each 64 KiB page of `[from, to)` a view shows now, as its address and
 /// the physical page it shows, named by its section and its place there
 /// ([`Physical::slice`]: one place for each page, kept while the page
 /// lives). The views are what is mapped, so nothing more is kept for it.
 /// `false`, with nothing listed, while a mapping call holds the table: the
-/// askers hold locks of `larp_gpu`'s and do not wait for one (a mapping
+/// askers hold locks of `gbtheflash_gpu`'s and do not wait for one (a mapping
 /// call waits for the title memory's readers under the table's lock).
 fn mapped_pages(from: usize, to: usize, out: &mut Vec<(usize, [usize; 2])>) -> bool {
     let physical = match PHYSICAL.try_lock() {
@@ -1088,7 +1142,7 @@ pub extern "system" fn XMemMapPhysicalPagesScatter(
     // a mapped view, so a later change of one page of a run takes its view
     // away whole and maps the rest again; a title thread touching the rest
     // in that moment faults, waits and goes on
-    // (`larp_gpu::title_memory_remapping`'s handler).
+    // (`gbtheflash_gpu::title_memory_remapping`'s handler).
     #[cfg(feature = "diagnostics")]
     {
         // SAFETY: the title passes `n` addresses and, unless null, `n` pages.
@@ -1281,7 +1335,7 @@ fn joins(physical: &Physical, from: usize, to: usize) -> (usize, usize) {
 
 /// Takes the whole view at `at` away, to be mapped again at once as part
 /// of a longer one: what it shows does not change, and the GPU side is
-/// told so (`larp_gpu::title_memory_view_again`: as for what stays of a
+/// told so (`gbtheflash_gpu::title_memory_view_again`: as for what stays of a
 /// view `unmap` cuts).
 fn lift(physical: &mut Physical, at: usize) {
     let Some((size, _)) = physical.views.remove(&at) else {
@@ -1366,7 +1420,7 @@ fn map(
 ) -> Result<(), u32> {
     // SAFETY: maps the section in place of the placeholder that is exactly
     // the range; changes nothing where there is none.
-    // (Timed with larp_gpu's memory-map calls in diagnostics builds.)
+    // (Timed with gbtheflash_gpu's memory-map calls in diagnostics builds.)
     let replace = || {
         gbtheflash_gpu::mapping_call(false, || unsafe {
             let view = MapViewOfFile3(
@@ -1463,7 +1517,7 @@ fn map(
         gbtheflash_gpu::title_memory_remapped(from, to - from);
     }
     // What the range shows now: what the GPU side reads in place, and the
-    // addresses that show the same bytes (`larp_gpu` `titleviews`).
+    // addresses that show the same bytes (`gbtheflash_gpu` `titleviews`).
     gbtheflash_gpu::title_memory_view(base, len, slice.section.0 as usize, (slice.index * PAGE) as u64);
     physical.views.insert(base, (len, slice));
     gbtheflash_gpu::title_memory_view_call(true, len / PAGE, physical.views.len());

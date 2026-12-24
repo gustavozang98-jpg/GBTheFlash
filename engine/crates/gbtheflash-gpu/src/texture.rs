@@ -27,7 +27,7 @@ macro_rules! once {
     }};
 }
 
-/// `LARP_ALIAS_DIRECT` (default on; set `0` to disable): copy compatible
+/// `GBTHEFLASH_ALIAS_DIRECT` (default on; set `0` to disable): copy compatible
 /// aliased textures directly GPU-to-GPU via `CopyResource` instead of staging
 /// through an intermediate buffer (half the VRAM bandwidth, zero staging
 /// allocation, zero staging barriers).
@@ -634,7 +634,7 @@ fn readable(at: usize, len: usize, all: bool) -> (usize, usize) {
 /// at the start of its memory, and their pages are mapped first), none of
 /// one not there. With neither the first nor the last page committed the
 /// answer is none without a look at the pages between (two queries).
-/// (Every build: `LARP_FILLED_LEVELS`, `crate::texevents`.)
+/// (Every build: `GBTHEFLASH_FILLED_LEVELS`, `crate::texevents`.)
 pub(crate) fn mapped_bytes(at: *const u8, len: usize) -> u64 {
     use windows_sys::Win32::System::ProcessStatus::{K32QueryWorkingSetEx, PSAPI_WORKING_SET_EX_INFORMATION};
     use windows_sys::Win32::System::Threading::GetCurrentProcess;

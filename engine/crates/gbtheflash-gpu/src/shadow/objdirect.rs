@@ -1,9 +1,9 @@
-//! `LARP_OBJECT_DIRECT=1` (opt-in, default off; LarpCity #5707, after Nipeno's
+//! `GBTHEFLASH_OBJECT_DIRECT=1` (opt-in, default off; GBTheFlashCity #5707, after Nipeno's
 //! `RicerBoy/DropItLikeItsHot#289` design): a buffer object's copy in card
 //! memory the CPU maps (`Shadow::uploaded_copy`), and the whole object
 //! written there in place at first use and at a write lock's close, where
 //! that is as safe as the queued upload it replaces. First use adapted from
-//! ka1qux/clancy-larp b7352bf0, retaining the cut and copy guards here.
+//! ka1qux/clancy-gbtheflash b7352bf0, retaining the cut and copy guards here.
 //!
 //! The rule is the fed heap's (`crate::heapfeed::direct_may_write`), with
 //! the object as its one stripe: the newest submission whose take of the
@@ -71,7 +71,7 @@ impl Direct {
     }
 }
 
-/// `LARP_OBJECT_DIRECT`: since the last line, closes written in place
+/// `GBTHEFLASH_OBJECT_DIRECT`: since the last line, closes written in place
 /// (count, bytes), and queued instead because the marks did not allow it
 /// (count, bytes).
 static COUNTS: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
@@ -145,7 +145,7 @@ impl Drop for Write<'_> {
     }
 }
 
-/// Diagnostics, `LARP_OBJECT_DIRECT`: buffer objects' copies written in
+/// Diagnostics, `GBTHEFLASH_OBJECT_DIRECT`: buffer objects' copies written in
 /// place. Never reads the card back: the copies sit in write-combined card
 /// memory, and a CPU read of them would crawl over PCIe, so direct objects
 /// are excluded from every read-back and only their guard conditions are
@@ -216,7 +216,7 @@ pub(crate) mod check {
     }
 }
 
-/// `LARP_OBJECT_DIRECT`'s line with the frame line, when in use.
+/// `GBTHEFLASH_OBJECT_DIRECT`'s line with the frame line, when in use.
 pub(crate) fn line(frames: f64) {
     if !crate::bufobj::direct_wanted() {
         return;

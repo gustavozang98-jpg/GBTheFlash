@@ -1,7 +1,7 @@
 //! Host pipelines for title pipelines (decision 0007, step 3): the
 //! title's graphics state with the translated shaders, under a root
 //! signature of our own that the translated shaders' bindings define
-//! (`larp_shader::emit`): per stage one block of root constants for the
+//! (`gbtheflash_shader::emit`): per stage one block of root constants for the
 //! user data, root views for the title's root views, static samplers for
 //! the immediate samplers, and directly indexed heaps.
 
@@ -133,7 +133,7 @@ impl GraphicsState {
 }
 
 #[cfg(test)]
-mod gbtheflash_d16_tests {
+mod portgb_d16_tests {
     use super::*;
 
     #[test]
@@ -498,7 +498,7 @@ const QUADS: i32 = 32;
 pub(crate) enum RectMode {
     /// Not a rectangle pipeline, or falls back to CPU vertex-buffer expansion.
     None,
-    /// Completed in a host geometry stage (`larp_shader::emit::rect_list_gs`):
+    /// Completed in a host geometry stage (`gbtheflash_shader::emit::rect_list_gs`):
     /// draws go out as 3 vertices per rectangle.
     GeometryShader,
     /// Completed directly in a zero-GS vertex shader replacement: no GS stage
@@ -655,7 +655,7 @@ pub(crate) struct Stage {
     /// Root UAVs: one-view tables.
     pub(crate) root_uavs: Vec<(u8, u32)>,
     /// The program walks structures by the sites table
-    /// (`larp_shader::emit::sites::listed`) and binds no host structure
+    /// (`gbtheflash_shader::emit::sites::listed`) and binds no host structure
     /// view: what `crate::rt::walks_bound` is told of at each bind.
     pub(crate) walks_listed: bool,
     /// Its replacement picks structures from the view heap
@@ -1082,7 +1082,7 @@ pub(crate) struct HostPipeline {
     pub(crate) pso: ID3D12PipelineState,
     raw_sibling: Option<RawSibling>,
     pub(crate) root: ID3D12RootSignature,
-    /// Pre-cast `IUnknown` handles so `State::bind` skips COM `QueryInterface` per switch (`larpcity/larp#4234`).
+    /// Pre-cast `IUnknown` handles so `State::bind` skips COM `QueryInterface` per switch (`gbtheflashcity/gbtheflash#4234`).
     pub(crate) pso_unk: Option<windows::core::IUnknown>,
     pub(crate) root_unk: Option<windows::core::IUnknown>,
     /// Vertex, then pixel stage, or the compute stage.
@@ -2514,7 +2514,7 @@ fn root_key(
 
 /// The size of a root signature of `params`, in DWORDs: a value of root
 /// constants one, a root descriptor two (a GPU address), a descriptor table
-/// one. D3D12 allows 64 (`larp_shader::emit::ROOT_SIGNATURE_DWORDS`).
+/// one. D3D12 allows 64 (`gbtheflash_shader::emit::ROOT_SIGNATURE_DWORDS`).
 pub(crate) fn root_param_dwords(params: &[D3D12_ROOT_PARAMETER1]) -> u32 {
     params
         .iter()

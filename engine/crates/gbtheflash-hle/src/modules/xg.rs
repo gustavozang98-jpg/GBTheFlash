@@ -1,7 +1,7 @@
 //! `xg_xs.dll`: the console's texture layout library. Titles ask it which
 //! swizzle mode a texture should use, how large it is, where each mip and
 //! slice lies, and to copy linear data into tiled memory and back. Served
-//! from `larp_formats::texture`.
+//! from `gbtheflash_formats::texture`.
 //!
 //! The title imports `XGCreateTextureComputer` and
 //! `XGSuggestSwizzleMode` and calls these computer methods: Release (0x08),

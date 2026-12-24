@@ -27,7 +27,7 @@ pub fn native_capture_wanted() -> bool {
     crate::dlss::taau_active()
         && (wanted().1 != 0 || generated_each() != 0
             || crate::xefg::presents() || crate::framewarp::wants_inputs() || crate::rr::ready()
-            || crate::dlss::nr::native_temporal_wanted())
+            || crate::dlss::nr::native_temporal_wanted() || crate::dlss::nr::native_depth_wanted())
 }
 
 // The native executor binds the resource at view + 0x28. The view also

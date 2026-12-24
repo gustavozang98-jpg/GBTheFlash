@@ -47,7 +47,7 @@
 //! - [`DOM_LOADS`]: raw SRV loads are reused across dominated blocks while
 //!   every path between them preserves memory.
 //!
-//! Which passes run is `emit::shader_opt()` (`LARP_SHADER_OPT`), part of
+//! Which passes run is `emit::shader_opt()` (`GBTHEFLASH_SHADER_OPT`), part of
 //! the translation and so of the shader cache's key.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -101,7 +101,7 @@ pub const MODULE: u32 =
 /// Every pass.
 pub const ALL: u32 = MODULE | FIRST;
 
-/// `LARP_ABI_WIDE_LOADS` (default on; `0`, `off` or `false` turns it off):
+/// `GBTHEFLASH_ABI_WIDE_LOADS` (default on; `0`, `off` or `false` turns it off):
 /// raw buffer reads are widened across what cannot change a buffer (texture
 /// and output stores, stores to the code's own memory) and over a hole of
 /// two dwords, and reads of one 16-byte row of a constant buffer at computed
@@ -111,7 +111,7 @@ pub(crate) fn abi_wide_loads() -> bool {
     *ON.get_or_init(|| crate::emit::lower::env_switch_on("GBTHEFLASH_ABI_WIDE_LOADS"))
 }
 
-/// `LARP_NEXTGEN_CODEGEN` (default on; `0`, `off` or `false` turns it off):
+/// `GBTHEFLASH_NEXTGEN_CODEGEN` (default on; `0`, `off` or `false` turns it off):
 /// strengthened float finiteness bounds (dot/wave/quad/clamped min-max/exp/log),
 /// aligned 16-byte tagged-heap raw load widening, and exact algebraic/clamp/select
 /// strength reductions.
@@ -120,7 +120,7 @@ pub(crate) fn nextgen_codegen() -> bool {
     *ON.get_or_init(|| crate::emit::lower::env_switch_on("GBTHEFLASH_NEXTGEN_CODEGEN"))
 }
 
-/// `LARP_EXACT_VIEW_ID` (default on; `0`, `off`, `false`, `no` turns it off):
+/// `GBTHEFLASH_EXACT_VIEW_ID` (default on; `0`, `off`, `false`, `no` turns it off):
 /// computes exact input-to-output scalar dependency bitmatrices for VS and PS
 /// and emits identical tables in `dx.viewIdState` and `PSV0`.
 pub(crate) fn exact_view_id() -> bool {
@@ -128,7 +128,7 @@ pub(crate) fn exact_view_id() -> bool {
     *ON.get_or_init(|| crate::emit::lower::env_switch_on("GBTHEFLASH_EXACT_VIEW_ID"))
 }
 
-/// `LARP_WAVE32_INTRINSICS` (default on; `0`, `off`, `false`, `no` turns it off):
+/// `GBTHEFLASH_WAVE32_INTRINSICS` (default on; `0`, `off`, `false`, `no` turns it off):
 /// collapses Wave32 `waveActiveBallot` zero-comparisons to native `waveAnyTrue`
 /// / `waveAllTrue`, folds constant wave votes and false ballots, and extends
 /// quad/uniform shuffle folding to `.f32` and `quadReadLaneAt`/`quadOp`.
@@ -137,7 +137,7 @@ pub(crate) fn wave32_intrinsics() -> bool {
     *ON.get_or_init(|| crate::emit::lower::env_switch_on("GBTHEFLASH_WAVE32_INTRINSICS"))
 }
 
-/// `LARP_GFX_REG_OPT` (default on; `0`, `off` or `false` turns it off):
+/// `GBTHEFLASH_GFX_REG_OPT` (default on; `0`, `off` or `false` turns it off):
 /// pixel shader register pressure relief. Interpolators are sunk to first use
 /// ([`Module::sink_stage_inputs`]); bound resource handles do not count as
 /// live registers when selecting an optimization profile; and a pixel program
@@ -147,7 +147,7 @@ pub(crate) fn gfx_reg_opt() -> bool {
     *ON.get_or_init(|| crate::emit::lower::env_switch_on("GBTHEFLASH_GFX_REG_OPT"))
 }
 
-/// `LARP_WAVE_UNIFORM_OPT` (default on; `0`, `off` or `false` turns it off):
+/// `GBTHEFLASH_WAVE_UNIFORM_OPT` (default on; `0`, `off` or `false` turns it off):
 /// loop-aware wave-uniformity analysis ([`Module::wave_uniformity`]) and
 /// broadcast folding in [`Module::fold_uniform_wave_reads`].
 pub(crate) fn wave_uniform_opt() -> bool {
@@ -985,19 +985,19 @@ impl Module {
         depth
     }
 
-    /// Whether `LARP_WAVE_UNIFORM_OPT` is on for this module, and whether
+    /// Whether `GBTHEFLASH_WAVE_UNIFORM_OPT` is on for this module, and whether
     /// its host is NVIDIA's.
     pub(super) fn wave_uniform_mode(&self) -> (bool, bool) {
         self.wave_uniform
             .unwrap_or_else(|| (wave_uniform_opt(), crate::emit::lower::host_nvidia()))
     }
 
-    /// Whether the passes of `LARP_ABI_WIDE_LOADS` run on this module.
+    /// Whether the passes of `GBTHEFLASH_ABI_WIDE_LOADS` run on this module.
     fn abi_wide(&self) -> bool {
         self.abi_wide.unwrap_or_else(abi_wide_loads)
     }
 
-    /// Whether the passes of `LARP_GFX_REG_OPT` run on this module: a pixel
+    /// Whether the passes of `GBTHEFLASH_GFX_REG_OPT` run on this module: a pixel
     /// program's, with the switch on.
     fn gfx_reg(&self) -> bool {
         self.pixel_stage && self.gfx_reg.unwrap_or_else(gfx_reg_opt)
@@ -6958,7 +6958,7 @@ impl Module {
     ///
     /// Keeps a `getDimensions` non-uniform handle's index separate from a uniform load handle's
     /// index in [`Self::merge`] so AMD's `amdxc64` does not crash (`+0x861b9f`, read `0x8`,
-    /// LarpCity `#1723`).
+    /// GBTheFlashCity `#1723`).
     fn heap_index_kinds(&self) -> Vec<u8> {
         const UNIFORM_INDEX: u8 = 1;
         const NON_UNIFORM_INDEX: u8 = 2;
@@ -8092,7 +8092,7 @@ impl Module {
     /// Simplifies the CFG in place by folding identical-target conditional
     /// branches (`CondBr(_, t, t)` -> `Br(t)`), threading empty phi-free
     /// trampolines into phi-free targets, and coalescing single-predecessor
-    /// unconditional chains (`a: Br(b)` into `a`) (`larpcity/larp#3758`).
+    /// unconditional chains (`a: Br(b)` into `a`) (`gbtheflashcity/gbtheflash#3758`).
     fn simplify_cfg(&mut self, reached: Option<Vec<bool>>) -> bool {
         let n = self.blocks.len();
         if n <= 1 {
@@ -9164,7 +9164,7 @@ impl Module {
     fn local_heap_values(&mut self) {
         // Preserve AMD's uniform vs non-uniform heap index separation (same rule as `merge()`),
         // so `local_heap_values` never reunifies a uniform load clamp with a non-uniform
-        // `getDimensions` index (`amdxc64` crash, LarpCity #1723).
+        // `getDimensions` index (`amdxc64` crash, GBTheFlashCity #1723).
         let mut index_kinds = self.heap_index_kinds();
         let kinds_apart = |kinds: &[u8], i: u32, cand: V| {
             let V::Inst(f) = cand else { return false };
@@ -13101,7 +13101,7 @@ impl Module {
     }
 
     /// Computes exact input-to-output scalar dependencies for VS/PS graphics
-    /// stages (`LARP_EXACT_VIEW_ID`).
+    /// stages (`GBTHEFLASH_EXACT_VIEW_ID`).
     pub(crate) fn view_id_deps(
         &self,
         inputs: &[crate::emit::container::SigElement],
@@ -15746,9 +15746,9 @@ mod pr3145_tests {
             .collect()
     }
 
-    // Adapted from hodenbaer's ped_searches fixture in skuza-oss/vodka#1489
+    // Adapted from hodenbaer's ped_searches fixture in skuza-oss/gbtheflash#1489
     // (44b30536e3cb58bc90af7e2ae3f7816ff3a7c020). AMD skinning issue:
-    // LeagueRaINi (larp-amd#1026) and VGLALALA (vodka#1162).
+    // LeagueRaINi (gbtheflash-amd#1026) and VGLALALA (gbtheflash#1162).
     const PED_VELOCITY: u64 = 0xdd24_ff46_af3a_e6ee;
 
     // The loop and the later write request identical non-uniform handles.
@@ -19358,7 +19358,7 @@ impl Module {
 }
 
 impl Module {
-    /// For `LARP_RR_RT_BLEND`: adjusts the title's opaque RT reflection temporal
+    /// For `GBTHEFLASH_RR_RT_BLEND`: adjusts the title's opaque RT reflection temporal
     /// history blend `FMad(history - current, history_weight, current)` (where
     /// `history_weight` derives from `FMax(0.25, ...)`):
     /// - `cap <= 0.0`: replaces the `FMad`s with `current` directly (raw 1-frame
@@ -19588,7 +19588,7 @@ impl Module {
         clamped_count
     }
 
-    /// For `LARP_RR_RT_BLEND=0` (`raw`/`bypass`): forces
+    /// For `GBTHEFLASH_RR_RT_BLEND=0` (`raw`/`bypass`): forces
     /// `SpatialFilter_Std` (`63381c3250b287fa`) and `SpatialFilter`
     /// (`ff6fdf23ce0b9048`) onto their built-in `num_spatial_samples == 0`
     /// mirror fast-path by replacing the `i32` sample count feeding the

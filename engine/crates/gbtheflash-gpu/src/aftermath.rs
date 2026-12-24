@@ -1,4 +1,4 @@
-//! NVIDIA's Aftermath on Windows (`LARP_AFTERMATH=<folder>`): the card
+//! NVIDIA's Aftermath on Windows (`GBTHEFLASH_AFTERMATH=<folder>`): the card
 //! driver's own record of a fault, taken by the program itself.
 //!
 //! For a device that asked, the driver keeps what the card was at when it
@@ -12,7 +12,7 @@
 //! running, with the driver's setting changed for the whole machine.
 //!
 //! The folder then holds, for a fault:
-//! - `larp-<pid>-<date>_<time>.nv-gpudmp`: the dump, as Nsight Graphics
+//! - `gbtheflash-<pid>-<date>_<time>.nv-gpudmp`: the dump, as Nsight Graphics
 //!   opens it;
 //! - the same name with `.json`: the dump decoded by the library, without
 //!   the shaders' lines (that needs each shader's code by the driver's hash
@@ -21,7 +21,7 @@
 //!   dump, which Nsight Graphics reads beside it.
 //!
 //! Built only with the `aftermath` feature. The library is looked for in
-//! `LARP_AFTERMATH_PATH`, else beside the program. Nothing is loaded
+//! `GBTHEFLASH_AFTERMATH_PATH`, else beside the program. Nothing is loaded
 //! without the switch. Not under Wine, where
 //! D3D12 is vkd3d-proton and not NVIDIA's driver: the library loads there
 //! and refuses to enable crash dumps (driver version not supported, in a

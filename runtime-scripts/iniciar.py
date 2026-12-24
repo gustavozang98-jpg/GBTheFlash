@@ -381,16 +381,18 @@ def main():
     import runpy
     console = sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].startswith('--') else 'series-s'
     flags = sys.argv[2:] if len(sys.argv) > 1 and not sys.argv[1].startswith('--') else sys.argv[1:]
-    allowed = {'--verificar', '--seguro', '--fila-direta'}
+    allowed = {'--verificar', '--seguro', '--fila-direta', '--sem-mods'}
     if len(flags) != len(set(flags)) or not set(flags).issubset(allowed):
-        raise ValueError('Opcao invalida (permitido: --verificar, --seguro, --fila-direta).')
+        raise ValueError('Opcao invalida (permitido: --verificar, --seguro, --fila-direta, --sem-mods).')
     safe = '--seguro' in flags
+    no_mods = safe or '--sem-mods' in flags
     if '--verificar' not in flags and runtime_running():
         raise ValueError('Já existe uma sessão desta instalação. Feche-a antes de iniciar outra.')
     if '--verificar' not in flags:
         # Uma revisão preparada só pode substituir o runtime depois que a
         # sessão anterior terminar. --verificar não aplica atualizações.
         runpy.run_path(str(BIN / 'perfil_f10.py'))['apply'](BASE / 'data/7952987A/settings.ini')
+        runpy.run_path(str(BIN / 'gerenciar_mods.py'))['apply'](no_mods=no_mods, recovery=safe)
     args, env = prepare(console, safe=safe, direct_queue='--fila-direta' in flags)
     mode = 'Recuperação' if safe else 'Normal (F10 livre)'
     sl = ' | Streamline' if (BIN / 'streamline' / 'sl.interposer.dll').is_file() else ''

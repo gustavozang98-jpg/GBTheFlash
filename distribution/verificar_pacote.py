@@ -11,10 +11,15 @@ REQUIRED = {
     "GBTheFlash.exe", "bindings.ini", "gbtheflash.ini", "options.ini",
     "data/7952987A/settings.ini", "bin/gbtheflash-runtime.exe", "bin/runtime.sha256",
     "bin/python/python.exe", "bin/iniciar.py", "bin/perfil_f10.py", "bin/perfil_fidelidade.py",
+    "bin/launcher_api.py", "bin/portgb_arquivos.py", "bin/gerenciar_mods.py",
+    "bin/perfis_saves.py", "bin/perfil_preferido.py", "bin/controles_launcher.py",
+    "bin/mod_configuracoes.py",
     "bin/sessao_job.py", "bin/sessao_processos.py", "bin/ultrawide/uw-options.ini",
     "bin/dlss-nr-compat/nvngx_dlssnr.dll", "bin/SDL3.dll", "bin/msvcp140.dll",
     "bin/vcruntime140.dll", "bin/vcruntime140_1.dll",
     "prerequisitos/MicrosoftEdgeWebView2RuntimeInstallerX64.exe",
+    "licenses/GBTheFlash-GPL.txt", "licenses/GBTheFlash-Launcher-GPL.txt",
+    "licenses/Archivo-OFL.txt", "licenses/THIRD_PARTY.md",
 }
 
 

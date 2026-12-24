@@ -16,7 +16,7 @@ Na raiz do código fonte execute
 python distribution/compilar.py --vendor-runtime "C:\\caminho\\bin" --python "C:\\caminho\\python" --webview2-offline "C:\\caminho\\MicrosoftEdgeWebView2RuntimeInstallerX64.exe" --output "C:\\caminho\\GBTheFlash-Dist"
 ```
 
-A pasta de saída deve ser nova. O processo compila o runtime e a interface, gera o instalador e cria o ZIP completo. A primeira compilação baixa dependências Rust e JavaScript. Consulte THIRD_PARTY.md antes de compartilhar os binários.
+A pasta de saída deve ser nova. O processo compila o runtime e a interface, gera o instalador e cria o ZIP completo. A primeira compilação baixa dependências Rust e JavaScript. Os pacotes incluem as licenças GPL do runtime e do launcher, a OFL da fonte Archivo e o aviso de terceiros. Consulte THIRD_PARTY.md antes de compartilhar os binários.
 
 ## Empacotar builds existentes
 

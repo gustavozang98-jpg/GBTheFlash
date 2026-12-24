@@ -1,0 +1,77 @@
+.portgb-mode, .portgb-mod-row, .portgb-mod-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.portgb-mode { cursor: pointer; font-weight: 600; }
+.portgb-mod-row {
+  justify-content: space-between;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+}
+.portgb-mod-row small { display: block; margin-top: 4px; color: var(--fg-muted); }
+.portgb-mod-row input, .portgb-mode input {
+  accent-color: var(--accent);
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+.portgb-mod-actions { flex-wrap: wrap; margin-bottom: 8px; }
+.portgb-mod-controls { display: flex; align-items: center; gap: 14px; }
+.portgb-gear {
+  border: 1px solid var(--border); background: #25191e; color: #f7c76f;
+  border-radius: 8px; width: 36px; height: 36px; font-size: 22px; cursor: pointer;
+}
+.portgb-gear:hover { border-color: #f7c76f; background: #40222a; }
+.portgb-switch { display: flex; align-items: center; cursor: pointer; }
+.portgb-config-dialog {
+  width: min(480px, 85vw); color: #fff2e8; background: #1b1418;
+  border: 1px solid #75414a; border-radius: 16px; padding: 24px;
+  box-shadow: 0 20px 70px #0009; font: inherit;
+}
+.portgb-config-dialog::backdrop { background: #090609ad; }
+.portgb-config-head, .portgb-config-field, .portgb-config-actions {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+.portgb-config-head small { color: #f7c76f; font-weight: 700; letter-spacing: .1em; }
+.portgb-config-head h2 { margin: 5px 0 18px; }
+.portgb-config-dialog button { cursor: pointer; color: inherit; }
+.portgb-config-head button, .portgb-config-actions button:not(.btn) {
+  background: #302127; border: 1px solid #62404a; border-radius: 8px; padding: 8px 12px;
+}
+.portgb-config-field { padding: 13px 0; border-top: 1px solid #493039; }
+.portgb-config-field select { background: #302127; color: white; border: 1px solid #68434d; padding: 7px; border-radius: 6px; }
+.portgb-config-field input { accent-color: #e5203e; width: 18px; height: 18px; }
+.portgb-config-actions { justify-content: flex-end; flex-wrap: wrap; margin-top: 16px; }
+.portgb-config-error { color: #ff8492; min-height: 1em; }
+.portgb-config-dialog [hidden] { display: none !important; }
+.portgb-key-capture, .portgb-config-field input[type=number] {
+  background: #24181e;
+  color: #fff3e9;
+  border: 1px solid #76434e;
+  border-radius: 7px;
+  padding: 9px 12px;
+  max-width: 240px;
+}
+.portgb-key-capture.capturing { border-color: #ff3950; color: #ffd17c; }
+.portgb-presence { margin-bottom: 20px; }
+
+/* Fundo local compartilhado por todas as páginas do launcher. */
+#app .app-frame {
+  background: linear-gradient(90deg, rgba(12, 8, 11, .91) 0%,
+    rgba(15, 8, 12, .82) 40%, rgba(15, 8, 12, .48) 73%,
+    rgba(15, 8, 12, .52) 100%),
+    url('/brand/flash-fundo-4k.jpg') center right / cover no-repeat fixed, #100b0e;
+}
+#app .shell, #app .canvas { background: transparent; }
+#app .top, #app .actionbar, #app .tabs { background-color: rgba(20, 12, 16, .94); }
+#app .system-card, #app .profile-card { background-color: rgba(35, 23, 28, .94); }
+#app .profile-card.selected { background-color: rgba(62, 22, 31, .96); }
+#app .setting-row, #app .check-row { text-shadow: 0 1px 3px #000; }
+
+.portgb-config-field.changed { color: #ff6475; }
+.portgb-config-field.changed input, .portgb-config-field.changed select,
+.portgb-config-field.changed .portgb-key-capture { border-color: #ff3950; }
+.portgb-config-actions .btn.dirty { background: #d7092c; color: white; }
+.portgb-config-actions .btn:disabled { opacity: .5; cursor: default; }

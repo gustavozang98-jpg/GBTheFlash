@@ -81,6 +81,7 @@ def main():
     copy_tree(python, bin / "python")
     for p in (ROOT / "runtime-scripts").glob("*.py"):
         copy_file(p, bin / p.name)
+    copy_file(ROOT / "launcher/src/schema-f10.json", bin / "schema-f10.json")
     settings = stage / "data/7952987A/settings.ini"
     settings.parent.mkdir(parents=True)
     settings.write_text("[picture]\nresolution = default\nupscaler = off\nupscaler_mode = native\nframe_generation = off\nray_reconstruction = off\nneural_rendering = off\nps5_pro_profile = off\nhdr = off\n\n[untested]\n", encoding="utf-8")
@@ -88,6 +89,8 @@ def main():
     (stage / "options.ini").write_text("frame_rate = 60\nstream_budget = default\n", encoding="utf-8")
     copy_file(ROOT / "distribution/bindings.ini", stage / "bindings.ini")
     copy_file(ROOT / "engine/LICENSE", stage / "licenses/GBTheFlash-GPL.txt")
+    copy_file(ROOT / "launcher/LICENSE", stage / "licenses/GBTheFlash-Launcher-GPL.txt")
+    copy_file(ROOT / "launcher/src/fonts/OFL.txt", stage / "licenses/Archivo-OFL.txt")
     copy_file(ROOT / "distribution/THIRD_PARTY.md", stage / "licenses/THIRD_PARTY.md")
     copy_file(webview, stage / "prerequisitos" / webview.name)
     full = output / "GBTheFlash-Completo.zip"

@@ -14,6 +14,7 @@ REQUIRED = {
     "bin/launcher_api.py", "bin/portgb_arquivos.py", "bin/gerenciar_mods.py",
     "bin/perfis_saves.py", "bin/perfil_preferido.py", "bin/controles_launcher.py",
     "bin/mod_configuracoes.py",
+    "bin/mod_f10.py", "bin/schema-f10.json",
     "bin/sessao_job.py", "bin/sessao_processos.py", "bin/ultrawide/uw-options.ini",
     "bin/dlss-nr-compat/nvngx_dlssnr.dll", "bin/SDL3.dll", "bin/msvcp140.dll",
     "bin/vcruntime140.dll", "bin/vcruntime140_1.dll",

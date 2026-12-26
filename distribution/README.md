@@ -22,6 +22,12 @@ A pasta de saída deve ser nova. O processo compila o runtime e a interface, ger
 
 `defaults/` contém a configuração que acompanha a instalação, os bindings e a seleção inicial dos mods. A pasta `defaults/mods/` fornece os plugins e dados correspondentes; `empacotar.py` os copia para o diretório que o launcher administra.
 
+## Configuração padrão incluída
+
+`defaults/settings.ini`, o perfil de restauração e os padrões do F10 espelham a configuração atual do PortGB Final: 3840×2160, modo de reconstrução `quality`, ray reconstruction desligada, escala neural de 50%, estilo neural B e preservação de luminância em 50%. A resolução e os demais ajustes são editáveis pelo launcher e pelo F10. `bindings.ini` inicia com direção pelo teclado e centralização automática da câmera ativadas.
+
+As opções de F10 são gravadas durante o jogo. Se o Windows bloquear temporariamente `settings.ini` ou `bindings.ini`, o runtime mantém a alteração ativa e reaplica apenas as chaves alteradas na próxima inicialização, preservando as demais configurações.
+
 ## Empacotar builds existentes
 
 ```powershell

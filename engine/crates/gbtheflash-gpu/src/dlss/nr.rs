@@ -205,7 +205,7 @@ pub fn ask_tuning(index: u8, value: Option<f64>) {
     let bits = match index {
         0 => v.clamp(0.0, 2.0) as u32,
         1 => v.clamp(0.0, 3.0).to_bits(),
-        2 => v.clamp(0.0, 10.0).to_bits(),
+        2 => bounded_neural_structure(v).to_bits(),
         3 => v.clamp(-1.0, 2.0).to_bits(),
         4 => v.clamp(-1.0, 2.0).to_bits(),
         6 | 7 => v.clamp(0.0, 1.0).to_bits(),
@@ -318,7 +318,7 @@ struct Tuning {
 impl Tuning {
     fn same_model(self, other: Self) -> bool {
         self.preset == other.preset && self.style == other.style
-            && self.local_structure.min(4.0) == other.local_structure.min(4.0)
+            && bounded_neural_structure(self.local_structure) == bounded_neural_structure(other.local_structure)
             && self.local_tone.clamp(-2.0, 4.0) == other.local_tone.clamp(-2.0, 4.0)
             && self.skin_structure == other.skin_structure && self.auto_mask == other.auto_mask
     }
@@ -370,7 +370,7 @@ impl Tuning {
         map.set_f32(c"DLSSNR.Intensity", 1.0);
         map.set_u32(c"DLSSNR.Style", self.style);
         // Send the selected structure and tone to the model.
-        map.set_f32(c"DLSSNR.LocalStructureStrength", self.local_structure.min(4.0));
+        map.set_f32(c"DLSSNR.LocalStructureStrength", bounded_neural_structure(self.local_structure));
         map.set_f32(c"DLSSNR.LocalToneStrength", self.local_tone.clamp(-2.0, 4.0));
         // The model owns the skin mask.
         map.set_f32(c"DLSSNR.SkinStructureStrength", self.skin_structure);
@@ -740,6 +740,16 @@ struct Pass {
 const SHADER: &str = include_str!("nr/shader.hlsl");
 const GUIDE_SHADER: &str = include_str!("nr/guides.hlsl");
 
+/// Smoothly add luminance protection only above structure 2.
+fn neural_structure_stability(value: f32) -> f32 {
+    let t = ((bounded_neural_structure(value) - 2.0) * 0.5).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+fn bounded_neural_structure(value: f32) -> f32 {
+    value.clamp(0.0, 4.0)
+}
+
 /// The shader's constants, as its `Params`.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default)]
@@ -765,7 +775,7 @@ struct Constants {
     edge_protection: f32,
     shadow_protection: f32,
     fade_start: f32,
-    structure_extra: f32,
+    structure_stability: f32,
     tone_extra: f32,
     reserved: [f32; 2],
 }
@@ -1929,9 +1939,8 @@ fn evaluate(
         depth_size: depth_inputs.render,
         detail: tuning.detail, edge_protection: tuning.edge_protection,
         shadow_protection: tuning.shadow_protection, fade_start: tuning.fade_start,
-        // The model accepts up to 4. The small 4-to-5 extension uses the
-        // bounded luminance resolve and never amplifies the model's temporal noise.
-        structure_extra: (tuning.local_structure - 4.0).clamp(0.0, 1.0),
+        // Structure above two progressively adds luminance protection.
+        structure_stability: neural_structure_stability(tuning.local_structure),
         tone_extra: 0.0,
         // Spatial inputs have no motion history. Bound unusually large changes
         // in the resolve so independent evaluations cannot flash as strongly.
@@ -2234,6 +2243,18 @@ mod tests {
         assert!(Tuning { intensity: 1000.0, ..base }.same_model(base));
         assert!(!Tuning { style: 1, ..base }.same_model(base));
         assert!(!Tuning { skin_structure: 8.0, ..base }.same_model(base));
+    }
+
+    #[test]
+    fn neural_structure_stability_only_ramps_above_two_and_clamps_at_four() {
+        assert_eq!(bounded_neural_structure(-1.0), 0.0);
+        assert_eq!(bounded_neural_structure(4.0), 4.0);
+        assert_eq!(bounded_neural_structure(5.0), 4.0);
+        assert_eq!(neural_structure_stability(0.0), 0.0);
+        assert_eq!(neural_structure_stability(2.0), 0.0);
+        assert!((neural_structure_stability(3.0) - 0.5).abs() < f32::EPSILON);
+        assert_eq!(neural_structure_stability(4.0), 1.0);
+        assert_eq!(neural_structure_stability(5.0), 1.0);
     }
 
     #[test]

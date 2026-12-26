@@ -61,19 +61,23 @@ def write_key(path, section, key, value):
     if path == SETTINGS and section == "picture" and key == "vehicle_max_texture_quality":
         text = move_vehicle_texture_to_picture(text)
     nl = "\r\n" if "\r\n" in text else "\n"
-    pattern = (r"(?ims)^\[" + re.escape(section) + r"\][^\r\n]*\r?\n(.*?)(?=^\[|\Z)"
-               if section else r"(?ms)\A(.*?)(?=^\[|\Z)")
-    match = re.search(pattern, text)
-    if not match:
-        raise ValueError("Seção ausente: " + section)
-    body = match.group(1)
-    line = key + " = " + value + nl
-    body, count = re.subn(r"(?im)^" + re.escape(key) + r"[ \t]*=[^\r\n]*(?:\r?\n|\Z)", lambda _: line, body)
-    if count > 1:
-        raise ValueError("Chave duplicada: " + key)
-    if not count:
-        body += (nl if body and not body.endswith("\n") else "") + line
-    result = text[:match.start(1)] + body + text[match.end(1):]
+    if path == ROOT / "bindings.ini" and not section:
+        update = runpy.run_path(str(BIN / "controles_launcher.py"))["update_control"]
+        result = update(text, key, value, nl)
+    else:
+        pattern = (r"(?ims)^\[" + re.escape(section) + r"\][^\r\n]*\r?\n(.*?)(?=^\[|\Z)"
+                   if section else r"(?ms)\A(.*?)(?=^\[|\Z)")
+        match = re.search(pattern, text)
+        if not match:
+            raise ValueError("Seção ausente: " + section)
+        body = match.group(1)
+        line = key + " = " + value + nl
+        body, count = re.subn(r"(?im)^" + re.escape(key) + r"[ \t]*=[^\r\n]*(?:\r?\n|\Z)", lambda _: line, body)
+        if count > 1:
+            raise ValueError("Chave duplicada: " + key)
+        if not count:
+            body += (nl if body and not body.endswith("\n") else "") + line
+        result = text[:match.start(1)] + body + text[match.end(1):]
     if result == text:
         return
     fd, tmp = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=path.parent)
@@ -156,7 +160,6 @@ def api(command, args):
     if command == "portgb_control_save":
         require_closed()
         key, value = args["key"], args["value"]
-        runpy.run_path(str(BIN / "controles_launcher.py"))["validate"](key, value)
         write_key(ROOT / "bindings.ini", "", key, value)
         return True
     if command == "portgb_restore_preferred":

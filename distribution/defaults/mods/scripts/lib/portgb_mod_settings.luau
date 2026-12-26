@@ -1,8 +1,8 @@
 -- Gerado pelo launcher PortGB.
-local config = {["prone"]={["key"]=226},["cidade-viva"]={["interval"]=4,["drivers"]=true,["looks"]=true},["menu"]={["toggle"]=115,["gamepad"]=true,["haptics"]=true},["living-traffic"]={["enabled"]=true,["master"]=0.85,["cap"]=1.35,["hud"]=false,["audio"]=true}}
+local config = {["menu"]={["toggle"]=115,["gamepad"]=false,["haptics"]=false}}
 config.population = {crowd = 1, traffic = 1, parked = -1, interior = 1}
 config.revision = 0
-local links = {["portgb_mod_prone_key"]={"prone","key"},["portgb_mod_cidade_viva_interval"]={"cidade-viva","interval"},["portgb_mod_cidade_viva_drivers"]={"cidade-viva","drivers"},["portgb_mod_cidade_viva_looks"]={"cidade-viva","looks"},["portgb_mod_menu_toggle"]={"menu","toggle"},["portgb_mod_menu_gamepad"]={"menu","gamepad"},["portgb_mod_menu_haptics"]={"menu","haptics"},["portgb_mod_living_traffic_enabled"]={"living-traffic","enabled"},["portgb_mod_living_traffic_master"]={"living-traffic","master"},["portgb_mod_living_traffic_cap"]={"living-traffic","cap"},["portgb_mod_living_traffic_hud"]={"living-traffic","hud"},["portgb_mod_living_traffic_audio"]={"living-traffic","audio"}}
+local links = {["portgb_mod_menu_toggle"]={"menu","toggle"},["portgb_mod_menu_gamepad"]={"menu","gamepad"},["portgb_mod_menu_haptics"]={"menu","haptics"}}
 if vise.events and vise.events.on then
     vise.events.on("portgb:mods:settings", function(values)
         if type(values) ~= "table" then return end

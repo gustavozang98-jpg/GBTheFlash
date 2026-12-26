@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import sys
 import tempfile
 import runpy
@@ -21,17 +22,8 @@ JOURNAL = ROOT / "mods-operacao.json"
 
 # Somente pontos de entrada são movidos. Bibliotecas e dados permanecem no lugar.
 GROUPS = {
-    "prone": ("ProneToggle", "Posição deitada pelo atalho configurado.", ["scripts/ProneLab.luau"]),
-    "cidade-viva": ("Cidade Viva", "Atenção dos pedestres e direção de motoristas ambientes.",
-                    ["scripts/portgb_cidade_viva.luau"]),
-    "living-traffic": ("Living Leonida", "Trânsito, barcos e pedestres por horário e clima.",
-                       ["scripts/portgb_living_traffic.luau"]),
     "viscord": ("Viscord", "Presença do jogo no Discord local.",
                 ["plugins/Viscord.asi", "plugins/Viscord.ini"]),
-    "brians-marina": ("Brian's Boatworks & Marina", "Serviços e garagem de barcos.",
-                      ["mods/BriansMarina.dll"]),
-    "spotify": ("Spotify App", "Aplicativo de música no celular. Requer Spotify e conta compatível.",
-                ["plugins/spotify_phone.asi", "plugins/vi_radio.asi", "scripts/spotify_phone.luau"]),
     "weather": ("Random Weather", "Variação automática do clima.", []),
     "dismemberment": ("Dismemberment", "Efeitos visuais de dano.",
                       ["plugins/Dismemberment.asi"]),
@@ -41,6 +33,68 @@ GROUPS = {
 SUPPORT = ["plugins/vise-luau.asi", "plugins/vise-textures.asi",
            "plugins/vise-vfs.asi", "plugins/portgb-vise-keys.asi", "scripts/portgb_random_weather.luau",
            "scripts/portgb_population.luau"]
+REMOVED_MODS = (
+    "scripts/ProneLab.luau",
+    "scripts/ProneToggle.luau",
+    "scripts/ProneToggle.lua",
+    "scripts/CidadeViva.luau",
+    "scripts/cidade_viva.luau",
+    "scripts/LivingLeonida.luau",
+    "scripts/living_leonida.luau",
+    "scripts/living_leoneda.luau",
+    "plugins/Spotify.asi",
+    "mods/Spotify.asi",
+    "mods/Spotify.dll",
+    "plugins/ProneToggle.asi",
+    "mods/ProneToggle.asi",
+    "mods/ProneToggle.dll",
+    "scripts/portgb_cidade_viva.luau",
+    "scripts/portgb_living_traffic.luau",
+    "scripts/spotify_phone.luau",
+    "plugins/spotify_phone.asi",
+    "plugins/vi_radio.asi",
+    "plugins/vi_radio.toml",
+    "mods/BriansMarina.dll",
+    "scripts/TheBigW.luau",
+    "scripts/the_big_w.luau",
+    "scripts/the-big-w.luau",
+    "plugins/TheBigW.asi",
+    "plugins/the_big_w.asi",
+    "plugins/the-big-w.asi",
+    "mods/TheBigW.asi",
+    "mods/the_big_w.asi",
+    "mods/the-big-w.asi",
+    "mods/TheBigW.dll",
+    "mods/the_big_w.dll",
+    "mods/the-big-w.dll",
+)
+REMOVED_NAME_TOKENS = ("pronelab", "pronetoggle", "portgbcidadeviva", "cidadeviva",
+                      "portgblivingtraffic", "livingleonida", "livingleoneda", "livingleonda",
+                      "spotify", "briansmarina", "viradio", "thebigw")
+
+
+def is_removed_name(name):
+    normalized = re.sub(r"[^a-z0-9]", "", Path(name).stem.lower())
+    return any(token in normalized for token in REMOVED_NAME_TOKENS)
+
+
+def purge_retired():
+    for rel in REMOVED_MODS:
+        for path in pair(rel):
+            if path.is_file() and not path.is_symlink():
+                path.unlink()
+    for parent in (ROOT / "plugins", ROOT / "plugins" / ".disabled",
+                   ROOT / "scripts", ROOT / "scripts" / ".disabled",
+                   ROOT / "mods", ROOT / "mods" / ".disabled"):
+        if not parent.is_dir() or parent.is_symlink() or not parent.resolve().is_relative_to(ROOT):
+            continue
+        for path in parent.iterdir():
+            if not is_removed_name(path.name) or path.is_symlink():
+                continue
+            if path.is_dir():
+                shutil.rmtree(path)
+            elif path.is_file():
+                path.unlink()
 
 
 def safe(rel):
@@ -76,12 +130,12 @@ def write_json(path, value):
 def catalog():
     groups = {k: (name, desc, list(paths)) for k, (name, desc, paths) in GROUPS.items()}
     known = set(SUPPORT)
+    known.update(REMOVED_MODS)
     for _, _, paths in groups.values():
         known.update(paths)
     # A instalação antiga é migrada com o jogo fechado em apply().
     known.add("mods/Viscord.asi")
     known.add("plugins/vise-menu.asi")
-    known.add("scripts/portgb_knee_down.luau")
     known.add("scripts/portgb_mod_menu.luau")
     known.update(("plugins/portgb-social-voz.asi", "scripts/portgb_social.luau", "mods/TAMED.asi"))
     for folder, extensions in (("plugins", (".asi",)), ("scripts", (".luau", ".lua")), ("mods", (".asi", ".dll"))):
@@ -94,7 +148,7 @@ def catalog():
                 if directory.name == ".disabled" and folder == "scripts" and p.name in ("starter_demo.luau", "starter_demo_2.luau"):
                     continue
                 rel = folder + "/" + p.name
-                if rel in known:
+                if rel in known or is_removed_name(p.name):
                     continue
                 # O identificador deriva do caminho para manter a seleção estável.
                 key = "extra-" + base64.urlsafe_b64encode(rel.encode()).decode().rstrip("=")
@@ -162,16 +216,6 @@ def localize_viscord():
             write_localized(target, original_hash, lambda _: template.read_bytes())
 
 
-def localize_spotify():
-    """Corrige o texto de busca da versão conhecida do aplicativo."""
-    original_hash = "d0b209849b75014e01a5923067e08ea35a07d12668ae7e1f1e7cb351a98035db"
-    old = b'local SEARCH_ROW = { name = "Rechercher", sub = "Un titre, un artiste", search = true }'
-    new = 'local SEARCH_ROW = { name = "Buscar", sub = "Uma música, um artista", search = true }'.encode()
-    for target in pair("scripts/spotify_phone.luau"):
-        if target.is_file():
-            write_localized(target, original_hash, lambda data: data.replace(old, new, 1))
-
-
 def read_choices(groups):
     stored = json.loads(CONFIG.read_text(encoding="utf-8")) if CONFIG.exists() else {}
     if not isinstance(stored, dict):
@@ -225,8 +269,6 @@ def save(choices):
     if (not isinstance(choices, dict) or set(choices) not in (visible, set(groups))
             or any(type(v) is not bool for v in choices.values())):
         raise ValueError("A lista de mods mudou. Reabra a aba Mods.")
-    if choices.get("prone") and not choices.get("menu"):
-            raise ValueError("ProneToggle precisa do VISE Menu.")
     # O clima é controlado pelo F10 e permanece no catálogo interno.
     choices = dict(choices)
     if "weather" in groups and "weather" not in choices:
@@ -271,23 +313,34 @@ def recover():
 def apply(no_mods=False, recovery=False):
     # O chamador confirma que o runtime está fechado.
     recover()
+    # Purge these retired entries from both active and disabled slots. They
+    # must not reappear as "extra" mods after upgrading an existing install.
+    purge_retired()
     migrate_viscord()
     localize_viscord()
-    localize_spotify()
     groups = catalog()
     choices = read_choices(groups)
-    if PENDING.exists() or not CONFIG.exists() or ("weather" in groups and "weather" not in json.loads(CONFIG.read_text(encoding="utf-8"))):
+    saved_config = json.loads(CONFIG.read_text(encoding="utf-8")) if CONFIG.exists() else {}
+    stale = isinstance(saved_config, dict) and any(key not in groups for key in saved_config)
+    if (PENDING.exists() or not CONFIG.exists() or stale
+            or ("weather" in groups and "weather" not in saved_config)):
         save(choices)
-    if not no_mods and choices.get("prone") and not choices.get("menu"):
-        raise ValueError("ProneToggle precisa do VISE Menu.")
     plan = {}
     for key, (_, _, paths) in groups.items():
         configured = key in F10["MODS"]
-        enabled = not recovery and (not no_mods or configured or key == "weather") and choices[key]
+        enabled = not recovery and not no_mods and choices[key]
         for rel in paths:
             plan[rel] = enabled
+    # Support files only run when an enabled optional mod needs the VISE host.
+    # With mods disabled, no third-party plugin or helper script is forced on.
+    enabled_mods = not recovery and not no_mods and any(choices.values())
     for rel in SUPPORT:
-        plan[rel] = not recovery
+        if rel == "scripts/portgb_random_weather.luau":
+            plan[rel] = not recovery and choices.get("weather", False) and not no_mods
+        elif rel == "scripts/portgb_population.luau":
+            plan[rel] = enabled_mods
+        else:
+            plan[rel] = enabled_mods
     moves = []
     for rel, enabled in plan.items():
         active, disabled = pair(rel)

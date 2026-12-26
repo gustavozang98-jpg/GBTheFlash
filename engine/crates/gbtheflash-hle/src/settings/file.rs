@@ -78,7 +78,10 @@ impl File {
         self.lines.retain(|line| {
             !entry(line).is_some_and(|(old, _)| {
                 (old != key && gbtheflash_game::settings::canonical_key(old) == key)
-                    || (matches!(key, "vehicle_max_texture_quality" | "vehicle_lod_bias" | "vehicle_hd_count") && old == key)
+                    || (matches!(
+                        key,
+                        "vehicle_max_texture_quality" | "vehicle_lod_bias" | "vehicle_hd_count"
+                    ) && old == key)
             })
         });
         let line = format!("{key} = {value}");
@@ -151,7 +154,9 @@ pub(super) fn values(setting: &Setting) -> String {
 pub(super) fn when(when: When) -> String {
     match when {
         When::Now => "Takes effect at once.".into(),
-        When::Reset => "Takes effect at once: the title makes its renderer's resources again.".into(),
+        When::Reset => {
+            "Takes effect at once: the title makes its renderer's resources again.".into()
+        }
         When::Start(why) => format!("Takes effect at the next start ({why})."),
     }
 }
@@ -179,7 +184,10 @@ pub(super) fn default_text() -> String {
             ),
         }
         out.push_str(&format!("[{}]\n", section(page)));
-        for s in SETTINGS.iter().filter(|s| s.page == page && !s.at_launch() && !s.ini_only()) {
+        for s in SETTINGS
+            .iter()
+            .filter(|s| s.page == page && !s.at_launch() && !s.ini_only())
+        {
             out.push('\n');
             out.push_str(&format!("; {}. {}\n", s.label, s.about));
             let mut tail = format!("Values: {}. {}", values(s), when(s.when));
@@ -187,8 +195,8 @@ pub(super) fn default_text() -> String {
                 tail.push_str(&format!(" {var} wins over it."));
             }
             out.push_str(&format!("; {tail}\n"));
-        let value = super::preferred(s).map_or("default", |i| s.choices[i].text);
-        out.push_str(&format!("{} = {value}\n", s.key));
+            let value = super::preferred(s).map_or("default", |i| s.choices[i].text);
+            out.push_str(&format!("{} = {value}\n", s.key));
         }
     }
     out

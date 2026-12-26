@@ -8,6 +8,8 @@ import zipfile
 MAGIC = b"GBTFSETUP0000001"
 OPENNR_SHA256 = "cdfa6c1ec784867182164c7836f324f087b5c9f374d0c9fe46f54999feabf3ed"
 REQUIRED = {
+    "bin/coletar.py",
+    "bin/gerenciar_mfg.py",
     'bin/profiles/1.0.2.1.json', 'bin/profiles/natives.1.0.2.1.json',
     'portgb.ini', 'GBTheFlash.ico', 'bin/ViceHook.dll', 'bin/ViceHook.ini', 'bin/vise-bundle.json', 'bin/vise.ini', 'bin/vise_core.dll', 'bin/xinput1_4.dll', 'bin/d3dcompiler_47.dll', 'bin/mfg/MFGUnlocker.dll', 'bin/mfg/README.md', 'bin/LICENSE-LivelyNPCs.txt',
     "GBTheFlash.exe", "bindings.ini", "controls.ini", "gbtheflash.ini", "options.ini", "gbtheflash.ini",
@@ -23,11 +25,9 @@ REQUIRED = {
     "bin/plugins/portgb-vise-keys.asi", "bin/plugins/Viscord.asi", "bin/plugins/Viscord.ini",
     "bin/plugins/vise-luau.asi",
     "bin/plugins/vise-menu.asi", "bin/plugins/vise-textures.asi", "bin/plugins/vise-vfs.asi",
-    "bin/plugins/Dismemberment.asi", "bin/plugins/spotify_phone.asi", "bin/plugins/vi_radio.asi",
-    "bin/scripts/ProneLab.luau", "bin/scripts/portgb_cidade_viva.luau",
-    "bin/scripts/portgb_living_traffic.luau", "bin/scripts/portgb_population.luau",
-    "bin/scripts/portgb_random_weather.luau", "bin/scripts/spotify_phone.luau",
-    "bin/mods/BriansMarina.dll", "bin/mods/BriansMarina/stream/clients/marina/client.ini",
+    "bin/plugins/Dismemberment.asi",
+    "bin/scripts/portgb_population.luau",
+    "bin/scripts/portgb_random_weather.luau",
     "bin/sessao_job.py", "bin/sessao_processos.py", "bin/ultrawide/uw-options.ini",
     "bin/dlss-nr-compat/nvngx_dlssnr.dll", "bin/SDL3.dll", "bin/msvcp140.dll",
     "bin/vcruntime140.dll", "bin/vcruntime140_1.dll",
@@ -92,22 +92,51 @@ def inspect_zip(path, prefix):
                               ("bindings", "bindings.ini"), ("controls", "controls.ini"),
                               ("mod_settings", "bin/mod-configuracoes.json"),
                               ("menu_settings", "bin/plugins/vise-menu-settings.json")):
-            if preferred_files[key].lstrip("\ufeff") != z.read(prefix + packaged).decode("utf-8-sig"):
+            saved_text = preferred_files[key].lstrip("\ufeff").replace("\r\n", "\n")
+            packaged_text = z.read(prefix + packaged).decode("utf-8-sig").replace("\r\n", "\n")
+            if saved_text != packaged_text:
                 raise ValueError(f"Perfil padrão diverge do arquivo empacotado: {key}.")
+        settings_text = z.read(prefix + "data/7952987A/settings.ini").decode("utf-8-sig").replace("\r\n", "\n")
+        default_settings = (Path(__file__).resolve().parents[1] / "distribution/defaults/settings.ini").read_text(encoding="utf-8-sig").replace("\r\n", "\n")
+        if settings_text != default_settings:
+            raise ValueError("A configuração padrão empacotada diverge do padrão atual do projeto.")
+        settings_values = {}
+        for line in settings_text.splitlines():
+            if "=" in line and not line.lstrip().startswith((";", "#")):
+                key, value = line.split("=", 1)
+                settings_values[key.strip()] = value.split(";", 1)[0].strip()
+        schema = json.loads(z.read(prefix + "bin/schema-f10.json"))
+        schema_keys = [item.get("key") for item in schema]
+        if len(schema_keys) != len(set(schema_keys)) or "presentation_resolution" in schema_keys:
+            raise ValueError("Schema F10 tem chaves duplicadas ou resolução de apresentação separada.")
+        for item in schema:
+            value = settings_values.get(item.get("key"))
+            if value and value != "default" and value in item.get("choices", []) and item.get("defaultValue") != value:
+                raise ValueError(f"Padrão do schema F10 diverge do perfil testado: {item.get('key')}.")
+        bindings_values = {}
+        for line in z.read(prefix + "bindings.ini").decode("utf-8-sig").splitlines():
+            if "=" in line and not line.lstrip().startswith((";", "#")):
+                key, value = line.split("=", 1)
+                bindings_values[key.strip()] = value.split(";", 1)[0].strip()
+        if bindings_values.get("KeyboardDriving") != "1" or bindings_values.get("VehicleAutoCenter") != "on":
+            raise ValueError("Direção pelo teclado e centralização automática da câmera precisam vir ativadas.")
         if any(name.startswith(("data/7952987A/saves/", "data/7952987A/perfis-jogadas/"))
                for name in entries):
             raise ValueError("O pacote deve começar sem arquivos de jogada.")
         with z.open(prefix + "bin/mods-portgb.json") as f:
             defaults = json.load(f)
         expected_mods = {
-            "prone": True, "cidade-viva": True, "living-traffic": True,
-            "viscord": True, "brians-marina": True, "spotify": True, "weather": True,
-            "dismemberment": True, "menu": True,
+            "viscord": True, "weather": True, "dismemberment": True, "menu": True,
         }
         if defaults != expected_mods:
             raise ValueError("Seleção padrão dos mods não corresponde ao perfil PortGB.")
         if json.loads(preferred_files.get("mods", "{}")) != defaults:
             raise ValueError("Seleção padrão dos mods diverge do perfil de restauração.")
+        removed = ("ProneLab.luau", "ProneToggle", "portgb_cidade_viva.luau", "CidadeViva",
+                   "portgb_living_traffic.luau", "LivingLeonida", "living_leonida", "living_leoneda",
+                   "spotify", "vi_radio.asi", "vi_radio.toml", "BriansMarina", "TheBigW", "the_big_w", "the-big-w")
+        if any(any(token.lower() in name.lower() for token in removed) for name in entries):
+            raise ValueError("Um mod removido ainda está no pacote.")
         with z.open(prefix + "bin/dlss-nr-compat/nvngx_dlssnr.dll") as f:
             if file_hash(f) != OPENNR_SHA256:
                 raise ValueError("SHA-256 de openNR inválido.")

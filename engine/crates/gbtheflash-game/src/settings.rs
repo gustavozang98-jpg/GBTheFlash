@@ -617,8 +617,7 @@ const NEURAL_STRENGTH: &[Choice] = &[
     c("0", 0.00), c("0.25", 0.25), c("0.5", 0.50), c("0.75", 0.75), c("1", 1.00),
     c("1.25", 1.25), c("1.5", 1.50), c("1.75", 1.75), c("2", 2.00), c("2.25", 2.25),
     c("2.5", 2.50), c("2.75", 2.75), c("3", 3.00), c("3.25", 3.25), c("3.5", 3.50),
-    c("3.75", 3.75), c("4", 4.00), c("4.25", 4.25), c("4.5", 4.5),
-    c("4.75", 4.75), c("5", 5.0),
+    c("3.75", 3.75), c("4", 4.00),
 ];
 const NEURAL_INTENSITY: &[Choice] = &[
     c("0", 0.00), c("0.25", 0.25), c("0.5", 0.50), c("0.75", 0.75), c("1", 1.00),
@@ -759,18 +758,29 @@ pub const SETTINGS: &[Setting] = &[
         // setting as it is). rdev_init makes the window and the back
         // buffers at the config's size, once; nothing makes the back
         // buffers again for a changed size. For unlisted sizes (16:10
-        // and 3440x1440), `apps/gbtheflash` starts `gbtheflash-ultrawide`'s any-resolution
+        // and ultrawide), `apps/gbtheflash` starts `gbtheflash-ultrawide`'s any-resolution
         // patches for them, which put the size in the list and give the
         // camera, the UI and the render pools its aspect.
         target: Target::OutputSize { width_at: 0x654, height_at: 0x658 },
         choices: &[
+            c("5120x2160", size(5120, 2160)),
+            c("5120x1440", size(5120, 1440)),
             c("3840x2400", size(3840, 2400)),
             c("3840x2160", size(3840, 2160)),
+            c("3840x1600", size(3840, 1600)),
+            c("3840x1080", size(3840, 1080)),
             c("3440x1440", size(3440, 1440)),
+            c("3200x900", size(3200, 900)),
+            c("3010x1260", size(3010, 1260)),
+            c("2580x1080", size(2580, 1080)),
             c("2560x1600", size(2560, 1600)),
             c("2560x1440", size(2560, 1440)),
+            c("2560x1080", size(2560, 1080)),
+            c("2560x720", size(2560, 720)),
+            c("2150x900", size(2150, 900)),
             c("1920x1200", size(1920, 1200)),
             c("1920x1080", size(1920, 1080)),
+            c("1720x720", size(1720, 720)),
             c("1680x1050", size(1680, 1050)),
             c("1664x936", size(1664, 936)),
             c("1280x800", size(1280, 800)),
@@ -1088,7 +1098,7 @@ pub const SETTINGS: &[Setting] = &[
     },
     Setting {
         key: "neural_structure", page: Page::Picture, label: "Estrutura neural",
-        about: "Ajusta a estrutura neural de 0 a 5. De 4 a 5, o reforço local usa limites de luminância.",
+        about: "Ajusta a estrutura neural de 0 a 4. Acima de 2, estabiliza gradualmente a luminância para reduzir cintilação.",
         target: Target::NeuralTuning(2), choices: NEURAL_STRENGTH, when: When::Now, env: None,
     },
     Setting {
@@ -1343,7 +1353,7 @@ pub const SETTINGS: &[Setting] = &[
     Setting {
         key: "parked_vehicle_density",
         page: Page::Picture,
-        label: "Densidade de veículos estacionados",
+        label: "Densidade de veículos",
         about: "Ajusta o multiplicador de veículos estacionados usado pelo jogo. Seguir trânsito mantém o comportamento anterior. A alteração vale para novas criações.",
         target: Target::ParkedDensity,
         choices: PARKED_DENSITY_SCALE,
@@ -1667,42 +1677,6 @@ pub const SETTINGS: &[Setting] = &[
     untested("manual_mip_bias", "Desvio de nível de textura", "Valores negativos tornam texturas mais nítidas. Positivos suavizam.", 0x620, Kind::F32, &[c("-2", -2.0), c("-1", -1.0), c("-0.5", -0.5), c("0", 0.0), c("0.5", 0.5), c("1", 1.0)], When::Now),
     // Opções dos mods PortGB. Geradas por lixo/gerar_f10_mods.py.
     Setting {
-        key: "portgb_mod_prone_active", page: Page::Picture,
-        label: "ProneToggle · Ativo",
-        about: "Ativa o mod na próxima inicialização.",
-        target: Target::PortMod(0), choices: PORTGB_MOD_CHOICES_0, when: When::Start("carregamento do mod"), env: None,
-    },
-    Setting {
-        key: "portgb_mod_prone_key", page: Page::Picture,
-        label: "ProneToggle · Tecla para alternar posição",
-        about: "Ajusta esta opção do mod PortGB. A disponibilidade depende de o mod estar ativo.",
-        target: Target::PortMod(1), choices: PORTGB_MOD_CHOICES_1, when: When::Now, env: None,
-    },
-    Setting {
-        key: "portgb_mod_cidade_viva_active", page: Page::Picture,
-        label: "Cidade Viva · Ativo",
-        about: "Ativa o mod na próxima inicialização.",
-        target: Target::PortMod(6), choices: PORTGB_MOD_CHOICES_0, when: When::Start("carregamento do mod"), env: None,
-    },
-    Setting {
-        key: "portgb_mod_cidade_viva_interval", page: Page::Picture,
-        label: "Cidade Viva · Intervalo de observação (segundos)",
-        about: "Ajusta esta opção do mod PortGB. A disponibilidade depende de o mod estar ativo.",
-        target: Target::PortMod(7), choices: PORTGB_MOD_CHOICES_2, when: When::Now, env: None,
-    },
-    Setting {
-        key: "portgb_mod_cidade_viva_drivers", page: Page::Picture,
-        label: "Cidade Viva · Ajustar motoristas ambientes",
-        about: "Ajusta esta opção do mod PortGB. A disponibilidade depende de o mod estar ativo.",
-        target: Target::PortMod(8), choices: PORTGB_MOD_CHOICES_0, when: When::Now, env: None,
-    },
-    Setting {
-        key: "portgb_mod_cidade_viva_looks", page: Page::Picture,
-        label: "Cidade Viva · Olhares ocasionais dos pedestres",
-        about: "Ajusta esta opção do mod PortGB. A disponibilidade depende de o mod estar ativo.",
-        target: Target::PortMod(9), choices: PORTGB_MOD_CHOICES_0, when: When::Now, env: None,
-    },
-    Setting {
         key: "portgb_mod_menu_active", page: Page::Picture,
         label: "VISE Menu · Ativo",
         about: "Ativa o mod na próxima inicialização.",
@@ -1725,42 +1699,6 @@ pub const SETTINGS: &[Setting] = &[
         label: "VISE Menu · Sensação sonora do menu",
         about: "Ajusta esta opção do mod PortGB. A disponibilidade depende de o mod estar ativo.",
         target: Target::PortMod(13), choices: PORTGB_MOD_CHOICES_0, when: When::Start("carregamento do mod"), env: None,
-    },
-    Setting {
-        key: "portgb_mod_living_traffic_active", page: Page::Picture,
-        label: "Living Leonida · Ativo",
-        about: "Ativa o mod na próxima inicialização.",
-        target: Target::PortMod(21), choices: PORTGB_MOD_CHOICES_0, when: When::Start("carregamento do mod"), env: None,
-    },
-    Setting {
-        key: "portgb_mod_living_traffic_enabled", page: Page::Picture,
-        label: "Living Leonida · Densidade dinâmica",
-        about: "Ajusta esta opção do mod PortGB. A disponibilidade depende de o mod estar ativo.",
-        target: Target::PortMod(22), choices: PORTGB_MOD_CHOICES_0, when: When::Now, env: None,
-    },
-    Setting {
-        key: "portgb_mod_living_traffic_master", page: Page::Picture,
-        label: "Living Leonida · Densidade geral",
-        about: "Ajusta esta opção do mod PortGB. A disponibilidade depende de o mod estar ativo.",
-        target: Target::PortMod(23), choices: PORTGB_MOD_CHOICES_7, when: When::Now, env: None,
-    },
-    Setting {
-        key: "portgb_mod_living_traffic_cap", page: Page::Picture,
-        label: "Living Leonida · Limite de pico",
-        about: "Ajusta esta opção do mod PortGB. A disponibilidade depende de o mod estar ativo.",
-        target: Target::PortMod(24), choices: PORTGB_MOD_CHOICES_8, when: When::Now, env: None,
-    },
-    Setting {
-        key: "portgb_mod_living_traffic_hud", page: Page::Picture,
-        label: "Living Leonida · Mostrar informações na tela",
-        about: "Ajusta esta opção do mod PortGB. A disponibilidade depende de o mod estar ativo.",
-        target: Target::PortMod(25), choices: PORTGB_MOD_CHOICES_0, when: When::Now, env: None,
-    },
-    Setting {
-        key: "portgb_mod_living_traffic_audio", page: Page::Picture,
-        label: "Living Leonida · Áudio ambiente de multidão",
-        about: "Ajusta esta opção do mod PortGB. A disponibilidade depende de o mod estar ativo.",
-        target: Target::PortMod(26), choices: PORTGB_MOD_CHOICES_0, when: When::Now, env: None,
     },
 
 ];
@@ -1801,7 +1739,7 @@ mod tests {
             assert_eq!(output_choice(&c.text.to_uppercase()), Some((w, h)));
             // Only offer unlisted sizes covered by the hosted patches.
             if !title_lists(w, h) {
-                assert!(w * 10 == h * 16 || (w, h) == (3440, 1440), "{w}x{h}");
+                assert!(w * 10 == h * 16 || (w * 9 > h * 16 && w * h <= 14_400_000), "{w}x{h}");
                 assert!((640..=7680).contains(&w) && (360..=4320).contains(&h));
             }
         }
@@ -1847,6 +1785,13 @@ mod tests {
         assert_eq!(def.choices[0].value, 1.0);
         assert_eq!(def.choices.len(), PERCENT_STEPS.len());
         assert!(!def.choices.iter().any(|c| c.value > 1.0));
+    }
+
+    #[test]
+    fn neural_structure_choice_stops_at_four() {
+        let def = SETTINGS.iter().find(|s| s.key == "neural_structure").unwrap();
+        assert_eq!(def.choices.last().unwrap().text, "4");
+        assert!(!def.choices.iter().any(|choice| choice.value > 4.0));
     }
 
 

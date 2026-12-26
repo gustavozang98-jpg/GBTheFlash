@@ -56,9 +56,14 @@ const SETTINGS: &[(&str, &str)] = &[
 ];
 
 pub(super) fn apply(opts: &mut [Opt]) {
-    let enabled = opts.iter().find(|o| o.def.target == Target::FidelityProfile)
-        .and_then(Opt::written) == Some(1.0);
-    if !enabled { return; }
+    let enabled = opts
+        .iter()
+        .find(|o| o.def.target == Target::FidelityProfile)
+        .and_then(Opt::written)
+        == Some(1.0);
+    if !enabled {
+        return;
+    }
     for &(key, value) in SETTINGS {
         if let Some(opt) = opts.iter_mut().find(|o| o.def.key == key) {
             match parse(opt.def, value) {
@@ -70,8 +75,11 @@ pub(super) fn apply(opts: &mut [Opt]) {
         }
     }
     // Raw reflections require Ray Reconstruction.
-    let rr = opts.iter().find(|o| o.def.target == Target::RayReconstruction)
-        .and_then(Opt::written) == Some(1.0);
+    let rr = opts
+        .iter()
+        .find(|o| o.def.target == Target::RayReconstruction)
+        .and_then(Opt::written)
+        == Some(1.0);
     if rr && let Some(opt) = opts.iter_mut().find(|o| o.def.target == Target::RawRr) {
         opt.profile = parse(opt.def, "on").flatten();
     }
@@ -90,13 +98,25 @@ mod tests {
             let def = DEFINITIONS.iter().find(|d| d.key == key).expect(key);
             assert!(parse(def, value).is_some(), "{key}={value}");
         }
-        assert!(DEFINITIONS.iter().any(|d| d.target == Target::RawRr && parse(d, "on").is_some()));
+        assert!(
+            DEFINITIONS
+                .iter()
+                .any(|d| d.target == Target::RawRr && parse(d, "on").is_some())
+        );
     }
 
     fn option(key: &str, choice: Option<&str>) -> Opt {
         let def = DEFINITIONS.iter().find(|d| d.key == key).unwrap();
         let wanted = choice.and_then(|v| parse(def, v).unwrap());
-        Opt { def, wanted, running: wanted, profile: None, queued: None, title: None, env: None }
+        Opt {
+            def,
+            wanted,
+            running: wanted,
+            profile: None,
+            queued: None,
+            title: None,
+            env: None,
+        }
     }
 
     #[test]
@@ -113,7 +133,10 @@ mod tests {
         assert_eq!(opts[3].written(), None);
         opts[2].running = None;
         assert_eq!(opts[2].written(), Some(1.0));
-        let mut off = vec![option("ps5_pro_profile", Some("off")), option("lighting_quality", None)];
+        let mut off = vec![
+            option("ps5_pro_profile", Some("off")),
+            option("lighting_quality", None),
+        ];
         apply(&mut off);
         assert_eq!(off[1].written(), None);
     }

@@ -211,7 +211,7 @@ def resolution_params(settings, ultrawide_auto):
     return {}
 
 
-def prepare(console, safe=False, direct_queue=False):
+def prepare(console, safe=False, direct_queue=False, no_mods=False):
     if not (BIN / 'sessao_job.py').is_file():
         raise ValueError('O controle de encerramento da sessão está ausente. Reinstale o GBTheFlash.')
     if console not in ('series-s', 'series-x'):
@@ -240,6 +240,7 @@ def prepare(console, safe=False, direct_queue=False):
     settings = configparser.ConfigParser(interpolation=None)
     settings.read(BASE / 'data/7952987A/settings.ini', encoding='utf-8-sig')
     params = dict(
+        NO_MODS=1 if safe or no_mods else 0,
         CACHE_DIR=cache_dir,
         DATA_DIR=BASE / 'data',
         DLSS_PATH=BIN / 'dlss',
@@ -343,6 +344,18 @@ def prepare(console, safe=False, direct_queue=False):
         raise ValueError('geometria_bloco_mb deve ser 1, 2 ou 4.')
     env['GBTHEFLASH_GEOMETRY_CHUNK_MB'] = str(4 if safe else geometry_mb)
     env['GBTHEFLASH_SHARPEN_RCAS_TILE'] = '1' if not safe and budget_config.getboolean('inicializacao', 'rcas_hdr_em_blocos', fallback=True) else '0'
+    mfg = runpy.run_path(str(BIN / 'gerenciar_mfg.py'))
+    mode = settings.get('picture', 'mfg_unlocker', fallback='default').strip().lower()
+    if mode == 'default':
+        mode = budget_config.get('inicializacao', 'mfg_unlocker', fallback='auto').strip().lower()
+    if mode not in ('auto', 'on', 'off'):
+        raise ValueError('MFG deve ser automático, ligado ou desligado.')
+    if mfg['requested'](mode, settings.get('picture', 'frame_generator', fallback='default'),
+                        settings.get('picture', 'frame_generation', fallback='off'), safe):
+        dll = mfg['verified_path']()
+        if dll is None:
+            raise ValueError('MFG ausente ou inválido. Reinstale o pacote ou desligue MFG.')
+        env['GBTHEFLASH_MFG_UNLOCKER'] = str(dll)
     card_budget = budget_config.getint('inicializacao', 'orcamento_vram_mb', fallback=0)
     if not 0 <= card_budget <= 65536:
         raise ValueError('orcamento_vram_mb deve estar entre 0 e 65536.')
@@ -393,7 +406,7 @@ def main():
         # sessão anterior terminar. --verificar não aplica atualizações.
         runpy.run_path(str(BIN / 'perfil_f10.py'))['apply'](BASE / 'data/7952987A/settings.ini')
         runpy.run_path(str(BIN / 'gerenciar_mods.py'))['apply'](no_mods=no_mods, recovery=safe)
-    args, env = prepare(console, safe=safe, direct_queue='--fila-direta' in flags)
+    args, env = prepare(console, safe=safe, direct_queue='--fila-direta' in flags, no_mods=no_mods)
     saves = runpy.run_path(str(BIN / 'perfis_saves.py'))
     save_profile = saves['selected']()
     env.pop('PORTGB_SAVE_PROFILE', None)
@@ -445,7 +458,7 @@ def main():
                         game.kill()
                         game.wait()
                         raise
-                    collector = BASE / 'Auditoria/coletar.py'
+                    collector = BIN / 'coletar.py'
                     options = startup_options()
                     if options['coleta_automatica'] and not options['teste_sem_leitores'] and collector.is_file():
                         pythonw = Path(sys.executable).with_name('pythonw.exe')

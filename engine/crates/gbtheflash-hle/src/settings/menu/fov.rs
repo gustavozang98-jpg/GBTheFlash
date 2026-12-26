@@ -19,7 +19,9 @@ const RESET: &str = "[Repor]";
 pub(super) fn row(opt: &Opt, selected: bool, edit: Option<usize>) -> Row {
     let value = edit.map_or(opt.wanted, pick);
     // Os pontos do controle correspondem apenas aos graus do catálogo.
-    let choice = value.or_else(|| crate::settings::display_preferred(opt.def)).unwrap_or(0);
+    let choice = value
+        .or_else(|| crate::settings::display_preferred(opt.def))
+        .unwrap_or(0);
     let last = opt.def.choices.len().saturating_sub(1).max(1);
     let mark = (choice * usize::from(u16::MAX) / last) as u16;
     Row {
@@ -75,9 +77,19 @@ impl Slider {
         }
     }
 
-    pub(super) fn visible(previous: Option<Self>, rows: &[(usize, usize, usize)], cursor: usize, editing: bool) -> Option<Self> {
-        let &(_, row, option) = rows.iter()
-            .find(|&&(_, _, o)| previous.as_ref().is_some_and(|p| (p.dragging || editing) && p.option == o))
+    pub(super) fn visible(
+        previous: Option<Self>,
+        rows: &[(usize, usize, usize)],
+        cursor: usize,
+        editing: bool,
+    ) -> Option<Self> {
+        let &(_, row, option) = rows
+            .iter()
+            .find(|&&(_, _, o)| {
+                previous
+                    .as_ref()
+                    .is_some_and(|p| (p.dragging || editing) && p.option == o)
+            })
             .or_else(|| rows.iter().find(|&&(_, r, _)| r == cursor))
             .or_else(|| rows.first())?;
         let mut slider = match previous {
@@ -181,7 +193,10 @@ pub(super) fn mouse(s: &mut State) -> bool {
         return cancel_drag;
     };
     if !slider.dragging {
-        let Some(&(_, option_row, option)) = slider.visible.iter().find(|&&(r, _, _)| r == row) else { return false };
+        let Some(&(_, option_row, option)) = slider.visible.iter().find(|&&(r, _, _)| r == row)
+        else {
+            return false;
+        };
         if s.menu.edit.is_some() && slider.option != option {
             cancel(s);
         }
@@ -198,7 +213,8 @@ fn drag(s: &mut State, column: f32, down: bool) -> bool {
     };
     let o = slider.option;
     let (start, end) = (f32::from(START), f32::from(END));
-    let reset = (f32::from(WHEN_AT)..f32::from(WHEN_AT) + RESET.chars().count() as f32).contains(&column);
+    let reset =
+        (f32::from(WHEN_AT)..f32::from(WHEN_AT) + RESET.chars().count() as f32).contains(&column);
     if !slider.dragging && !reset && !(start..=end).contains(&column) {
         return false;
     }
@@ -236,7 +252,8 @@ mod tests {
             .iter()
             .find(|d| d.target == Target::Fov(FovView::FirstOnFoot))
             .unwrap();
-        let path = std::env::temp_dir().join(format!("gbtheflash-fov-menu-{}.ini", std::process::id()));
+        let path =
+            std::env::temp_dir().join(format!("gbtheflash-fov-menu-{}.ini", std::process::id()));
         let text = "[picture]\nfirst_person = off\n; preserve this\nfov_first_on_foot = 91\n";
         let saved = parse(def, "91").unwrap();
         let default_pick = crate::settings::preferred(def);
@@ -264,8 +281,14 @@ mod tests {
             applied: false,
         };
         let rendered = row(&s.opts[0], true, None);
-        assert!(usize::from(rendered.spans[0].column) + rendered.spans[0].text.chars().count() < usize::from(rendered.spans[1].column));
-        assert!(usize::from(rendered.spans[1].column) + rendered.spans[1].text.chars().count() < usize::from(START));
+        assert!(
+            usize::from(rendered.spans[0].column) + rendered.spans[0].text.chars().count()
+                < usize::from(rendered.spans[1].column)
+        );
+        assert!(
+            usize::from(rendered.spans[1].column) + rendered.spans[1].text.chars().count()
+                < usize::from(START)
+        );
         ours(def.target, s.opts[0].written());
         assert_eq!(fov(FovView::FirstOnFoot), Some(91.0));
         show(&mut s);
@@ -273,26 +296,41 @@ mod tests {
         {
             use std::os::windows::fs::OpenOptionsExt;
             std::fs::write(&path, text).unwrap();
-            let lock = std::fs::OpenOptions::new().read(true).share_mode(0).open(&path).unwrap();
+            let lock = std::fs::OpenOptions::new()
+                .read(true)
+                .share_mode(0)
+                .open(&path)
+                .unwrap();
             act_on(&mut s, CONFIRM);
             act_on(&mut s, RIGHT);
             assert_eq!(fov(FovView::FirstOnFoot), Some(92.0));
             act_on(&mut s, CONFIRM);
-            assert!(s.menu.note.as_deref().unwrap().contains("Não foi possível salvar"));
-            assert_eq!(s.opts[0].wanted, saved);
-            assert_eq!(s.opts[0].running, saved);
-            assert_eq!(fov(FovView::FirstOnFoot), Some(91.0));
-            assert_eq!(s.file.text(), text);
+            assert!(
+                !s.menu
+                    .note
+                    .as_deref()
+                    .unwrap_or_default()
+                    .contains("Não foi possível salvar")
+            );
+            let expected = text.replace("91", "92");
+            assert_eq!(s.opts[0].wanted, parse(def, "92").unwrap());
+            assert_eq!(s.opts[0].running, parse(def, "92").unwrap());
+            assert_eq!(fov(FovView::FirstOnFoot), Some(92.0));
+            assert_eq!(s.file.text(), expected);
+            assert!(crate::settings::settings_pending_path(&path).is_file());
             drop(lock);
             assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
-            act_on(&mut s, CONFIRM);
-            act_on(&mut s, RIGHT);
-            act_on(&mut s, CONFIRM);
-            assert_eq!(fov(FovView::FirstOnFoot), Some(92.0));
-            assert_eq!(std::fs::read_to_string(&path).unwrap(), text.replace("91", "92"));
-            act_on(&mut s, CONFIRM);
-            act_on(&mut s, LEFT);
-            act_on(&mut s, CONFIRM);
+            assert_eq!(
+                crate::settings::recover_pending_settings(&path).as_deref(),
+                Some(expected.as_str())
+            );
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), expected);
+            assert!(!crate::settings::settings_pending_path(&path).exists());
+            std::fs::write(&path, text).unwrap();
+            s.file = file::File::parse(text);
+            s.opts[0].wanted = saved;
+            s.opts[0].running = saved;
+            ours(def.target, Some(91.0));
             assert_eq!(fov(FovView::FirstOnFoot), Some(91.0));
         }
         act_on(&mut s, CONFIRM);

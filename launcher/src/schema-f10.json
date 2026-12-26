@@ -5,13 +5,24 @@
     "about": "Define a imagem produzida pelo jogo antes da apresentação. Com reconstrução nativa, corresponde à resolução interna. Reinicie para aplicar.",
     "choices": [
       "default",
+      "5120x2160",
+      "5120x1440",
       "3840x2400",
       "3840x2160",
+      "3840x1600",
+      "3840x1080",
       "3440x1440",
+      "3200x900",
+      "3010x1260",
+      "2580x1080",
       "2560x1600",
       "2560x1440",
+      "2560x1080",
+      "2560x720",
+      "2150x900",
       "1920x1200",
       "1920x1080",
+      "1720x720",
       "1680x1050",
       "1664x936",
       "1280x800",
@@ -70,7 +81,7 @@
     ],
     "category": "Tela",
     "when": "Now",
-    "defaultValue": "auto"
+    "defaultValue": "default"
   },
   {
     "key": "hdr_peak_nits",
@@ -93,7 +104,7 @@
     ],
     "category": "Tela",
     "when": "Now",
-    "defaultValue": "auto"
+    "defaultValue": "default"
   },
   {
     "key": "frame_rate",
@@ -133,7 +144,7 @@
     ],
     "category": "Tela",
     "when": "Reset",
-    "defaultValue": "jogo"
+    "defaultValue": "default"
   },
   {
     "key": "panel_scale",
@@ -190,7 +201,7 @@
     ],
     "category": "Imagem",
     "when": "Start",
-    "defaultValue": "on"
+    "defaultValue": "off"
   },
   {
     "key": "depth_of_field",
@@ -229,7 +240,7 @@
     ],
     "category": "Imagem",
     "when": "Start",
-    "defaultValue": "on"
+    "defaultValue": "off"
   },
   {
     "key": "dark_edges",
@@ -277,7 +288,7 @@
     ],
     "category": "Imagem",
     "when": "Reset",
-    "defaultValue": "jogo"
+    "defaultValue": "default"
   },
   {
     "key": "taa",
@@ -291,7 +302,7 @@
     ],
     "category": "Imagem",
     "when": "Reset",
-    "defaultValue": "jogo"
+    "defaultValue": "default"
   },
   {
     "key": "motion_blur",
@@ -304,7 +315,7 @@
     ],
     "category": "Imagem",
     "when": "Reset",
-    "defaultValue": "off"
+    "defaultValue": "on"
   },
   {
     "key": "motion_blur_limit",
@@ -321,7 +332,7 @@
     ],
     "category": "Imagem",
     "when": "Now",
-    "defaultValue": "32"
+    "defaultValue": "8"
   },
   {
     "key": "motion_blur_scale",
@@ -338,7 +349,7 @@
     ],
     "category": "Imagem",
     "when": "Now",
-    "defaultValue": "2"
+    "defaultValue": "0.5"
   },
   {
     "key": "gamma",
@@ -380,7 +391,7 @@
     ],
     "category": "Imagem",
     "when": "Now",
-    "defaultValue": "15"
+    "defaultValue": "30"
   },
   {
     "key": "dualsense_haptics",
@@ -739,7 +750,7 @@
     ],
     "category": "Reconstrução",
     "when": "Reset",
-    "defaultValue": "quality"
+    "defaultValue": "75%"
   },
   {
     "key": "dlss_scale",
@@ -1014,7 +1025,7 @@
     ],
     "category": "Reconstrução",
     "when": "Now",
-    "defaultValue": "DLSS filter"
+    "defaultValue": "default"
   },
   {
     "key": "xess_preset",
@@ -1388,7 +1399,7 @@
     ],
     "category": "NVIDIA e quadros",
     "when": "Now",
-    "defaultValue": "off"
+    "defaultValue": "2x"
   },
   {
     "key": "frame_generator",
@@ -1602,7 +1613,7 @@
     ],
     "category": "Neural",
     "when": "Now",
-    "defaultValue": "50%"
+    "defaultValue": "75%"
   },
   {
     "key": "neural_style",
@@ -1645,7 +1656,7 @@
   {
     "key": "neural_structure",
     "label": "Estrutura neural",
-    "about": "Ajusta a estrutura neural de 0 a 5. De 4 a 5, o reforço local usa limites de luminância.",
+    "about": "Ajusta a estrutura neural de 0 a 4. Acima de 2, estabiliza gradualmente a luminância para reduzir cintilação.",
     "choices": [
       "default",
       "0",
@@ -1664,15 +1675,11 @@
       "3.25",
       "3.5",
       "3.75",
-      "4",
-      "4.25",
-      "4.5",
-      "4.75",
-      "5"
+      "4"
     ],
     "category": "Neural",
     "when": "Now",
-    "defaultValue": "3"
+    "defaultValue": "4"
   },
   {
     "key": "neural_tone",
@@ -1867,7 +1874,7 @@
     ],
     "category": "Neural",
     "when": "Now",
-    "defaultValue": "75%"
+    "defaultValue": "default"
   },
   {
     "key": "neural_priority",
@@ -1955,7 +1962,7 @@
     ],
     "category": "Câmera",
     "when": "Now",
-    "defaultValue": "95"
+    "defaultValue": "70"
   },
   {
     "key": "fov_first_vehicle",
@@ -2017,7 +2024,7 @@
     ],
     "category": "Câmera",
     "when": "Now",
-    "defaultValue": "120"
+    "defaultValue": "80"
   },
   {
     "key": "fov_third_on_foot",
@@ -2079,7 +2086,7 @@
     ],
     "category": "Câmera",
     "when": "Now",
-    "defaultValue": "75"
+    "defaultValue": "90"
   },
   {
     "key": "fov_third_vehicle",
@@ -2141,7 +2148,7 @@
     ],
     "category": "Câmera",
     "when": "Now",
-    "defaultValue": "75"
+    "defaultValue": "80"
   },
   {
     "key": "texture_detail",
@@ -2248,7 +2255,7 @@
     ],
     "category": "Mundo",
     "when": "Now",
-    "defaultValue": "75%"
+    "defaultValue": "100%"
   },
   {
     "key": "traffic_density",
@@ -2270,7 +2277,7 @@
     ],
     "category": "Mundo",
     "when": "Now",
-    "defaultValue": "50%"
+    "defaultValue": "100%"
   },
   {
     "key": "interior_scenario_ped_density",
@@ -2290,7 +2297,7 @@
     ],
     "category": "Mundo",
     "when": "Now",
-    "defaultValue": "75%"
+    "defaultValue": "100%"
   },
   {
     "key": "parked_vehicle_density",
@@ -2312,7 +2319,7 @@
     ],
     "category": "Mundo",
     "when": "Now",
-    "defaultValue": "50%"
+    "defaultValue": "100%"
   },
   {
     "key": "random_weather",

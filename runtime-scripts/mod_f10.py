@@ -5,7 +5,7 @@ import runpy
 
 ROOT = Path(__file__).resolve().parent.parent
 INI = ROOT / 'data/7952987A/settings.ini'
-MODS = ('prone', 'cidade-viva', 'menu', 'living-traffic')
+MODS = ('menu',)
 
 
 def key(mod, field):

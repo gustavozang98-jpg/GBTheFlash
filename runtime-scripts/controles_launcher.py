@@ -1,6 +1,6 @@
 """Opções gerais de controle compartilhadas com o arquivo bindings.ini."""
 from pathlib import Path
-import configparser
+import re
 import json
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -21,10 +21,47 @@ FIELDS = (
 )
 
 
+ALIASES = {
+    'keyboard_driving': 'keyboarddriving',
+    'vehicle_auto_center': 'vehicleautocenter',
+    'auto_pad_layout': 'autopadlayout',
+}
+
+
 def parse(text):
-    parser = configparser.ConfigParser(interpolation=None, strict=False)
-    parser.read_string('[flat]\n' + text)
-    return dict(parser['flat'])
+    # O F10 ignora cabeçalhos de seção e usa a última ocorrência de cada opção.
+    settings = {}
+    for line in text.lstrip('\ufeff').splitlines():
+        key, sep, value = line.partition('#')[0].partition('=')
+        if not sep:
+            continue
+        key = key.strip().lower()
+        key = ALIASES.get(key, key)
+        value = value.strip().lower()
+        if key in ('keyboarddriving', 'autopadlayout', 'inverty'):
+            if value in ('true', 'yes', 'on'):
+                value = '1'
+            elif value in ('false', 'no', 'off'):
+                value = '0'
+        elif key == 'vehicleautocenter':
+            if value in ('0', 'false', 'no', 'never'):
+                value = 'off'
+            elif value in ('1', 'true', 'yes', 'stock'):
+                value = 'on'
+            elif value in ('pc', 'delay'):
+                value = 'auto'
+        settings[key] = value
+    return settings
+
+
+def update_control(text, key, value, nl):
+    validate(key, value)
+    names = [key] + [alias for alias, name in ALIASES.items() if name == key.lower()]
+    pattern = r'(?im)^([ \t]*(?:' + '|'.join(map(re.escape, names)) + r')[ \t]*=[ \t]*)[^#\r\n]*?([ \t]*(?:#[^\r\n]*)?)(?=\r?$)'
+    result, count = re.subn(pattern, lambda m: m[1] + value + m[2], text)
+    if count:
+        return result
+    return text + (nl if text and not text.endswith('\n') else '') + key + ' = ' + value + nl
 
 
 def read():

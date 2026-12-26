@@ -13,22 +13,10 @@ CONFIG = ROOT / "mod-configuracoes.json"
 LUA = ROOT / "scripts/lib/portgb_mod_settings.luau"
 MENU = ROOT / "plugins/vise-menu-settings.json"
 SCHEMA = {
-    "prone": [
-        ("key", "Tecla para alternar posição", "key", 97, None)],
-    "cidade-viva": [
-        ("interval", "Intervalo de observação (segundos)", "select", 2, [2, 4, 8]),
-        ("drivers", "Ajustar motoristas ambientes", "bool", True, None),
-        ("looks", "Olhares ocasionais dos pedestres", "bool", True, None)],
     "menu": [
         ("toggle", "Tecla do VISE Menu", "key", 115, None),
         ("gamepad", "Navegação do menu pelo controle", "bool", False, None),
         ("haptics", "Sensação sonora do menu", "bool", False, None)],
-    "living-traffic": [
-        ("enabled", "Densidade dinâmica", "bool", True, None),
-        ("master", "Densidade geral", "number", 0.85, [0.4, 1.5, 0.05]),
-        ("cap", "Limite de pico", "number", 1.35, [1.1, 1.8, 0.05]),
-        ("hud", "Mostrar informações na tela", "bool", False, None),
-        ("audio", "Áudio ambiente de multidão", "bool", True, None)],
 }
 DEFAULT = {mod: {key: default for key, _, _, default, _ in fields}
            for mod, fields in SCHEMA.items()}
@@ -190,9 +178,6 @@ def save(mod, changes):
             raise ValueError("Valor inválido para " + key)
     current = values()
     current[mod] = changes
-    used = [current["prone"]["key"]] if current["prone"]["key"] != 0 else []
-    if len(used) != len(set(used)) or (current["menu"]["toggle"] and current["menu"]["toggle"] in used):
-        raise ValueError("Escolha teclas diferentes para os atalhos dos mods.")
     native = read_json(MENU, {})
     native.setdefault("ui", {}).update({
         "toggle_vk": current["menu"]["toggle"],

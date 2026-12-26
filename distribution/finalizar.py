@@ -8,6 +8,7 @@ import zipfile
 root = Path(__file__).resolve().parents[1]
 out = Path(sys.argv[1]).resolve()
 subprocess.run([sys.executable, root / "distribution/verificar_pacote.py", out], check=True)
+subprocess.run([sys.executable, root / "distribution/testar_geracao.py", out / "GBTheFlash"], check=True)
 manual = out / "GBTheFlash-Completo.zip"
 with zipfile.ZipFile(manual) as package:
     for src, dst in [

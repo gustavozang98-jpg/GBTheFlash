@@ -1,4 +1,4 @@
-# GBTheFlash 1.0.5
+# GBTheFlash 1.0.6
 
 Código-fonte para Windows x64.
 

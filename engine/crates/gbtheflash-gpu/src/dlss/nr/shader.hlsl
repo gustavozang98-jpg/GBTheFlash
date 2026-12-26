@@ -45,7 +45,7 @@ cbuffer Params : register(b0) {
     float g_edge_protection;
     float g_shadow_protection;
     float g_fade_start;
-    float g_structure_extra;
+    float g_structure_stability;
     float g_tone_extra;
     float2 g_reserved;
 };
@@ -167,7 +167,11 @@ float4 load_src(int2 at) {
 float3 stabilize(float3 original, float3 result) {
     float before = dot(max(original, 0.0), LUMA);
     float after = dot(max(result, 0.0), LUMA);
-    result += (before - after) * clamp(g_keep_luma, 0.0, 2.0);
+    // Keep the user setting and add a small automatic luminance guard above
+    // structure 2, where frame-to-frame neural brightness is less stable.
+    float keep_luma = max(clamp(g_keep_luma, 0.0, 2.0),
+                          0.35 * saturate(g_structure_stability));
+    result += (before - after) * keep_luma;
     float level = dot(max(result, 0.0), LUMA);
     float weight = clamp(g_keep_color, 0.0, 2.0) * smoothstep(0.005, 0.05, before);
     float3 source_color = max(original, 0.0) * (level / max(before, 1e-5));
@@ -210,7 +214,7 @@ float3 apply_bounded_detail(float3 result, float center, float surround) {
     float limit = max(0.0001, min(0.012 + 0.08 * center, 0.12 * light));
     float floor_noise = max(0.00008, 0.003 * max(center, surround));
     float noise_weight = smoothstep(floor_noise, 3.0 * floor_noise, abs(delta));
-    float strength = log2(max(g_gain, 1.0)) * g_detail + 0.5 * log2(1.0 + g_structure_extra);
+    float strength = log2(max(g_gain, 1.0)) * g_detail;
     // A lower-resolution model has less spatial detail. Avoid amplifying
     // its interpolation grid into visible blocks on distant surfaces.
     if (g_work_w < g_src_w && g_work_h < g_src_h) {
@@ -224,16 +228,7 @@ float3 apply_bounded_detail(float3 result, float center, float surround) {
 }
 
 float3 enhance_detail(float3 result, uint2 tid) {
-    if ((g_gain <= 1.0 || g_detail <= 0.0) && g_structure_extra <= 0.0) return result;
-    // Above structure four, derive extra microcontrast from the title's
-    // source neighborhood, not the neural output that can vary each frame.
-    if (g_structure_extra > 0.0) {
-        uint at = (tid.y % 8 + 1) * 10 + tid.x % 8 + 1;
-        float center = source_tile[at];
-        float surround = 0.25 * (source_tile[at - 1] + source_tile[at + 1]
-            + source_tile[at - 10] + source_tile[at + 10]);
-        return apply_bounded_detail(result, center, surround);
-    }
+    if (g_gain <= 1.0 || g_detail <= 0.0) return result;
     if (g_same_size != 0) {
         uint at = (tid.y % 8 + 1) * 10 + tid.x % 8 + 1;
         float center = detail_tile[at];
@@ -272,11 +267,10 @@ float3 stabilize_spatial(float3 original, float3 result) {
     float luma = dot(delta, LUMA);
     float3 chroma = delta - luma;
     float magnitude = max(abs(chroma.r), max(abs(chroma.g), abs(chroma.b)));
-    // At structure above four, the model has no reliable history in the
-    // spatial path. Narrow the per-frame luminance change as the bounded
-    // source-detail extension rises, leaving the established 0-to-4 look intact.
-    float limit = lerp(0.22 * light + 0.008, 0.12 * light + 0.004,
-                       saturate(g_structure_extra));
+    // Spatial evaluation has no reliable previous frame. Narrow large
+    // luminance changes gradually as structure rises above two.
+    float limit = lerp(0.22 * light + 0.008, 0.10 * light + 0.004,
+                       saturate(g_structure_stability));
     float scale = magnitude > 1e-6 ? soft_limit(magnitude, 0.75 * limit) / magnitude : 1.0;
     return max(original, 0.0) + soft_limit(luma, limit) + chroma * scale;
 }
@@ -287,7 +281,7 @@ float3 stabilize_spatial(float3 original, float3 result) {
 // inverted luminance or chroma while retaining the underlying source detail.
 float3 protect_high_gain(float3 original, float3 result, uint2 tid) {
     float protection = max(smoothstep(3.0, 4.0, g_gain),
-                           smoothstep(0.0, 1.0, g_structure_extra));
+                           0.35 * saturate(g_structure_stability));
     if (protection <= 0.0) return result;
     uint at = (tid.y % 8 + 1) * 10 + tid.x % 8 + 1;
     float light = source_tile[at];
@@ -514,8 +508,8 @@ void resolve_pass(uint2 tid) {
 [numthreads(8, 8, 1)]
 void main(uint3 tid : SV_DispatchThreadID, uint3 group_id : SV_GroupID, uint lane : SV_GroupIndex) {
     // All lanes, including those outside the image, reach the barrier.
-    bool need_detail = g_mode == 1 && (g_gain > 1.0 || g_structure_extra > 0.0) && g_same_size != 0;
-    bool need_source = g_mode == 1 && (g_gain > 3.0 || g_structure_extra > 0.0);
+    bool need_detail = g_mode == 1 && g_gain > 1.0 && g_same_size != 0;
+    bool need_source = g_mode == 1 && (g_gain > 3.0 || g_structure_stability > 0.0);
     if (need_detail) prepare_detail(group_id, lane);
     if (need_source) prepare_source(group_id, lane);
     if (need_detail || need_source) GroupMemoryBarrierWithGroupSync();

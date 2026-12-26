@@ -112,7 +112,7 @@
   {
     "key": "coleta_automatica",
     "label": "Coleta automática",
-    "about": "Inicia o coletor local de métricas junto da sessão. Requer nova sessão.",
+    "about": "Inicia o coletor local de métricas junto da sessão. Requer nova sessão. Requer a opção de teste sem leitores desligada.",
     "choices": [
       "false",
       "true"
@@ -123,7 +123,7 @@
   {
     "key": "medir_tempos_gpu",
     "label": "Tempos da GPU",
-    "about": "Solicita medição de tempos de GPU. Requer nova sessão.",
+    "about": "Solicita medição de tempos de GPU. Requer nova sessão. Requer a opção de teste sem leitores desligada.",
     "choices": [
       "false",
       "true"
@@ -134,7 +134,7 @@
   {
     "key": "medir_memoria_recursos",
     "label": "Medição de recursos",
-    "about": "Solicita amostras de memória dos recursos. Requer nova sessão.",
+    "about": "Solicita amostras de memória dos recursos. Requer nova sessão. Requer a opção de teste sem leitores desligada.",
     "choices": [
       "false",
       "true"
@@ -145,7 +145,7 @@
   {
     "key": "medir_copias_realocacao",
     "label": "Medição de cópias",
-    "about": "Solicita amostras de cópias e realocações. Requer nova sessão.",
+    "about": "Solicita amostras de cópias e realocações. Requer nova sessão. Requer a opção de teste sem leitores desligada.",
     "choices": [
       "false",
       "true"
@@ -156,7 +156,7 @@
   {
     "key": "medir_neural_gpu",
     "label": "Medição neural",
-    "about": "Solicita amostragem do passe neural. Requer nova sessão.",
+    "about": "Solicita amostragem do passe neural. Requer nova sessão. Requer a opção de teste sem leitores desligada.",
     "choices": [
       "false",
       "true"
@@ -275,6 +275,6 @@
       "16384"
     ],
     "file": "options",
-    "defaultValue": "default"
+    "defaultValue": "1024"
   }
 ]
